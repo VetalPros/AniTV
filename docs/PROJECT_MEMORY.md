@@ -161,6 +161,13 @@
       the accent gives only 2.0–2.7:1 on the platter against 13.5–18:1 for black. State still reads through the
       fill (`bookmark.fill`, `heart.fill`). `DetailHeroFocusAppearanceUITests` captures the row focused on each
       control and measures the darkest pixel. Same pattern is still unfixed in `PosterScaleControl`.
+- [x] **The favourite button carries its public count, 2026-11-29.** The release payload already ships
+      `added_in_users_favorites` (a number, no token needed), so the heart now shows it at the same 22 pt as
+      its neighbours, `.formatted()` and never coloured explicitly — `.glass` owns the colour, otherwise focus
+      could not invert it. Kit gained `Release.favoritesCount` (optional, `decodeIfPresent`), pinned by the
+      decoding test. A missing count leaves a plain icon. VoiceOver keeps the action in the label and gets
+      «3 920 добавили в избранное» from the plural key `detail.favorite.count`. Note: the separator follows
+      the device locale — a simulator set to `ru_UA` prints «2461», `ru_RU` prints «2 461».
 - [x] **A rating survives leaving the screen, 2026-11-29 (ADR 0039).** The owner reported that a score
       disappeared on reopening the release. The `POST` was fine — the service's `GET` lags its own write and
       still answered the previous score 4.9 s later (`cf-cache-status: DYNAMIC`, so the origin, not a cache),
