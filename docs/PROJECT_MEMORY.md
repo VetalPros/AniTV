@@ -154,6 +154,13 @@
       size it actually draws, so «Читать полностью» appears only when the text is clipped. The collection
       entry now shows its state like the heart: filled accent bookmark plus the status name («Смотрю»), with
       the action kept in the accessibility label and the status in the value.
+- [x] **The action row inverts on focus, 2026-11-29.** The owner saw the collection button keep its white text on
+      the focused (light) platter while «Смотреть» inverted. Cause: an explicit `.foregroundStyle(.white)` on
+      the label, which outranks the system style. The text now takes its colour from `.glass`, and glyphs get
+      theirs from `GlassGlyph.tint(active:isFocused:)` — white or accent normally, black when focused, because
+      the accent gives only 2.0–2.7:1 on the platter against 13.5–18:1 for black. State still reads through the
+      fill (`bookmark.fill`, `heart.fill`). `DetailHeroFocusAppearanceUITests` captures the row focused on each
+      control and measures the darkest pixel. Same pattern is still unfixed in `PosterScaleControl`.
 - [x] **A rating survives leaving the screen, 2026-11-29 (ADR 0039).** The owner reported that a score
       disappeared on reopening the release. The `POST` was fine — the service's `GET` lags its own write and
       still answered the previous score 4.9 s later (`cf-cache-status: DYNAMIC`, so the origin, not a cache),

@@ -80,3 +80,20 @@ enum Palette {
     static let backdropBottom = Color.black
     static let posterPlaceholder = Color(white: 0.17)
 }
+
+/// Glyph tone inside a `.glass` button, whose system focus effect is a light platter under a dark
+/// label. The style recolours a label it owns, but not a glyph with an explicit colour, so such a
+/// glyph drowns in the platter unless it follows the inversion. The state then reads through the
+/// symbol's fill — a filled bookmark or heart. Measured on a focused «Смотреть»: the system's own
+/// label is `#000000`; the accent reaches only ~2:1 against the platter, black ~15:1.
+enum GlassGlyph {
+    /// Pigmented while it carries a state, plain white otherwise.
+    static func resting(active: Bool) -> Color {
+        active ? Palette.accent : .white
+    }
+
+    /// Tone for a glyph that is `active` and may be holding focus.
+    static func tint(active: Bool, isFocused: Bool) -> Color {
+        isFocused ? .black : resting(active: active)
+    }
+}

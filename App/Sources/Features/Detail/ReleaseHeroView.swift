@@ -210,7 +210,9 @@ struct ReleaseHeroView: View {
         Button(action: onFavorite) {
             Image(systemName: model.account.isFavorite ? "heart.fill" : "heart")
                 .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(model.account.isFavorite ? Palette.accent : Color.white)
+                .foregroundStyle(
+                    GlassGlyph.tint(active: model.account.isFavorite, isFocused: focus.wrappedValue == .favorite)
+                )
                 .frame(width: 44, height: 44)
         }
         .buttonStyle(.glass)
@@ -279,17 +281,19 @@ struct ReleaseHeroView: View {
     }
 
     /// The entry mirrors the heart: filled and accent-tinted with the status name once the release is
-    /// in a collection, outlined and «В коллекцию» otherwise.
+    /// in a collection, outlined and «В коллекцию» otherwise. The text sets no colour of its own, so
+    /// `.glass` can invert it in focus: an explicit `foregroundStyle` wins over that inversion.
     private var collectionButtonLabel: some View {
         let collection = model.account.collection
         let title: LocalizedStringKey = collection?.titleKey ?? "detail.collection.open"
         return Label {
             Text(title)
-                .foregroundStyle(.white)
                 .accessibilityLabel(Text("detail.collection.open"))
         } icon: {
             Image(systemName: collection == nil ? "bookmark" : "bookmark.fill")
-                .foregroundStyle(collection == nil ? Color.white : Palette.accent)
+                .foregroundStyle(
+                    GlassGlyph.tint(active: collection != nil, isFocused: focus.wrappedValue == .collection)
+                )
                 .accessibilityHidden(true)
         }
         // The same size as «Смотреть» and «Продолжить»: the row is one line of actions, not a hierarchy.
