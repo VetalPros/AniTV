@@ -15,7 +15,7 @@ struct GlassBadge: View {
     }
 
     private var chip: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             if let systemImage {
                 Image(systemName: systemImage)
                     .font(DesignTokens.Typography.badge)
@@ -25,7 +25,7 @@ struct GlassBadge: View {
                 .lineLimit(1)
         }
         .foregroundStyle(.white)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 }

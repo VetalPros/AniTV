@@ -146,6 +146,14 @@
       same star again removes it) and a native `Menu` with the five collection statuses, the synopsis full
       width at three lines over a blurred poster wash. Shikimori and MAL are real payload fields, not
       imitations.
+- [x] **Detail screen readable from the sofa, 2026-11-28 (ADR 0038 amendment).** The owner installed the
+      build on a real Apple TV and reported the text block as too small, so the screen got its own scale:
+      chips 22, original title 28, info line 26, genres 24, score caption 26, rating labels 22, synopsis
+      30. `body`/`callout` were left alone — the profile, settings, player and filters share them. Chips wrap
+      instead of truncating (`WrapLayout`), and `SynopsisFitting` measures at 30 pt with 7 pt leading, the
+      size it actually draws, so «Читать полностью» appears only when the text is clipped. The collection
+      entry now shows its state like the heart: filled accent bookmark plus the status name («Смотрю»), with
+      the action kept in the accessibility label and the status in the value.
 - [x] **Detail screen data layer, 2026-11-28.** `Release` gained `shikimori`, `mal`, `publishDay`,
       `ratingBreakdown`, `isInProduction`, `averageDurationOfEpisode`, `commentsCount`, with new
       `ExternalRating`, `PublishDay`, `RatingBreakdown`, `ReleaseRating`, `CollectionType` and

@@ -1264,3 +1264,20 @@ are in the payload, so faking them would have been a lie. *Showing the viewer's 
 the site's line describes the release, and progress is already visible in «Продолжить» and the episode grid.
 *Keeping the synopsis in the right column* — it would have fought the 420 pt poster for width and left the
 column ragged.
+
+**Amendment, same day: size and state after the first real television.** The owner installed the build on
+an Apple TV and reported the text block as unreadable at ten-foot distance, and the collection button as
+showing nothing when the release is already in a collection.
+
+- The detail screen gets **its own type scale** — chips 22, original title 28, info line 26, genres 24,
+  score caption 26, rating labels and vote counters 22, synopsis 30 in three lines. `body` and `callout`
+  stay at 20/17 because the profile, settings, player and filters share them; raising those would reflow
+  screens nobody complained about. `badge` did move globally, because `GlassBadge` is its only user.
+- Chips wrap (`WrapLayout`) instead of truncating: six labels fit the column at 22 pt, a seventh or a long
+  localisation must not be clipped.
+- `SynopsisFitting` now measures at the size it draws (30 pt, 7 pt line spacing). It mirrors the font by
+  hand, so a size change is a two-file change — the «Читать полностью» toggle depends on it.
+- The collection entry mirrors the heart: `bookmark.fill` in the accent and the status as its title
+  («Смотрю») when the release is in a collection, outline and «В коллекцию» otherwise. The visible title is
+  the status but the `accessibilityLabel` stays the action, with the status as the value, so a menu row and
+  the button are never confused by VoiceOver or by a test.

@@ -200,7 +200,7 @@ struct ReleaseDetailView: View {
                 .font(DesignTokens.Typography.sectionTitle)
                 .foregroundStyle(.white)
             Text(verbatim: model.synopsis)
-                .font(DesignTokens.Typography.body)
+                .font(DesignTokens.Typography.detailSynopsis)
                 .foregroundStyle(.secondary)
                 .lineSpacing(SynopsisFitting.lineSpacing)
                 .lineLimit(isSynopsisCollapsed ? SynopsisFitting.collapsedLines : nil)

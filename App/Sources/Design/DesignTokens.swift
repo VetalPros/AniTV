@@ -42,12 +42,24 @@ enum DesignTokens {
         /// header — but at the tvOS body size, because the owner reads it from the sofa (ADR 0035).
         static let railTitle = Font.system(size: 29, weight: .semibold)
         static let detailTitle = Font.system(size: 54, weight: .bold, design: .rounded)
-        static let detailOriginalTitle = Font.system(size: 22, weight: .medium)
+        static let detailOriginalTitle = Font.system(size: 28, weight: .medium)
+        /// Detail-screen type. The release screen was too small at ten-foot distance, but `body` and
+        /// `callout` are shared with the profile, settings, player and filters: raising them globally
+        /// would reflow those screens, so the detail block has its own, larger scale.
+        static let detailBody = Font.system(size: 26, weight: .regular)
+        static let detailCallout = Font.system(size: 24, weight: .medium)
+        /// The viewer's score caption above the stars.
+        static let detailCaption = Font.system(size: 26, weight: .regular)
+        /// Labels and vote counters of the three aggregate rating columns.
+        static let detailRatingLabel = Font.system(size: 22, weight: .medium)
+        /// Synopses are read in one full-width block, so they take the largest size of the screen.
+        static let detailSynopsis = Font.system(size: 30, weight: .regular)
         static let body = Font.system(size: 20, weight: .regular)
         static let callout = Font.system(size: 17, weight: .medium)
         static let cardTitle = Font.system(size: 17, weight: .semibold)
         static let cardMeta = Font.system(size: 15, weight: .regular)
-        static let badge = Font.system(size: 14, weight: .semibold)
+        /// Only `GlassBadge` draws at this size: the detail chips and the access flags on posters.
+        static let badge = Font.system(size: 22, weight: .semibold)
         // Posters take their caption sizes from the Kit's ``PosterMetrics`` instead: the viewer picks the
         // rail size in «Настройки». The `cardTitle`/`cardMeta` pair above stays for episode cards and the
         // profile, which do not scale.

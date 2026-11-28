@@ -60,8 +60,11 @@ struct ReleaseHeroView: View {
     // MARK: Chips
 
     /// Status and catalogue flags, above the title and in the order the site uses.
+    ///
+    /// Six labels fit the column at 22 pt, but a long localisation or a seventh flag must not be
+    /// clipped: the row wraps instead of truncating, with the same 14 pt step on both axes.
     private var chips: some View {
-        HStack(spacing: 10) {
+        WrapLayout(horizontalSpacing: 14, verticalSpacing: 14) {
             if release.isOngoing == true {
                 GlassBadge(title: "badge.ongoing", tint: Palette.accent.opacity(0.9))
             }
@@ -103,7 +106,8 @@ struct ReleaseHeroView: View {
             if let originalTitle = release.originalTitle {
                 Text(verbatim: originalTitle)
                     .font(DesignTokens.Typography.detailOriginalTitle)
-                    .foregroundStyle(.secondary)
+                    // Dimmed but above the synopsis: `.secondary` drops it too far on the backdrop.
+                    .foregroundStyle(Color.white.opacity(0.72))
                     .lineLimit(2)
             }
         }
@@ -115,7 +119,7 @@ struct ReleaseHeroView: View {
         let parts = model.metaSummaryParts
         if !parts.isEmpty {
             Text(verbatim: parts.joined(separator: " · "))
-                .font(DesignTokens.Typography.body)
+                .font(DesignTokens.Typography.detailBody)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("detail.metaSummary")
         }
@@ -126,7 +130,7 @@ struct ReleaseHeroView: View {
         let line = model.genreLine
         if !line.isEmpty {
             Text(verbatim: line)
-                .font(DesignTokens.Typography.callout)
+                .font(DesignTokens.Typography.detailCallout)
                 .foregroundStyle(.white.opacity(0.85))
                 .lineLimit(1)
                 .accessibilityIdentifier("detail.genres")
@@ -256,6 +260,9 @@ struct ReleaseHeroView: View {
         .buttonStyle(.glass)
         .focused(focus, equals: .collection)
         .accessibilityIdentifier("detail.collectionButton")
+        // The visible title is the status, but the label stays the action: VoiceOver reads the action
+        // followed by the value, and the button's own title cannot be mistaken for a menu row.
+        .accessibilityLabel(Text("detail.collection.open"))
         .accessibilityValue(collectionValue)
         .accessibilityHint(Text("detail.collection.hint"))
     }
@@ -271,11 +278,24 @@ struct ReleaseHeroView: View {
         }
     }
 
+    /// The entry mirrors the heart: filled and accent-tinted with the status name once the release is
+    /// in a collection, outlined and «В коллекцию» otherwise.
     private var collectionButtonLabel: some View {
-        Label("detail.collection.open", systemImage: "bookmark")
-            .font(.system(size: 20, weight: .medium))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
+        let collection = model.account.collection
+        let title: LocalizedStringKey = collection?.titleKey ?? "detail.collection.open"
+        return Label {
+            Text(title)
+                .foregroundStyle(.white)
+                .accessibilityLabel(Text("detail.collection.open"))
+        } icon: {
+            Image(systemName: collection == nil ? "bookmark" : "bookmark.fill")
+                .foregroundStyle(collection == nil ? Color.white : Palette.accent)
+                .accessibilityHidden(true)
+        }
+        // The same size as «Смотреть» and «Продолжить»: the row is one line of actions, not a hierarchy.
+        .font(.system(size: 22, weight: .medium))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
     }
 
     /// Signed out: the button exists only to explain how to pair this TV.
@@ -288,6 +308,7 @@ struct ReleaseHeroView: View {
         .buttonStyle(.glass)
         .focused(focus, equals: .collection)
         .accessibilityIdentifier("detail.collectionButton")
+        .accessibilityLabel(Text("detail.collection.open"))
         .accessibilityValue(collectionValue)
     }
 
@@ -340,7 +361,7 @@ struct ReleaseHeroView: View {
     private func ratingColumn(_ title: LocalizedStringKey, rating: Double, votes: Int?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(DesignTokens.Typography.callout)
+                .font(DesignTokens.Typography.detailRatingLabel)
                 .foregroundStyle(.secondary)
             Text(verbatim: rating.formatted(.number.precision(.fractionLength(1))))
                 .font(.system(size: 34, weight: .bold, design: .rounded))
@@ -348,7 +369,7 @@ struct ReleaseHeroView: View {
                 .foregroundStyle(.white)
             if let votes {
                 Text(verbatim: votes.formatted())
-                    .font(DesignTokens.Typography.callout)
+                    .font(DesignTokens.Typography.detailRatingLabel)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .accessibilityLabel(Text("detail.rating.votes.count \(votes)"))

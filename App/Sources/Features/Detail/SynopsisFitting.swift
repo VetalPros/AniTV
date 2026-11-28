@@ -15,11 +15,11 @@ enum SynopsisFitting {
     /// the toggle appears only when the text really needs more.
     static let collapsedLines = 3
     /// Line spacing the synopsis is rendered with, mirrored by the view.
-    static let lineSpacing: CGFloat = 5
+    static let lineSpacing: CGFloat = 7
 
-    /// Body font of the synopsis. Mirrors `DesignTokens.Typography.body`, which is a fixed-size
-    /// system font, so the measured text and the drawn text agree.
-    private static let bodyFont = UIFont.systemFont(ofSize: 20)
+    /// Body font of the synopsis. Mirrors `DesignTokens.Typography.detailSynopsis`, which is a
+    /// fixed-size system font, so the measured text and the drawn text agree.
+    private static let bodyFont = UIFont.systemFont(ofSize: 30)
 
     /// Whether `text` needs more than `lines` lines at `width`.
     ///
