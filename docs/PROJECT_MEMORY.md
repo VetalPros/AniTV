@@ -194,6 +194,15 @@
       build **`202611280951`** was uploaded (validation + upload clean, ingestion pending at the time of
       writing). Remaining for the owner: create the **Internal Testing** group, add themselves, and install
       through the TestFlight app on the Apple TV — no Apple review needed for internal testers.
+- [x] **Upload with no Apple secret at all, 2026-11-28.** Build **`202611282049`** of `0.1.0` (HEAD
+      `fd20c61`, the ten stars plus the collection menu) was archived and exported by a child session
+      (`ARCHIVE SUCCEEDED`, `EXPORT SUCCEEDED`, 124 Kit tests, lint 0/134, format 0/134) and uploaded by the
+      Lead with `xcodebuild -exportArchive` whose export options set **`destination = upload`**: that path
+      authenticates through the Apple ID signed into Xcode and needs no `altool` arguments —
+      *"Upload succeeded"*, `.build/release-upload.log`. This is now the route the script falls back to when
+      no API key is in the environment. The key file still sits at `~/Downloads/AuthKey_5QY2594WJR.p8`, but
+      the **issuer UUID is only known truncated** (`b8e1a4d6-…`), and `altool` refuses to authenticate
+      without it even when the key is present.
 - [x] App Store Connect material prepared while the enrollment was pending (2026-11-27): `docs/PRIVACY.md`
       (bilingual policy, accurate to the code: only `aniliberty.top` is contacted, token in Keychain, device
       UUID and switches in `UserDefaults`, no analytics/ads/SDKs), `docs/APPSTORE.md` (name, subtitle,
