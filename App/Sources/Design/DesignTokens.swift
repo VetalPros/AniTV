@@ -23,7 +23,9 @@ enum DesignTokens {
     /// 2:3 is the poster aspect ratio used by the upstream catalogue.
     static let posterAspectRatio: CGFloat = 2.0 / 3.0
     static let cardCornerRadius: CGFloat = 18
-    static let heroPosterWidth: CGFloat = 300
+    /// Detail-screen poster. 420 pt wide is 2:3, so 630 pt tall: the hero is the first thing the
+    /// viewer sees and has to carry the release at ten-foot distance.
+    static let heroPosterWidth: CGFloat = 420
 
     // MARK: Typography
 

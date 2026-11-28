@@ -1212,3 +1212,53 @@ rails* — a second implementation of focus, flags and image loading for a purel
 verify. *Storing the scale as an app design token* — untestable without a simulator and it would have put the
 contract in the view layer. *Scaling the whole app UI* — the request is about the home posters, and scaling
 `ScreenHeader` or the player controls is a different product decision.
+
+---
+
+## 0038 — The release screen follows the new site, on native tvOS pieces (2026-11-28)
+
+**Context.** The service redesigned its release page: a large cover on the left, and on the right a row of
+status chips above the title, a line describing the release, inline genres, the actions, three rating
+columns (its own, Shikimori, MAL) and the viewer's own score. The owner asked for the same screen in the
+client with the poster enlarged, "adjusted for native Swift elements".
+
+**Decision.**
+
+- **Poster 300 → 420 pt** (2:3, so 630 tall) and the hero block rebuilt as one column: chips (ongoing, age,
+  type, year, season, airing day — `publishDay`), title, original title, the info line, genres as one
+  ` · `-joined line, the action row, three rating columns and the viewer's score.
+- **The info line describes the release, not the viewer**: available episodes of the announced total, the
+  runtime of what is available (summed `Episode.duration`, falling back to `count ×
+  averageDurationOfEpisode`) and the average episode length. The first implementation counted the viewer's
+  progress, which read as «Серии: 0 из 24» for anyone who had watched nothing.
+- **Genres leave their own full-width block** and become one line inside the column.
+- **The synopsis moves to full width below the hero**, collapsed to three lines instead of six with the
+  existing «Читать полностью» control.
+- **The score is a custom focusable bar, 0…10.** A native `Slider`/`UISlider` does not exist on tvOS (both
+  are marked unavailable), so `RatingSlider` draws the track and the ten stars, moves by one on Left/Right
+  and exposes `accessibilityAdjustableAction`. Value 0 means «no rating» and sends `removeRating`; other
+  values are debounced 700 ms before the request, applied optimistically and rolled back on failure.
+- **Collections get a compact cover** with the five statuses (PLANNED … ABANDONED) and «Убрать из
+  коллекций»; the current status is read with `collectionMembership(for:)` when the screen opens.
+- **Both write paths degrade like favourites**: no token → an invitation to sign in and no request;
+  401/403 → «Сессия истекла».
+- **Rating counts are numbers only** under each value (`votes.formatted()`), with a pluralised
+  `accessibilityLabel` («266 голосов») because a bare number tells VoiceOver nothing.
+- The background gains a blurred poster wash with a gradient scrim on top of `AniTVBackground`.
+
+**Consequences.**
+
+- `DetailAccountUITests` covers both paths: signed out (invitation, no request) and a signed-in round trip
+  that reads the current score and collection, changes them, verifies and restores exactly what it found.
+  A repeated run leaves the public vote count untouched (measured 31 → 31 → 31 on release 10272).
+- Known limitation, recorded rather than hidden: **the custom bar can lose focus after a Left step** — the
+  focus engine has no "consume this command" API for a custom focusable, so a neighbour button may take
+  focus and the viewer has to step back. The fallback if it turns out to annoy on a real television is a
+  row of ten focusable star buttons (one more press per star, but the engine owns the focus).
+- The episode grid, the player, resume and the picker are untouched; their suites stayed green.
+
+**Alternatives rejected.** *Imitating the site's three ratings from our own average* — Shikimori and MAL
+are in the payload, so faking them would have been a lie. *Showing the viewer's progress in the info line* —
+the site's line describes the release, and progress is already visible in «Продолжить» and the episode grid.
+*Keeping the synopsis in the right column* — it would have fought the 420 pt poster for width and left the
+column ragged.
