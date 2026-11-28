@@ -35,21 +35,24 @@ final class ReleaseAccountModel {
     /// One-line feedback under the collection button.
     private(set) var collectionMessage: DetailAccountMessage?
 
-    /// The viewer's score as shown by the slider; `0` means «not rated».
+    /// The viewer's score as shown by the star row; `0` means «not rated».
     private(set) var ratingScore = 0
     /// The last score the service confirmed; `nil` means the release is not rated.
     private(set) var myRating: Int?
     /// The collection the release is in, when the service knows one.
     private(set) var collection: CollectionType?
-    /// A collection mutation is in flight; the picker disables its rows while it runs.
+    /// A collection mutation is in flight; the menu does not send a second one while it runs.
     private(set) var isCollectionBusy = false
 
     @ObservationIgnored private let client: AniLibertyClient
     /// Session store; the token it returns is used locally and never kept on this type.
     @ObservationIgnored private let tokenStore: AuthTokenStoring
     @ObservationIgnored private var favoriteIDs: Set<Int> = []
-    /// Debounce for the rating slider: one request after the viewer stops moving it.
+    /// In-flight score request; a newer press cancels it so only the last pick reaches the service.
     @ObservationIgnored private var ratingTask: Task<Void, Never>?
+    /// Incremented on every press. A response that belongs to an older press is ignored, so a slow
+    /// answer cannot overwrite a newer score the viewer has already chosen.
+    @ObservationIgnored private var ratingRequestID = 0
 
     init(
         releaseID: Int,
@@ -182,81 +185,64 @@ final class ReleaseAccountModel {
 
     // MARK: Rating
 
-    /// Whether the slider may be moved. Signed out, the block explains how to pair instead.
+    /// Whether the star row may take focus. Signed out, the block explains how to pair instead.
     var canRate: Bool {
         state != .signedOut
     }
 
-    /// Moves the score by one point, clamped to `0...10`.
+    /// Applies the star the viewer pressed with Select.
     ///
-    /// The current value comes from the model, not from the view that sent the command, so two fast
-    /// remote presses cannot both read the same stale score.
-    func changeRating(by delta: Int) {
-        setRatingScore(ratingScore + delta)
-    }
-
-    /// Moves the slider and schedules one request for when the viewer stops.
+    /// Pressing the star that already carries the score takes the rating back: the site behaves the
+    /// same way, and it is the only way to clear a score from the remote. The change is optimistic —
+    /// the row and its caption update before the request — and a failure restores the last score the
+    /// service confirmed. A newer press cancels the older request, so a slow answer cannot overwrite
+    /// the score the viewer picked afterwards.
     ///
-    /// - Parameter score: New score in `0...10`; `0` removes the rating.
-    func setRatingScore(_ score: Int) {
+    /// - Parameter score: Star that was pressed, `1...10`.
+    func selectRating(_ score: Int) {
         let clamped = min(max(score, 0), 10)
-        guard clamped != ratingScore else { return }
-        ratingScore = clamped
-        ratingMessage = nil
         guard state != .signedOut else {
-            ratingScore = myRating ?? 0
             ratingMessage = .signedOut
             return
         }
-        scheduleRatingSubmission()
-    }
-
-    /// Debounces the slider: every move cancels the previous wait, so one request follows the last change.
-    private func scheduleRatingSubmission() {
+        let target: Int? = clamped == ratingScore ? nil : clamped
+        ratingScore = target ?? 0
+        ratingMessage = nil
+        ratingRequestID += 1
+        let requestID = ratingRequestID
         ratingTask?.cancel()
         ratingTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(700))
-            guard !Task.isCancelled else { return }
-            await self?.submitRating()
+            await self?.submitRating(target, requestID: requestID)
         }
     }
 
-    /// Sends the current score, unless it equals what the service already has.
-    private func submitRating() async {
-        guard state != .signedOut else {
-            ratingScore = myRating ?? 0
-            ratingMessage = .signedOut
-            return
-        }
+    /// Sends one score (or a removal) and reconciles the optimistic value with the service.
+    private func submitRating(_ target: Int?, requestID: Int) async {
         guard let token = try? await tokenStore.load(), !token.isEmpty else {
             state = .signedOut
+            guard requestID == ratingRequestID else { return }
             ratingScore = myRating ?? 0
             ratingMessage = .signedOut
             return
         }
-        let score = ratingScore
-        guard score != (myRating ?? 0) else { return }
+        state = .signedIn
         do {
-            let rating: ReleaseRating = if score == 0 {
-                try await client.removeRating(releaseID: releaseID, token: token)
+            let rating: ReleaseRating = if let target {
+                try await client.rateRelease(target, releaseID: releaseID, token: token)
             } else {
-                try await client.rateRelease(score, releaseID: releaseID, token: token)
+                try await client.removeRating(releaseID: releaseID, token: token)
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, requestID == ratingRequestID else { return }
             myRating = rating.score
-            if ratingScore == score {
-                ratingScore = rating.score ?? 0
-            }
+            ratingScore = rating.score ?? 0
             ratingMessage = nil
             Self.logger
                 .info(
                     "Rating for release \(self.releaseID, privacy: .public) is now \(rating.score ?? 0, privacy: .public)"
                 )
         } catch {
-            guard !Task.isCancelled else { return }
-            if ratingScore == score {
-                ratingScore = myRating ?? 0
-            }
+            guard !Task.isCancelled, requestID == ratingRequestID else { return }
+            ratingScore = myRating ?? 0
             ratingMessage = Self.message(for: error)
             Self.logger.error("Rating failed: \(String(describing: AniLibertyError.mapped(error)), privacy: .public)")
         }
@@ -264,14 +250,14 @@ final class ReleaseAccountModel {
 
     // MARK: Collection
 
-    /// Whether the «В коллекцию» button may open the picker.
+    /// Whether the «В коллекцию» button may open the collection menu.
     var canEditCollection: Bool {
         state != .signedOut
     }
 
-    /// Opens the collection picker, or explains why it cannot: signed out, nothing is sent.
+    /// Confirms the collection menu may open, or explains why it cannot: signed out, nothing is sent.
     ///
-    /// - Returns: `true` when the caller should present the picker.
+    /// - Returns: `true` when the menu may open.
     func requestCollectionEditing() -> Bool {
         switch state {
         case .signedOut:
@@ -285,8 +271,8 @@ final class ReleaseAccountModel {
 
     /// Moves the release into `type`, or removes it from every collection when `type` is `nil`.
     ///
-    /// The change is optimistic: the button and the picker update immediately, and a failure restores
-    /// the previous collection and returns the message the picker shows.
+    /// The change is optimistic: the button and the menu update immediately, and a failure restores
+    /// the previous collection and returns the message the button shows underneath.
     ///
     /// - Parameter type: Destination collection, or `nil` to remove it.
     /// - Returns: Why the change failed, or `nil` when it was applied.

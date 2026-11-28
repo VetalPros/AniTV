@@ -17,8 +17,8 @@ final class DetailLayoutUITests: XCTestCase {
         openFirstRelease(in: app)
 
         XCTAssertTrue(
-            element(identifier: "detail.ratingSlider", in: app).waitForExistence(timeout: screenTimeout),
-            "The redesigned hero shows no rating slider"
+            element(identifier: "detail.ratingStars", in: app).waitForExistence(timeout: screenTimeout),
+            "The redesigned hero shows no rating stars"
         )
         XCTAssertTrue(
             element(identifier: "detail.collectionButton", in: app).exists,

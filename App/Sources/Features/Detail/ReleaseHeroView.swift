@@ -3,14 +3,15 @@ import SwiftUI
 
 /// Every focusable control of the detail screen's hero block.
 ///
-/// The screen opens on `.resume`/`.play` (ADR 0012) — the heart, the collection button and the rating
-/// slider are only ever reached with the remote, never by the default focus.
+/// The screen opens on `.resume`/`.play` (ADR 0012) — the heart, the collection button and the ten
+/// rating stars are only ever reached with the remote, never by the default focus.
 enum DetailHeroAction: Hashable {
     case resume
     case play
     case favorite
     case collection
-    case ratingSlider
+    /// One of the ten stars, carrying its `1...10` position so each star is its own focus stop.
+    case ratingStar(Int)
     case synopsisToggle
 }
 
@@ -25,7 +26,6 @@ struct ReleaseHeroView: View {
     let onResume: () -> Void
     let onPlay: () -> Void
     let onFavorite: () -> Void
-    let onCollection: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 52) {
@@ -175,11 +175,6 @@ struct ReleaseHeroView: View {
         }
     }
 
-    /// The action the row offers first: continuing when there is progress, otherwise the primary play.
-    private var primaryAction: DetailHeroAction {
-        model.resumeRequest != nil ? .resume : .play
-    }
-
     private var resumeButton: some View {
         Button(action: onResume) {
             Label("detail.resume", systemImage: "play.circle")
@@ -220,27 +215,85 @@ struct ReleaseHeroView: View {
         .accessibilityLabel(model.account.isFavorite ? Text("detail.favorite.remove") : Text("detail.favorite.add"))
     }
 
+    /// The collection entry: the native tvOS menu of statuses, with the current one marked inside it.
+    ///
+    /// Signed out there is no menu at all: Select drops the pairing invitation under the button and
+    /// nothing is sent. The menu is a SwiftUI `Menu`, which on tvOS is the system popup that opens on
+    /// Select — the same `UIMenu` surface as `.contextMenu`, without the long hold that the remote of
+    /// a UI test cannot produce. `.contextMenu` was tried and rejected for that reason: its long press
+    /// is not synthesizable on tvOS (`pressForDuration:` is unavailable there), so the primary path
+    /// could not be tested at all.
+    @ViewBuilder
     private var collectionButton: some View {
-        Button(action: onCollection) {
-            Label("detail.collection.open", systemImage: "bookmark")
-                .font(.system(size: 20, weight: .medium))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
+        if model.account.canEditCollection {
+            collectionMenu
+        } else {
+            collectionButtonBody
+        }
+    }
+
+    private var collectionMenu: some View {
+        Menu {
+            ForEach(CollectionType.allCases, id: \.rawValue) { type in
+                Button {
+                    applyCollection(type)
+                } label: {
+                    collectionMenuLabel(for: type)
+                }
+                .accessibilityIdentifier("collectionMenu.option.\(type.rawValue)")
+            }
+            if model.account.collection != nil {
+                Button(role: .destructive) {
+                    applyCollection(nil)
+                } label: {
+                    Label("detail.collection.remove", systemImage: "trash")
+                }
+                .accessibilityIdentifier("collectionMenu.remove")
+            }
+        } label: {
+            collectionButtonLabel
         }
         .buttonStyle(.glass)
         .focused(focus, equals: .collection)
-        // The bar sits under the aggregates, where a directional walk cannot reach it from here.
-        // Right is bridged explicitly, and on the next turn so the same press cannot also land on
-        // the newly focused bar and change the score. The chain still reads
-        // «Смотреть» → heart → «В коллекцию» → the bar.
-        .onMoveCommand { direction in
-            guard direction == .right else { return }
-            Task { @MainActor in
-                focus.wrappedValue = .ratingSlider
-            }
-        }
         .accessibilityIdentifier("detail.collectionButton")
         .accessibilityValue(collectionValue)
+        .accessibilityHint(Text("detail.collection.hint"))
+    }
+
+    /// One menu row; the collection the release is already in carries the system checkmark.
+    @ViewBuilder
+    private func collectionMenuLabel(for type: CollectionType) -> some View {
+        if model.account.collection == type {
+            Label(type.titleKey, systemImage: "checkmark")
+                .accessibilityValue(Text("detail.collection.selected"))
+        } else {
+            Text(type.titleKey)
+        }
+    }
+
+    private var collectionButtonLabel: some View {
+        Label("detail.collection.open", systemImage: "bookmark")
+            .font(.system(size: 20, weight: .medium))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+    }
+
+    /// Signed out: the button exists only to explain how to pair this TV.
+    private var collectionButtonBody: some View {
+        Button {
+            _ = model.account.requestCollectionEditing()
+        } label: {
+            collectionButtonLabel
+        }
+        .buttonStyle(.glass)
+        .focused(focus, equals: .collection)
+        .accessibilityIdentifier("detail.collectionButton")
+        .accessibilityValue(collectionValue)
+    }
+
+    /// Applies one menu choice; the menu closes itself and a failure shows under the button.
+    private func applyCollection(_ type: CollectionType?) {
+        Task { _ = await model.account.setCollection(type) }
     }
 
     /// Current collection as the button's accessibility value, empty when it is in none.
@@ -307,50 +360,10 @@ struct ReleaseHeroView: View {
 
     // MARK: Own score
 
-    /// The viewer's score: a focusable bar with ten read-only stars underneath.
+    /// The viewer's score: ten focusable stars with the caption on their right.
     ///
-    /// SwiftUI's `Slider` and UIKit's `UISlider` are unavailable on tvOS, so ``RatingSlider`` draws the
-    /// system interaction itself. It is the last focusable control of the column, so Left/Right walk
-    /// into it after the collection button and Down leaves the hero for the synopsis.
+    /// It is the last focusable block of the column, so Down leaves the hero for the synopsis.
     private var ratingBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(ratingTitle)
-                .font(DesignTokens.Typography.callout)
-                .foregroundStyle(.secondary)
-            RatingSlider(
-                value: model.account.ratingScore,
-                isEnabled: model.account.canRate,
-                focus: focus,
-                upTarget: primaryAction,
-                onStep: model.account.changeRating(by:)
-            )
-            stars
-            if let message = model.account.ratingMessage {
-                DetailAccountMessageView(message: message, identifier: "detail.ratingMessage")
-            }
-        }
-    }
-
-    private var ratingTitle: LocalizedStringKey {
-        model.account.ratingScore == 0
-            ? "detail.rating.empty"
-            : "detail.rating.value \(model.account.ratingScore)"
-    }
-
-    /// Ten stars as an indicator: not buttons, not focusable, announced as one value.
-    private var stars: some View {
-        HStack(spacing: 5) {
-            ForEach(1 ... 10, id: \.self) { score in
-                Image(systemName: score <= model.account.ratingScore ? "star.fill" : "star")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(
-                        score <= model.account.ratingScore ? Palette.accent : Color.white.opacity(0.22)
-                    )
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("detail.rating.title"))
-        .accessibilityValue(Text(verbatim: String(model.account.ratingScore)))
-        .accessibilityIdentifier("detail.ratingStars")
+        RatingStarsView(account: model.account, focus: focus)
     }
 }

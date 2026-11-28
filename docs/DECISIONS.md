@@ -1234,12 +1234,15 @@ client with the poster enlarged, "adjusted for native Swift elements".
 - **Genres leave their own full-width block** and become one line inside the column.
 - **The synopsis moves to full width below the hero**, collapsed to three lines instead of six with the
   existing «Читать полностью» control.
-- **The score is a custom focusable bar, 0…10.** A native `Slider`/`UISlider` does not exist on tvOS (both
-  are marked unavailable), so `RatingSlider` draws the track and the ten stars, moves by one on Left/Right
-  and exposes `accessibilityAdjustableAction`. Value 0 means «no rating» and sends `removeRating`; other
-  values are debounced 700 ms before the request, applied optimistically and rolled back on failure.
-- **Collections get a compact cover** with the five statuses (PLANNED … ABANDONED) and «Убрать из
-  коллекций»; the current status is read with `collectionMembership(for:)` when the screen opens.
+- **The score is ten focusable stars**, one `Select` each: focus walks them, the stars up to the focused one
+  fill as a preview (the site's hover), and `Select` stores that score optimistically, rolling back on
+  failure. Selecting the star that already carries the score removes the rating. An earlier pass used a
+  custom 0…10 bar with a 700 ms debounce — a misreading of the site and, worse, a control that could lose
+  focus after one Left step, because a custom focusable cannot consume the move command.
+- **Collections open the system menu**, not a screen: SwiftUI `Menu` on «В коллекцию» shows the five
+  statuses with the current one ticked, plus «Убрать из коллекций». `.contextMenu` was rejected because it
+  needs a long press and `press(forDuration:)` is unavailable on tvOS, so that popup could be neither
+  opened by a test nor captured. The current status is read with `collectionMembership(for:)` on open.
 - **Both write paths degrade like favourites**: no token → an invitation to sign in and no request;
   401/403 → «Сессия истекла».
 - **Rating counts are numbers only** under each value (`votes.formatted()`), with a pluralised
@@ -1251,10 +1254,9 @@ client with the poster enlarged, "adjusted for native Swift elements".
 - `DetailAccountUITests` covers both paths: signed out (invitation, no request) and a signed-in round trip
   that reads the current score and collection, changes them, verifies and restores exactly what it found.
   A repeated run leaves the public vote count untouched (measured 31 → 31 → 31 on release 10272).
-- Known limitation, recorded rather than hidden: **the custom bar can lose focus after a Left step** — the
-  focus engine has no "consume this command" API for a custom focusable, so a neighbour button may take
-  focus and the viewer has to step back. The fallback if it turns out to annoy on a real television is a
-  row of ten focusable star buttons (one more press per star, but the engine owns the focus).
+- The star row draws its own focus indicator — `focusEffectDisabled` plus a ringed circle the size of the
+  star — because the system effect was wider than a star and covered its neighbours, which also made the
+  accessibility frames overlap (100 pt frames on a 46 pt step).
 - The episode grid, the player, resume and the picker are untouched; their suites stayed green.
 
 **Alternatives rejected.** *Imitating the site's three ratings from our own average* — Shikimori and MAL

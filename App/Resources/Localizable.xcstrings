@@ -443,6 +443,23 @@
         }
       }
     },
+    "detail.collection.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the list of collections"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывает список коллекций"
+          }
+        }
+      }
+    },
     "detail.collection.open": {
       "extractionState": "manual",
       "localizations": {
@@ -762,6 +779,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shikimori"
+          }
+        }
+      }
+    },
+    "detail.rating.star %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rating %lld out of 10"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оценка %lld из 10"
+          }
+        }
+      }
+    },
+    "detail.rating.star.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Select to set the rating. Pressing the selected star again removes it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите Select, чтобы поставить оценку. Повторное нажатие на выбранной звезде снимает её."
           }
         }
       }

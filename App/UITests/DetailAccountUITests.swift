@@ -1,7 +1,7 @@
 import XCTest
 
-/// Proof of the two account-backed surfaces the release screen grew: the ten-star rating and the
-/// collection picker.
+/// Proof of the two account-backed surfaces the release screen has: the ten-star rating and the
+/// native collection menu.
 ///
 /// The signed-out half needs no account and is deterministic (`-uiTestingSignedOut`). The signed-in
 /// half runs against the simulator's disposable account: it reads the current state, changes it,
@@ -10,9 +10,20 @@ final class DetailAccountUITests: XCTestCase {
     private let feedTimeout: TimeInterval = 60
     private let screenTimeout: TimeInterval = 30
     private let settleTimeout: TimeInterval = 0.5
+    private let menuTimeout: TimeInterval = 12
+    private let requestTimeout: TimeInterval = 2.5
 
-    /// Collections in the order the picker draws them.
+    /// Collections in the order the menu draws them.
     private let collectionIDs = ["PLANNED", "WATCHED", "WATCHING", "POSTPONED", "ABANDONED"]
+
+    /// Expected names of the statuses as the button publishes its accessibility value.
+    private let collectionNames = [
+        "PLANNED": ["Запланировано", "Planned"],
+        "WATCHED": ["Просмотрено", "Watched"],
+        "WATCHING": ["Смотрю", "Watching"],
+        "POSTPONED": ["Отложено", "Postponed"],
+        "ABANDONED": ["Брошено", "Dropped"],
+    ]
 
     // MARK: Signed out
 
@@ -24,28 +35,21 @@ final class DetailAccountUITests: XCTestCase {
         app.launch()
         openFirstRelease(in: app)
 
-        // The rating block explains how to pair instead of offering a live slider.
+        // The rating block explains how to pair instead of offering live stars.
         let ratingMessage = element(identifier: "detail.ratingMessage", in: app)
         XCTAssertTrue(
             ratingMessage.waitForExistence(timeout: screenTimeout),
             "A signed-out release screen shows no sign-in invitation under the rating"
         )
-        XCTAssertFalse(
-            ratingMessage.label.isEmpty,
-            "The rating invitation is empty"
-        )
-        // The bar is not focusable without a session, and walking to it must not change anything.
-        XCTAssertFalse(
-            focusRatingSlider(in: app),
-            "The rating bar takes focus without a session"
-        )
+        XCTAssertFalse(ratingMessage.label.isEmpty, "The rating invitation is empty")
 
-        // The stars still exist as an indicator, at zero, and do not open anything.
+        // The row exists, disabled: walking to it must not focus a star.
         let stars = element(identifier: "detail.ratingStars", in: app)
-        XCTAssertTrue(stars.exists, "The ten-star indicator is missing")
+        XCTAssertTrue(stars.exists, "The ten-star row is missing")
         XCTAssertEqual(stars.value as? String, "0", "A signed-out screen shows a non-zero own rating")
+        XCTAssertFalse(focusStarRow(in: app), "The star row takes focus without a session")
 
-        // «В коллекцию» explains the same thing and must not open the picker.
+        // «В коллекцию» explains the same thing and must not open the menu.
         XCTAssertTrue(focusCollectionButton(in: app), "«В коллекцию» cannot be focused")
         XCUIRemote.shared.press(.select)
         let collectionMessage = element(identifier: "detail.collectionMessage", in: app)
@@ -55,8 +59,8 @@ final class DetailAccountUITests: XCTestCase {
         )
         XCTAssertFalse(collectionMessage.label.isEmpty, "The collection invitation is empty")
         XCTAssertFalse(
-            element(identifier: "collectionPicker.screen", in: app).exists,
-            "The collection picker opened without a session"
+            element(identifier: "collectionMenu.option.PLANNED", in: app).exists,
+            "The collection menu opened without a session"
         )
         XCTAssertTrue(element(identifier: "detail.screen", in: app).exists, "The screen left the detail page")
         attach(app, named: "detail-account-signed-out")
@@ -76,15 +80,10 @@ final class DetailAccountUITests: XCTestCase {
 
         openFirstRelease(in: app)
 
-        guard let originalRating = ratingValue(in: app) else {
-            throw XCTSkip("The rating indicator exposes no numeric value")
+        guard let originalRating = savedScore(in: app) else {
+            throw XCTSkip("The star row exposes no numeric value")
         }
-        let initialCollection = readCollection(in: app)
-        guard initialCollection.opened else {
-            XCTFail("The collection picker did not open, so the current status is unknown")
-            return
-        }
-        let originalCollection = initialCollection.status
+        let originalCollection = collectionValue(in: app)
 
         // Best effort: whatever else fails, put the account back the way it was.
         defer {
@@ -98,51 +97,40 @@ final class DetailAccountUITests: XCTestCase {
         try exerciseRating(original: originalRating, in: app)
     }
 
-    /// Sets a status the release was not in, verifies it from the picker, then restores it.
+    /// Sets a status the release was not in, verifies the button followed, then restores it.
     @MainActor
     private func exerciseCollection(original: String?, in app: XCUIApplication) throws {
-        let target = original == "WATCHING" ? "PLANNED" : "WATCHING"
-        XCTAssertTrue(applyCollection(target, in: app), "The collection did not accept «\(target)»")
+        let target = original == collectionNames["WATCHING"]?.first ? "PLANNED" : "WATCHING"
+        XCTAssertTrue(applyCollection(target, in: app), "The menu did not accept «\(target)»")
         XCTAssertEqual(
-            readCollection(in: app).status,
-            target,
-            "The picker does not mark the status that was just chosen"
+            collectionValue(in: app),
+            collectionNames[target]?.first,
+            "The button does not show the status that was just chosen"
         )
         attach(app, named: "detail-account-collection")
 
         if let original {
-            XCTAssertTrue(applyCollection(original, in: app), "The collection did not return to «\(original)»")
-            XCTAssertEqual(
-                readCollection(in: app).status,
-                original,
-                "The original collection status was not restored"
-            )
+            XCTAssertTrue(applyCollection(original, in: app), "The menu did not return to «\(original)»")
+            XCTAssertEqual(collectionValue(in: app), original, "The original collection status was not restored")
         } else {
             XCTAssertTrue(removeFromCollections(in: app), "The release was not removed from its collections")
-            XCTAssertNil(readCollection(in: app).status, "The release is still in a collection after removal")
+            XCTAssertTrue((collectionValue(in: app) ?? "").isEmpty, "The release is still in a collection")
         }
     }
 
-    /// Moves the slider to a score it did not have, checks the indicator, then puts the old score back.
+    /// Puts a score on a star, checks the row reports it, then restores the original score.
     @MainActor
     private func exerciseRating(original: Int, in app: XCUIApplication) throws {
         let target = original == 7 ? 8 : 7
-        XCTAssertTrue(focusRatingSlider(in: app), "The rating slider cannot be focused with the remote")
-        XCTAssertTrue(
-            setRating(target, in: app),
-            "The slider did not reach \(target); the indicator shows \(ratingValue(in: app).map(String.init) ?? "nothing")"
-        )
-        // The request is sent 700 ms after the last change; give it time to land before reading again.
-        Thread.sleep(forTimeInterval: 2.5)
-        XCTAssertEqual(ratingValue(in: app), target, "The rating was not kept after the debounce window")
+        XCTAssertTrue(focusStarRow(in: app), "The star row cannot be focused with the remote")
+        XCTAssertTrue(setRating(target, in: app), "The stars did not reach \(target)")
+        Thread.sleep(forTimeInterval: requestTimeout)
+        XCTAssertEqual(savedScore(in: app), target, "The rating was not kept after Select")
         attach(app, named: "detail-account-rating")
 
-        XCTAssertTrue(
-            setRating(original, in: app),
-            "The rating did not return to \(original)"
-        )
-        Thread.sleep(forTimeInterval: 2.5)
-        XCTAssertEqual(ratingValue(in: app), original, "The original rating was not restored")
+        XCTAssertTrue(setRating(original, in: app), "The rating did not return to \(original)")
+        Thread.sleep(forTimeInterval: requestTimeout)
+        XCTAssertEqual(savedScore(in: app), original, "The original rating was not restored")
     }
 
     // MARK: Steps
@@ -175,182 +163,215 @@ final class DetailAccountUITests: XCTestCase {
         )
     }
 
-    /// Walks Right from the hero actions onto «В коллекцию», stopping as soon as it is focused.
-    ///
-    /// A bar that already holds focus consumes Left/Right for the score, so the walk refuses to start
-    /// from it instead of silently changing the viewer's rating.
+    /// Reaches «В коллекцию»: Up clamps to the action row, then Right walks the row.
     @MainActor
     private func focusCollectionButton(in app: XCUIApplication) -> Bool {
-        for _ in 0 ..< 3 {
-            if isFocused(identifier: "detail.collectionButton", in: app) {
-                return true
-            }
-            if isFocused(identifier: "detail.ratingSlider", in: app) {
-                return false
-            }
-            for _ in 0 ..< 4 {
-                if isFocused(identifier: "detail.collectionButton", in: app) {
-                    return true
-                }
-                XCUIRemote.shared.press(.right)
-                Thread.sleep(forTimeInterval: settleTimeout)
-            }
+        for _ in 0 ..< 6 {
             XCUIRemote.shared.press(.up)
             Thread.sleep(forTimeInterval: settleTimeout)
         }
-        return isFocused(identifier: "detail.collectionButton", in: app)
+        for _ in 0 ..< 8 {
+            if collectionHasFocus(in: app) {
+                return true
+            }
+            XCUIRemote.shared.press(.right)
+            Thread.sleep(forTimeInterval: settleTimeout)
+        }
+        return collectionHasFocus(in: app)
     }
 
-    /// One Right from the collection button lands on the bar.
+    /// The menu's focusable element is an anonymous container around its label, so the geometry of
+    /// the identified button is what proves it holds focus.
     @MainActor
-    private func focusRatingSlider(in app: XCUIApplication) -> Bool {
-        if isFocused(identifier: "detail.ratingSlider", in: app) {
+    private func collectionHasFocus(in app: XCUIApplication) -> Bool {
+        let button = element(identifier: "detail.collectionButton", in: app)
+        guard button.exists else { return false }
+        if button.hasFocus {
             return true
         }
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == 1")).firstMatch
+        return focused.exists && focused.frame.intersects(button.frame)
+    }
+
+    /// Opens the collection menu with Select and waits for one of its rows.
+    @MainActor
+    private func openCollectionMenu(in app: XCUIApplication) -> Bool {
         guard focusCollectionButton(in: app) else { return false }
-        XCUIRemote.shared.press(.right)
-        Thread.sleep(forTimeInterval: settleTimeout)
-        return isFocused(identifier: "detail.ratingSlider", in: app)
+        XCUIRemote.shared.press(.select)
+        return UITestWait.until(menuTimeout) { collectionMenuIsOpen(in: app) }
     }
 
     @MainActor
-    private func openCollectionPicker(in app: XCUIApplication) -> Bool {
-        guard focusCollectionButton(in: app) else { return false }
-        let picker = element(identifier: "collectionPicker.screen", in: app)
-        // A dropped Select is a known simulator behaviour; press again only if nothing opened.
-        for _ in 0 ..< 2 {
-            XCUIRemote.shared.press(.select)
-            if picker.waitForExistence(timeout: 10) {
+    private func collectionMenuIsOpen(in app: XCUIApplication) -> Bool {
+        collectionIDs.contains { element(identifier: "collectionMenu.option.\($0)", in: app).exists }
+    }
+
+    /// Focuses the popup cell that carries `identifier`, presses Select and waits for the menu to go.
+    @MainActor
+    private func selectMenuRow(_ identifier: String, in app: XCUIApplication) -> Bool {
+        let cell = app.collectionViews
+            .containing(.any, identifier: identifier)
+            .firstMatch
+            .cells
+            .containing(.any, identifier: identifier)
+            .firstMatch
+        guard cell.waitForExistence(timeout: menuTimeout) else { return false }
+        // The popup opens on the row that is marked — the current status — so the walk first clamps
+        // to the top and then steps Down to the wanted row by its position in the menu.
+        for _ in 0 ..< 8 {
+            XCUIRemote.shared.press(.up)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        for _ in 0 ..< menuIndex(of: identifier) {
+            XCUIRemote.shared.press(.down)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        guard cell.hasFocus else { return false }
+        XCUIRemote.shared.press(.select)
+        Thread.sleep(forTimeInterval: settleTimeout)
+        return UITestWait.until(menuTimeout) { !collectionMenuIsOpen(in: app) }
+    }
+
+    /// Position of a menu row, counting from the first status; «Убрать» is the last row.
+    private func menuIndex(of identifier: String) -> Int {
+        collectionIDs.firstIndex { identifier == "collectionMenu.option.\($0)" } ?? collectionIDs.count
+    }
+
+    /// Opens the menu, chooses the status, and proves the button followed.
+    @MainActor
+    private func applyCollection(_ identifier: String, in app: XCUIApplication) -> Bool {
+        guard openCollectionMenu(in: app),
+              selectMenuRow("collectionMenu.option.\(identifier)", in: app) else { return false }
+        return collectionValue(in: app) == collectionNames[identifier]?.first
+    }
+
+    @MainActor
+    private func removeFromCollections(in app: XCUIApplication) -> Bool {
+        guard openCollectionMenu(in: app), selectMenuRow("collectionMenu.remove", in: app) else { return false }
+        return (collectionValue(in: app) ?? "").isEmpty
+    }
+
+    /// Reaches the star row from wherever focus is and steps Down into it.
+    ///
+    /// Up returns to the action row (from the stars it lands on «В коллекцию»), Left walks that row
+    /// back to the play button, and Down from there enters the stars. Walking Left past the play
+    /// button would leave the content for the sidebar, so the walk stops there.
+    @MainActor
+    private func focusStarRow(in app: XCUIApplication) -> Bool {
+        guard focusPlayButton(in: app) else { return false }
+        for _ in 0 ..< 6 {
+            XCUIRemote.shared.press(.down)
+            Thread.sleep(forTimeInterval: settleTimeout)
+            if focusedStar(in: app) != nil {
                 return true
             }
         }
         return false
     }
 
-    /// Result of looking at the picker: `opened` separates "no collection" from "the screen did not
-    /// open", which both used to be `nil`.
-    private struct CollectionSnapshot {
-        let opened: Bool
-        let status: String?
-    }
-
-    /// Reads the marked status by opening the picker and looking for the selected row.
+    /// Puts focus on «Смотреть»/«Продолжить»: Up reaches the action row, Left walks it to its start.
     @MainActor
-    private func readCollection(in app: XCUIApplication) -> CollectionSnapshot {
-        guard openCollectionPicker(in: app) else { return CollectionSnapshot(opened: false, status: nil) }
-        let current = collectionIDs.first { identifier in
-            let value = element(identifier: "collectionPicker.option.\(identifier)", in: app).value as? String
-            return value?.isEmpty == false
-        }
-        XCUIRemote.shared.press(.menu)
-        _ = UITestWait.forDisappearance(of: element(identifier: "collectionPicker.screen", in: app), timeout: 10)
-        Thread.sleep(forTimeInterval: settleTimeout)
-        return CollectionSnapshot(opened: true, status: current)
-    }
-
-    @MainActor
-    private func applyCollection(_ identifier: String, in app: XCUIApplication) -> Bool {
-        guard openCollectionPicker(in: app),
-              focusCollectionRow("collectionPicker.option.\(identifier)", in: app) else { return false }
-        XCUIRemote.shared.press(.select)
-        return UITestWait.forDisappearance(
-            of: element(identifier: "collectionPicker.screen", in: app),
-            timeout: screenTimeout
-        )
-    }
-
-    @MainActor
-    private func removeFromCollections(in app: XCUIApplication) -> Bool {
-        guard openCollectionPicker(in: app),
-              focusCollectionRow("collectionPicker.remove", in: app) else { return false }
-        XCUIRemote.shared.press(.select)
-        return UITestWait.forDisappearance(
-            of: element(identifier: "collectionPicker.screen", in: app),
-            timeout: screenTimeout
-        )
-    }
-
-    /// Walks the picker's single column until the requested row holds focus.
-    @MainActor
-    private func focusCollectionRow(_ identifier: String, in app: XCUIApplication, attempts: Int = 8) -> Bool {
-        if isFocused(identifier: identifier, in: app) {
-            return true
-        }
-        for _ in 0 ..< attempts {
-            XCUIRemote.shared.press(.down)
-            Thread.sleep(forTimeInterval: 0.35)
-            if isFocused(identifier: identifier, in: app) {
+    private func focusPlayButton(in app: XCUIApplication) -> Bool {
+        for _ in 0 ..< 8 {
+            if isFocused("detail.playButton", in: app) || isFocused("detail.resumeButton", in: app) {
                 return true
             }
-        }
-        for _ in 0 ..< attempts {
-            XCUIRemote.shared.press(.up)
-            Thread.sleep(forTimeInterval: 0.35)
-            if isFocused(identifier: identifier, in: app) {
-                return true
+            if collectionHasFocus(in: app) || isFocused("detail.favoriteButton", in: app) {
+                XCUIRemote.shared.press(.left)
+            } else {
+                XCUIRemote.shared.press(.up)
             }
+            Thread.sleep(forTimeInterval: settleTimeout)
         }
-        return isFocused(identifier: identifier, in: app)
+        return isFocused("detail.playButton", in: app) || isFocused("detail.resumeButton", in: app)
     }
 
-    /// Steps the bar until the indicator reports `target`, observing the value after every press.
+    /// Focuses the star of `target` and presses Select, one step per star.
     ///
-    /// A press can be dropped by the simulator, and entering the bar can consume one step; reading the
-    /// indicator between presses keeps the test honest about what the interface actually shows.
+    /// Pressing the star that already carries the score removes it, so `0` is reached by selecting
+    /// the star of the current score again.
     @MainActor
     private func setRating(_ target: Int, in app: XCUIApplication) -> Bool {
-        guard focusRatingSlider(in: app) else { return false }
-        for _ in 0 ..< 24 {
-            guard let current = ratingValue(in: app) else { return false }
-            if current == target {
-                return true
-            }
-            if !isFocused(identifier: "detail.ratingSlider", in: app) {
-                guard focusRatingSlider(in: app) else { return false }
-            }
-            XCUIRemote.shared.press(current < target ? .right : .left)
-            Thread.sleep(forTimeInterval: 0.45)
+        guard focusStarRow(in: app) else { return false }
+        let current = savedScore(in: app) ?? 0
+        let star = target == 0 ? current : target
+        guard star > 0 else { return true }
+        for _ in 0 ..< 12 where focusedStar(in: app) != 1 {
+            XCUIRemote.shared.press(.left)
+            Thread.sleep(forTimeInterval: settleTimeout)
         }
-        return ratingValue(in: app) == target
+        if let focused = focusedStar(in: app), focused != star {
+            let delta = star - focused
+            for _ in 0 ..< abs(delta) {
+                XCUIRemote.shared.press(delta > 0 ? .right : .left)
+                Thread.sleep(forTimeInterval: settleTimeout)
+            }
+        }
+        guard focusedStar(in: app) == star else { return false }
+        XCUIRemote.shared.press(.select)
+        Thread.sleep(forTimeInterval: requestTimeout)
+        return savedScore(in: app) == target
     }
 
     @MainActor
     private func restoreCollection(_ original: String?, in app: XCUIApplication) {
-        guard element(identifier: "detail.screen", in: app).exists else { return }
-        let current = readCollection(in: app)
-        guard current.opened, current.status != original else { return }
-        if let original {
-            _ = applyCollection(original, in: app)
+        guard element(identifier: "detail.screen", in: app).exists, collectionValue(in: app) != original else { return }
+        let identifier = original.flatMap { value in
+            collectionIDs.first { collectionNames[$0]?.contains(value) == true }
+        }
+        if let identifier {
+            _ = applyCollection(identifier, in: app)
         } else {
             _ = removeFromCollections(in: app)
         }
+        Thread.sleep(forTimeInterval: 1.5)
     }
 
     @MainActor
     private func restoreRating(_ original: Int, in app: XCUIApplication) {
-        guard element(identifier: "detail.screen", in: app).exists, let current = ratingValue(in: app),
-              current != original, focusRatingSlider(in: app) else { return }
+        guard element(identifier: "detail.screen", in: app).exists, savedScore(in: app) != original else { return }
         _ = setRating(original, in: app)
-        Thread.sleep(forTimeInterval: 2)
     }
 
     // MARK: Queries
 
     @MainActor
-    private func ratingValue(in app: XCUIApplication) -> Int? {
-        (element(identifier: "detail.ratingStars", in: app).value as? String).flatMap(Int.init)
+    private func focusedStar(in app: XCUIApplication) -> Int? {
+        let focused = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1 AND identifier BEGINSWITH %@", "detail.ratingStar."))
+            .firstMatch
+        guard focused.exists else { return nil }
+        return Int(focused.identifier.dropFirst("detail.ratingStar.".count))
+    }
+
+    /// Saved score, read from the «выбрано» state of the stars: the site marks every star up to the
+    /// current score, so the number of selected stars is the score.
+    @MainActor
+    private func savedScore(in app: XCUIApplication) -> Int? {
+        guard element(identifier: "detail.ratingStars", in: app).exists else { return nil }
+        return (1 ... 10).reduce(0) { count, score in
+            count + (element(identifier: "detail.ratingStar.\(score)", in: app).isSelected ? 1 : 0)
+        }
+    }
+
+    /// Current collection name published as the button's accessibility value; `nil` when in none.
+    @MainActor
+    private func collectionValue(in app: XCUIApplication) -> String? {
+        guard let value = element(identifier: "detail.collectionButton", in: app).value as? String,
+              !value.isEmpty else { return nil }
+        return value
+    }
+
+    @MainActor
+    private func isFocused(_ identifier: String, in app: XCUIApplication) -> Bool {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", identifier))
+            .firstMatch.exists
     }
 
     @MainActor
     private func element(identifier: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
-    }
-
-    @MainActor
-    private func isFocused(identifier: String, in app: XCUIApplication) -> Bool {
-        app.descendants(matching: .any)
-            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", identifier))
-            .firstMatch.exists
     }
 
     @MainActor
