@@ -17,7 +17,6 @@ struct ReleaseDetailView: View {
     @State private var model: ReleaseDetailViewModel
     @State private var playbackTarget: PlaybackRequest?
     @State private var isPickerPresented = false
-    @State private var isCollectionPickerPresented = false
     /// Episode chosen in the picker; playback starts when the cover finishes dismissing.
     @State private var pendingEpisode: Episode?
     @Environment(\.scenePhase) private var scenePhase
@@ -93,9 +92,6 @@ struct ReleaseDetailView: View {
                 }
             }
         )
-        .fullScreenCover(isPresented: $isCollectionPickerPresented) {
-            CollectionPickerScreen(account: model.account)
-        }
     }
 
     @ViewBuilder
@@ -130,12 +126,7 @@ struct ReleaseDetailView: View {
                     focus: $focusedControl,
                     onResume: { playbackTarget = model.resumeRequest },
                     onPlay: { isPickerPresented = true },
-                    onFavorite: { Task { await model.account.toggleFavorite() } },
-                    onCollection: {
-                        if model.account.requestCollectionEditing() {
-                            isCollectionPickerPresented = true
-                        }
-                    }
+                    onFavorite: { Task { await model.account.toggleFavorite() } }
                 )
                 synopsisSection
                 EpisodeSection(

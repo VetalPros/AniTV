@@ -142,10 +142,10 @@
 - [x] **Release screen rebuilt to the site's layout, 2026-11-28 (ADR 0038).** Poster 300 → 420, status chips
       above the title, an info line describing the release (available of the announced episodes plus the
       runtime of what is available), genres in one line, three rating columns (own, Shikimori, MAL), the
-      viewer's score on a custom 0…10 bar (tvOS has no `Slider`) debounced by 700 ms, a collections cover
-      with five statuses, and the synopsis full width at three lines over a blurred poster wash. Shikimori
-      and MAL are real payload fields, not imitations. Known: the custom bar can lose focus after a Left
-      step; the fallback is ten focusable star buttons.
+      viewer's score as ten focusable stars (preview fills up to the focused one, `Select` stores it, the
+      same star again removes it) and a native `Menu` with the five collection statuses, the synopsis full
+      width at three lines over a blurred poster wash. Shikimori and MAL are real payload fields, not
+      imitations.
 - [x] **Detail screen data layer, 2026-11-28.** `Release` gained `shikimori`, `mal`, `publishDay`,
       `ratingBreakdown`, `isInProduction`, `averageDurationOfEpisode`, `commentsCount`, with new
       `ExternalRating`, `PublishDay`, `RatingBreakdown`, `ReleaseRating`, `CollectionType` and
