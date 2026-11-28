@@ -1,0 +1,90 @@
+[
+  {
+    "id": 10272,
+    "alias": "uchi-no-otouto-domo-ga-sumimasen",
+    "name": {
+      "main": "Пожалуйста, простите моих младших братьев",
+      "english": "Uchi no Otouto-domo ga Sumimasen",
+      "alternative": null
+    },
+    "shikimori": {
+      "id": 63061,
+      "url": "https://shikimori.io/animes/63061",
+      "votes": 266,
+      "rating": 7.65
+    },
+    "mal": {
+      "id": 63061,
+      "url": "https://myanimelist.net/anime/63061",
+      "votes": 4323,
+      "rating": 7.1
+    },
+    "publish_day": {
+      "value": 6,
+      "description": "Суббота"
+    },
+    "is_in_production": true,
+    "average_duration_of_episode": 23,
+    "comments_count": 15,
+    "rating": {
+      "average": 9.32,
+      "votes": 28,
+      "distribution": {
+        "1": 0,
+        "2": 0,
+        "3": 1,
+        "4": 0,
+        "5": 0,
+        "6": 0,
+        "7": 0,
+        "8": 3,
+        "9": 6,
+        "10": 18
+      }
+    }
+  },
+  {
+    "id": 10359,
+    "alias": "fool-night",
+    "name": {
+      "main": "Ночь дурака",
+      "english": "Fool Night",
+      "alternative": null
+    },
+    "shikimori": {
+      "id": 64459,
+      "url": "https://shikimori.io/animes/64459",
+      "votes": 0,
+      "rating": null
+    },
+    "mal": {
+      "id": 64459,
+      "url": "https://myanimelist.net/anime/64459",
+      "votes": 13,
+      "rating": null
+    },
+    "publish_day": {
+      "value": 1,
+      "description": "Понедельник"
+    },
+    "is_in_production": true,
+    "average_duration_of_episode": null,
+    "comments_count": 3,
+    "rating": {
+      "average": 9.45,
+      "votes": 40,
+      "distribution": {
+        "1": 0,
+        "2": 0,
+        "3": 1,
+        "4": 0,
+        "5": 0,
+        "6": 0,
+        "7": 1,
+        "8": 4,
+        "9": 4,
+        "10": 30
+      }
+    }
+  }
+]

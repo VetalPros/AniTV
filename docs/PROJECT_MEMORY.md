@@ -139,6 +139,14 @@
       `202611281137` is **VALID** and not expired, the internal group **«Владелец»** exists with the owner
       (`vetalirusa@gmail.com`) **ACCEPTED**, and all three builds are assigned to it — nothing had to be
       created for TestFlight.
+- [x] **Detail screen data layer, 2026-11-28.** `Release` gained `shikimori`, `mal`, `publishDay`,
+      `ratingBreakdown`, `isInProduction`, `averageDurationOfEpisode`, `commentsCount`, with new
+      `ExternalRating`, `PublishDay`, `RatingBreakdown`, `ReleaseRating`, `CollectionType` and
+      `CollectionMembership` types. The client gained `releaseRating` / `rateRelease` / `removeRating`,
+      `addToCollection` / `removeFromCollections`, `collectionMemberships` / `collectionMembership(for:)`.
+      Kit tests 99 → **124**. The authenticated answer shapes come from the OpenAPI document and synthetic
+      fixtures — no live authenticated call yet, so the first real rating or collection change is the thing
+      to watch (`unverified`). `docs/api-notes.md` records the payload fields and both contracts.
 - [x] **Poster scale is a setting, 2026-11-28 (ADR 0037).** `PosterScale` (100…150 % in 10 % steps, default
       150) and `PosterMetrics` live in the Kit's `Persistence/`, with a `UserDefaults` store under
       `tv.anitv.home.posterScale`; the two edges are pinned to the pre-0036 and post-0036 rails and the steps

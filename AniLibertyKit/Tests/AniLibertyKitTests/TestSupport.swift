@@ -39,6 +39,18 @@ enum Fixtures {
         try data(named: "release_detail")
     }
 
+    /// Trimmed fragment of the latest-releases feed carrying the 2026-11 metadata fields:
+    /// external ratings, publish day, production flag, duration, comment count, distribution.
+    static func releaseMetadata() throws -> Data {
+        try data(named: "release_metadata")
+    }
+
+    /// **Synthesized** answer of `GET /accounts/users/me/collections/ids` — the positional
+    /// `[release_id, type]` pairs, built from the OpenAPI schema.
+    static func collectionMemberships() throws -> Data {
+        try data(named: "collection_memberships")
+    }
+
     /// One page of the unfiltered catalogue, three releases with their pagination.
     static func catalogPage() throws -> Data {
         try data(named: "catalog_page")
