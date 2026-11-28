@@ -16,7 +16,7 @@ struct RatingStarsView: View {
             HStack(spacing: 24) {
                 starRow
                 Text(caption)
-                    .font(DesignTokens.Typography.body)
+                    .font(DesignTokens.Typography.detailCaption)
                     .foregroundStyle(account.ratingScore == 0 ? Color.secondary : Color.white)
                     .accessibilityIdentifier("detail.ratingValue")
             }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Minimal wrapping layout used for genre chips.
+/// Minimal wrapping layout used for the status chips above the release title.
 ///
 /// A horizontal `ScrollView` inside a vertical one fights the focus engine on tvOS, so metadata
 /// that may overflow wraps instead of scrolling.
