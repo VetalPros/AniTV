@@ -4,7 +4,7 @@ import Observation
 import os
 
 /// Owns the release-detail request and the derived facts the screen needs (playable episode,
-/// readable synopsis, playback gating).
+/// readable synopsis, playback gating, the summary line).
 @MainActor
 @Observable
 final class ReleaseDetailViewModel {
@@ -18,32 +18,18 @@ final class ReleaseDetailViewModel {
     private static let logger = Logger(subsystem: "tv.anitv.client", category: "Detail")
 
     let route: ReleaseRoute
+    /// Favourites, rating and collection for this release.
+    let account: ReleaseAccountModel
     private(set) var state: State = .idle
 
     /// Position the viewer stopped at, when it is worth resuming. `nil` means the screen offers only
     /// «Смотреть» from the beginning.
     private(set) var resumeProgress: PlaybackProgress?
-
-    /// Whether this TV has a session. The screen only needs the answer, never the token itself.
-    private(set) var isPaired = false
-    /// Whether the release is in the signed-in viewer's favourites.
-    private(set) var isFavorite = false
-    /// One-line feedback under the action row: a hint when signed out, or a failure.
-    private(set) var favoriteMessage: FavoriteMessage?
     /// Progress of the episodes that were watched, keyed by episode id.
     private(set) var episodeProgress: [UUID: PlaybackProgress] = [:]
 
-    /// Feedback the screen shows under the hero actions.
-    enum FavoriteMessage: Equatable {
-        case signedOut
-        case failed(AniLibertyError)
-    }
-
     @ObservationIgnored private let client: AniLibertyClient
     @ObservationIgnored private let progressStore: PlaybackProgressStoring
-    /// Session store; the token it returns is used locally and never kept on this type.
-    @ObservationIgnored private let tokenStore: AuthTokenStoring
-    @ObservationIgnored private var favoriteIDs: Set<Int> = []
 
     init(
         route: ReleaseRoute,
@@ -54,7 +40,7 @@ final class ReleaseDetailViewModel {
         self.route = route
         self.client = client
         self.progressStore = progressStore
-        self.tokenStore = tokenStore
+        account = ReleaseAccountModel(releaseID: route.id, client: client, tokenStore: tokenStore)
     }
 
     // MARK: Derived presentation
@@ -204,80 +190,70 @@ final class ReleaseDetailViewModel {
         return min(max(progress.position / duration, 0), 1)
     }
 
-    // MARK: Favourites
+    // MARK: Summary line
 
-    /// Reads the signed-in state and the favourites of this release.
+    /// Parts of the one-line summary under the title: available episodes, their total length and the
+    /// announced average episode length.
     ///
-    /// The answer is cached for the lifetime of the screen (one release, one push) so focus moves and
-    /// scrolling never ask the service again; it is refreshed after a toggle and when the player closes.
-    func loadFavoritesState() async {
-        guard let token = try? await tokenStore.load(), !token.isEmpty else {
-            isPaired = false
-            isFavorite = false
-            favoriteIDs = []
-            return
-        }
-        isPaired = true
-        do {
-            let ids = try await client.favoriteReleaseIDs(token: token)
-            guard !Task.isCancelled else { return }
-            favoriteIDs = Set(ids)
-            isFavorite = favoriteIDs.contains(route.id)
-        } catch {
-            guard !Task.isCancelled else { return }
-            let mapped = AniLibertyError.mapped(error)
-            if Self.isUnauthorized(mapped) {
-                // A dead token means "not paired" for this screen; forgetting it belongs to the profile tab.
-                isPaired = false
-                isFavorite = false
-                return
-            }
-            Self.logger.error("Favourites state failed: \(String(describing: mapped), privacy: .public)")
-            favoriteMessage = .failed(mapped)
-        }
-    }
+    /// This describes the release, not the viewer: the first number is how many episodes the service
+    /// exposes, the second how many it announces. A part with no data behind it is left out entirely
+    /// instead of becoming a dash.
+    var metaSummaryParts: [String] {
+        guard let release else { return [] }
+        var parts: [String] = []
 
-    /// Flips the favourite state optimistically and rolls back when the call fails.
-    ///
-    /// Signed out, nothing is sent: the screen explains how to pair this TV instead.
-    func toggleFavorite() async {
-        favoriteMessage = nil
-        guard let token = try? await tokenStore.load(), !token.isEmpty else {
-            isPaired = false
-            favoriteMessage = .signedOut
-            return
-        }
-        isPaired = true
-        let wasFavorite = isFavorite
-        isFavorite.toggle()
-        do {
-            let ids = isFavorite
-                ? try await client.addFavorites([route.id], token: token)
-                : try await client.removeFavorites([route.id], token: token)
-            guard !Task.isCancelled else { return }
-            favoriteIDs = Set(ids)
-            isFavorite = favoriteIDs.contains(route.id)
-            Self.logger.info(
-                "Favourite toggled for release \(self.route.id, privacy: .public); service reports \(ids.count, privacy: .public) favourites"
+        let available = release.episodes
+        if !available.isEmpty {
+            let total = release.episodesTotal ?? available.count
+            parts.append(
+                String(format: String(localized: "detail.meta.episodes"), Int64(available.count), Int64(total))
             )
-            NotificationCenter.default.post(name: .anitvFavoritesChanged, object: nil)
-        } catch {
-            guard !Task.isCancelled else { return }
-            isFavorite = wasFavorite
-            let mapped = AniLibertyError.mapped(error)
-            if Self.isUnauthorized(mapped) {
-                isPaired = false
-                favoriteMessage = .signedOut
-                return
+            if let seconds = availableViewingSeconds(
+                available,
+                averageMinutes: release.averageDurationOfEpisode
+            ) {
+                let totalMinutes = Int(seconds / 60)
+                let hours = totalMinutes / 60
+                let minutes = totalMinutes % 60
+                if hours > 0 {
+                    parts.append(
+                        String(format: String(localized: "detail.meta.watchHours"), Int64(hours), Int64(minutes))
+                    )
+                } else if totalMinutes > 0 {
+                    parts.append(
+                        String(format: String(localized: "detail.meta.watchMinutes"), Int64(totalMinutes))
+                    )
+                }
             }
-            favoriteMessage = .failed(mapped)
-            Self.logger.error("Favourite toggle failed: \(String(describing: mapped), privacy: .public)")
         }
+
+        if let perEpisode = release.averageDurationOfEpisode, perEpisode > 0 {
+            parts.append(
+                String(format: String(localized: "detail.meta.perEpisode"), Int64(perEpisode))
+            )
+        }
+        return parts
     }
 
-    /// Clears the feedback line, so it disappears as soon as the viewer acts again.
-    func clearFavoriteMessage() {
-        favoriteMessage = nil
+    /// Total length of the episodes the detail endpoint exposes.
+    ///
+    /// Sums their own durations; when none are published, multiplies the announced average by the
+    /// number of episodes. Partial duration data is still better than no number, and a release with
+    /// neither gets no time part at all.
+    private func availableViewingSeconds(_ available: [Episode], averageMinutes: Int?) -> Double? {
+        let durations = available.compactMap(\.duration).filter { $0 > 0 }
+        if durations.count == available.count, !durations.isEmpty {
+            return durations.reduce(0, +)
+        }
+        if let averageMinutes, averageMinutes > 0 {
+            return Double(available.count * averageMinutes * 60)
+        }
+        return durations.isEmpty ? nil : durations.reduce(0, +)
+    }
+
+    /// Genres as one line, the way the site draws them under the title.
+    var genreLine: String {
+        genres.compactMap(\.name).joined(separator: " · ")
     }
 
     private func loadProgress() async {
@@ -294,13 +270,6 @@ final class ReleaseDetailViewModel {
         }
         guard !Task.isCancelled else { return }
         episodeProgress = perEpisode
-    }
-
-    private static func isUnauthorized(_ error: AniLibertyError) -> Bool {
-        if case let .httpStatus(status) = error {
-            return status == 401 || status == 403
-        }
-        return false
     }
 
     /// Plain text for the synopsis: the API ships `\r\n` pairs that SwiftUI would otherwise honour.
@@ -341,21 +310,25 @@ final class ReleaseDetailViewModel {
 
     private func load() async {
         state = .loading
+        // The account calls need only the route id, so they run beside the release request instead
+        // of making the viewer wait for a second round trip after the hero appears.
+        async let accountLoad: Void = account.load()
         do {
             let release = try await client.release(idOrAlias: route.alias)
-            guard !Task.isCancelled else { return }
-            state = .loaded(release)
-            await loadProgress()
-            await loadFavoritesState()
-            Self.logger
-                .info(
+            if !Task.isCancelled {
+                state = .loaded(release)
+                await loadProgress()
+                Self.logger.info(
                     "Loaded release \(release.alias, privacy: .public) with \(release.episodes.count, privacy: .public) episodes"
                 )
+            }
         } catch {
-            guard !Task.isCancelled else { return }
-            let mapped = AniLibertyError.mapped(error)
-            Self.logger.error("Release detail failed: \(String(describing: mapped), privacy: .public)")
-            state = .failed(mapped)
+            if !Task.isCancelled {
+                let mapped = AniLibertyError.mapped(error)
+                Self.logger.error("Release detail failed: \(String(describing: mapped), privacy: .public)")
+                state = .failed(mapped)
+            }
         }
+        await accountLoad
     }
 }

@@ -139,6 +139,13 @@
       `202611281137` is **VALID** and not expired, the internal group **«Владелец»** exists with the owner
       (`vetalirusa@gmail.com`) **ACCEPTED**, and all three builds are assigned to it — nothing had to be
       created for TestFlight.
+- [x] **Release screen rebuilt to the site's layout, 2026-11-28 (ADR 0038).** Poster 300 → 420, status chips
+      above the title, an info line describing the release (available of the announced episodes plus the
+      runtime of what is available), genres in one line, three rating columns (own, Shikimori, MAL), the
+      viewer's score on a custom 0…10 bar (tvOS has no `Slider`) debounced by 700 ms, a collections cover
+      with five statuses, and the synopsis full width at three lines over a blurred poster wash. Shikimori
+      and MAL are real payload fields, not imitations. Known: the custom bar can lose focus after a Left
+      step; the fallback is ten focusable star buttons.
 - [x] **Detail screen data layer, 2026-11-28.** `Release` gained `shikimori`, `mal`, `publishDay`,
       `ratingBreakdown`, `isInProduction`, `averageDurationOfEpisode`, `commentsCount`, with new
       `ExternalRating`, `PublishDay`, `RatingBreakdown`, `ReleaseRating`, `CollectionType` and
@@ -604,6 +611,10 @@ not a commitment.
 - The tvOS simulator runtime unmounts itself occasionally; `xcrun simctl runtime scan-and-mount` brings it
   back without re-downloading (see Environment facts). A `simctl bootstatus -b` can fail with "cannot
   determine the runtime bundle" on a device that `xcodebuild test` then boots by UDID without trouble.
+- **The test account is disposable, but its votes are public.** The account was created for development and
+  may be rated, collected and favourited freely (2026-11-28). A signed-in round trip must still read what it
+  finds and restore exactly that; the current `DetailAccountUITests` leaves the public count unchanged
+  (measured 31 → 31 → 31 on release 10272). Before that rule existed, a few runs moved the count 28 → 31.
 - **The section content starts 120 pt below the top of the canvas before our inset is added** — 60 pt of
   window safe area (overscan) plus 60 pt `TabView` keeps clear for the pill, measured with GeometryReader
   probes and XCUITest frames on 2026-11-28; `NavigationStack` adds nothing. The pill's body occupies

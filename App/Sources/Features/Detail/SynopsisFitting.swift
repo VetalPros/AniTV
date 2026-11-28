@@ -11,8 +11,9 @@ import UIKit
 /// The measurement works at any width, so it survives layout changes and any type size the body font
 /// resolves to.
 enum SynopsisFitting {
-    /// Lines a collapsed synopsis may take.
-    static let collapsedLines = 6
+    /// Lines a collapsed synopsis may take. Three lines fit the detail screen's full-width block;
+    /// the toggle appears only when the text really needs more.
+    static let collapsedLines = 3
     /// Line spacing the synopsis is rendered with, mirrored by the view.
     static let lineSpacing: CGFloat = 5
 

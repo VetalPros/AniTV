@@ -48,6 +48,8 @@ final class DetailResumeUITests: XCTestCase {
             element(identifier: "detail.screen", in: app).waitForExistence(timeout: screenTimeout),
             "Menu did not dismiss the player back to the detail screen"
         )
+        // The detail has to own focus again before the next Menu, or the system consumes it (ADR 0012).
+        assertDetailTookFocus(in: app)
         XCUIRemote.shared.press(.menu)
         let posterCards = app.descendants(matching: .any).matching(identifier: "latest.posterCard")
         XCTAssertTrue(
@@ -86,7 +88,6 @@ final class DetailResumeUITests: XCTestCase {
         XCUIRemote.shared.press(.down)
         Thread.sleep(forTimeInterval: settleTimeout)
         attach(app, named: "detail-episode-progress")
-        let backCycle: [XCUIRemote.Button] = [.up, .up, .up, .down]
         for step in 0 ..< focusAttempts * returnCycleMultiplier where !isFocused(
             identifier: "detail.resumeButton",
             in: app
@@ -168,6 +169,23 @@ final class DetailResumeUITests: XCTestCase {
                 )
                 .firstMatch.waitForExistence(timeout: screenTimeout),
             "The detail screen never took focus"
+        )
+    }
+
+    /// Waits for the detail screen to own focus after the player closes: with nothing focused the next
+    /// Menu is handled by the system, which backgrounds the app instead of popping (ADR 0012).
+    @MainActor
+    private func assertDetailTookFocus(in app: XCUIApplication) {
+        XCTAssertTrue(
+            app.descendants(matching: .any)
+                .matching(
+                    NSPredicate(
+                        format: "hasFocus == 1 AND identifier IN %@",
+                        ["detail.playButton", "detail.resumeButton", "detail.synopsisToggle"]
+                    )
+                )
+                .firstMatch.waitForExistence(timeout: screenTimeout),
+            "The detail screen did not take focus after the player"
         )
     }
 

@@ -17,6 +17,7 @@ struct ReleaseDetailView: View {
     @State private var model: ReleaseDetailViewModel
     @State private var playbackTarget: PlaybackRequest?
     @State private var isPickerPresented = false
+    @State private var isCollectionPickerPresented = false
     /// Episode chosen in the picker; playback starts when the cover finishes dismissing.
     @State private var pendingEpisode: Episode?
     @Environment(\.scenePhase) private var scenePhase
@@ -36,18 +37,18 @@ struct ReleaseDetailView: View {
 
     var body: some View {
         ZStack {
-            AniTVBackground()
+            AniTVBackground(posterURL: model.posterURL)
             content
         }
         .task { await model.loadIfNeeded() }
         // Back from the player or from another tab: the heart has to match the site again. Focus moves
         // deliberately do not trigger this.
         .onAppear {
-            Task { await model.loadFavoritesState() }
+            Task { await model.account.loadFavoritesState() }
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
-            Task { await model.loadFavoritesState() }
+            Task { await model.account.loadFavoritesState() }
         }
         .fullScreenCover(
             isPresented: $isPickerPresented,
@@ -72,9 +73,13 @@ struct ReleaseDetailView: View {
         .fullScreenCover(
             item: $playbackTarget,
             onDismiss: {
+                // The player cover is gone and the detail is frontmost again, but nothing holds
+                // focus yet. Without this the next Menu is handled by the system and backgrounds the
+                // app instead of popping the screen (ADR 0012).
+                takeDefaultFocus()
                 Task {
                     await model.refreshResumeProgress()
-                    await model.loadFavoritesState()
+                    await model.account.loadFavoritesState()
                 }
                 // The player asked for the next episode: the cover is gone, start it right away.
                 if let episode = pendingEpisode {
@@ -88,6 +93,9 @@ struct ReleaseDetailView: View {
                 }
             }
         )
+        .fullScreenCover(isPresented: $isCollectionPickerPresented) {
+            CollectionPickerScreen(account: model.account)
+        }
     }
 
     @ViewBuilder
@@ -107,8 +115,8 @@ struct ReleaseDetailView: View {
         }
     }
 
-    /// The screen is one long scroll view: the hero, genres, synopsis and the episode grid all have
-    /// to be reachable with Down/Up from the remote.
+    /// The screen is one long scroll view: the hero, synopsis and the episode grid all have to be
+    /// reachable with Down/Up from the remote.
     ///
     /// Do not add `.scrollClipDisabled()` here. It makes the scroll view report its content as
     /// visible, so the focus engine believes the whole page is on screen: Down never leaves the
@@ -122,11 +130,13 @@ struct ReleaseDetailView: View {
                     focus: $focusedControl,
                     onResume: { playbackTarget = model.resumeRequest },
                     onPlay: { isPickerPresented = true },
-                    onFavorite: { Task { await model.toggleFavorite() } }
+                    onFavorite: { Task { await model.account.toggleFavorite() } },
+                    onCollection: {
+                        if model.account.requestCollectionEditing() {
+                            isCollectionPickerPresented = true
+                        }
+                    }
                 )
-                if !model.genres.isEmpty {
-                    genresRow
-                }
                 synopsisSection
                 EpisodeSection(
                     episodes: release.episodes,
@@ -191,28 +201,6 @@ struct ReleaseDetailView: View {
         }
     }
 
-    // MARK: Genres
-
-    private var genresRow: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("detail.genres.title")
-                .font(DesignTokens.Typography.sectionTitle)
-                .foregroundStyle(.white)
-            WrapLayout(horizontalSpacing: 12, verticalSpacing: 12) {
-                ForEach(model.genres, id: \.id) { genre in
-                    if let name = genre.name {
-                        Text(verbatim: name)
-                            .font(DesignTokens.Typography.callout)
-                            .foregroundStyle(.white.opacity(0.9))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .glassEffect(.regular, in: Capsule())
-                    }
-                }
-            }
-        }
-    }
-
     // MARK: Synopsis
 
     private var synopsisSection: some View {
@@ -225,7 +213,7 @@ struct ReleaseDetailView: View {
                 .foregroundStyle(.secondary)
                 .lineSpacing(SynopsisFitting.lineSpacing)
                 .lineLimit(isSynopsisCollapsed ? SynopsisFitting.collapsedLines : nil)
-                .frame(maxWidth: 1300, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .background {
                     GeometryReader { proxy in
                         Color.clear.preference(key: SynopsisWidthPreference.self, value: proxy.size.width)
@@ -240,6 +228,12 @@ struct ReleaseDetailView: View {
                 }
                 .buttonStyle(.glass)
                 .focused($focusedControl, equals: .synopsisToggle)
+                // Up from the synopsis returns to the hero's primary action. Without this the engine
+                // picks whichever button happens to be geometrically closest, which is not «Смотреть».
+                .onMoveCommand { direction in
+                    guard direction == .up else { return }
+                    focusedControl = defaultControl == .synopsisToggle ? .play : defaultControl
+                }
                 .accessibilityIdentifier("detail.synopsisToggle")
             }
         }
