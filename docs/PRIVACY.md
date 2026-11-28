@@ -27,6 +27,7 @@
 | Технический идентификатор устройства (случайный UUID) | Локальные настройки приложения | Сервис требует один и тот же идентификатор при запросе кода привязки и при его проверке |
 | Две настройки плеера (пропускать опенинги/эндинги) | Локальные настройки приложения | Запоминать ваш выбор |
 | Позиция просмотра и прогресс по релизам | Локально на устройстве | Продолжать просмотр с того же места |
+| Оценка, подтверждённая сервисом, вместе с отпечатком сессии | Локальные настройки приложения | Сервис отдаёт оценку с задержкой после записи; запись живёт до трёх минут и удаляется, как только сервис её подтвердил |
 | Кэш изображений и ответов каталога | Локально на устройстве | Не тратить трафик и не нагружать сервис повторными запросами |
 
 Все эти данные удаляются вместе с приложением. Токен можно удалить, выйдя из аккаунта в приложении.
@@ -95,6 +96,7 @@ that service.
 | Technical device identifier (random UUID) | App's local preferences | The service requires the same identifier when a pairing code is requested and when it is polled |
 | Two playback switches (skip openings/endings) | App's local preferences | Remember your choice |
 | Playback position and per-release progress | Locally on the device | Resume where you stopped |
+| The viewer's score as the service confirmed it, with a fingerprint of the session | App's local preferences | The service returns a score with a delay after a write; the record lives for three minutes and is dropped as soon as the service agrees |
 | Image and catalogue response caches | Locally on the device | Save bandwidth and avoid repeated requests |
 
 All of it is removed when the app is deleted; the token can be removed by signing out in the app.

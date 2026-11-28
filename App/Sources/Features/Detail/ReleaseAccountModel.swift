@@ -47,8 +47,10 @@ final class ReleaseAccountModel {
     @ObservationIgnored private let client: AniLibertyClient
     /// Session store; the token it returns is used locally and never kept on this type.
     @ObservationIgnored private let tokenStore: AuthTokenStoring
+    /// Sends score writes and remembers what the service confirmed, outliving this screen.
+    @ObservationIgnored private let ratingWriter: ReleaseRatingWriter
     @ObservationIgnored private var favoriteIDs: Set<Int> = []
-    /// In-flight score request; a newer press cancels it so only the last pick reaches the service.
+    /// In-flight score request; a newer press cancels it so only the last pick is applied to the row.
     @ObservationIgnored private var ratingTask: Task<Void, Never>?
     /// Incremented on every press. A response that belongs to an older press is ignored, so a slow
     /// answer cannot overwrite a newer score the viewer has already chosen.
@@ -57,11 +59,13 @@ final class ReleaseAccountModel {
     init(
         releaseID: Int,
         client: AniLibertyClient,
-        tokenStore: AuthTokenStoring
+        tokenStore: AuthTokenStoring,
+        ratingWriter: ReleaseRatingWriter = .shared
     ) {
         self.releaseID = releaseID
         self.client = client
         self.tokenStore = tokenStore
+        self.ratingWriter = ratingWriter
     }
 
     // MARK: Loading
@@ -82,16 +86,41 @@ final class ReleaseAccountModel {
     }
 
     private func loadRating(token: String) async {
+        // A score pressed on the screen that just closed may still be in flight: read after it.
+        await ratingWriter.settle(releaseID: releaseID)
         do {
             let rating = try await client.releaseRating(releaseID: releaseID, token: token)
             guard !Task.isCancelled else { return }
-            myRating = rating.score
-            ratingScore = rating.score ?? 0
+            let confirmed = await ratingWriter.confirmed(
+                releaseID: releaseID,
+                scope: ReleaseRatingWriter.scope(for: token)
+            )
+            if let confirmed, confirmed.score != rating.score {
+                // The service's read lags behind its own write: a freshly confirmed score is the
+                // truth until the service catches up, otherwise the screen shows the old one again.
+                myRating = confirmed.score
+                ratingScore = confirmed.score ?? 0
+                Self.logger.info(
+                    "Rating for release \(self.releaseID, privacy: .public) read as \(rating.score ?? 0, privacy: .public), keeping confirmed \(confirmed.score ?? 0, privacy: .public)"
+                )
+            } else {
+                await ratingWriter.forget(releaseID: releaseID)
+                myRating = rating.score
+                ratingScore = rating.score ?? 0
+                Self.logger.info(
+                    "Rating state for release \(self.releaseID, privacy: .public) is \(rating.score ?? 0, privacy: .public)"
+                )
+            }
         } catch {
             guard !Task.isCancelled else { return }
+            let mapped = AniLibertyError.mapped(error)
+            if Self.isUnauthorized(mapped) {
+                // The session was refused, so nothing this session remembered can be shown either.
+                await ratingWriter.forget(releaseID: releaseID)
+            }
             ratingMessage = Self.message(for: error)
             Self.logger
-                .error("Rating state failed: \(String(describing: AniLibertyError.mapped(error)), privacy: .public)")
+                .error("Rating state failed: \(String(describing: mapped), privacy: .public)")
         }
     }
 
@@ -195,8 +224,11 @@ final class ReleaseAccountModel {
     /// Pressing the star that already carries the score takes the rating back: the site behaves the
     /// same way, and it is the only way to clear a score from the remote. The change is optimistic —
     /// the row and its caption update before the request — and a failure restores the last score the
-    /// service confirmed. A newer press cancels the older request, so a slow answer cannot overwrite
-    /// the score the viewer picked afterwards.
+    /// service confirmed. A newer press ignores the answer to an older one, so a slow response cannot
+    /// overwrite the score the viewer picked afterwards.
+    ///
+    /// The request itself is handed to ``ReleaseRatingWriter`` before this task reads `self`, so
+    /// leaving the screen — which cancels the task — cannot drop the press.
     ///
     /// - Parameter score: Star that was pressed, `1...10`.
     func selectRating(_ score: Int) {
@@ -211,40 +243,40 @@ final class ReleaseAccountModel {
         ratingRequestID += 1
         let requestID = ratingRequestID
         ratingTask?.cancel()
+        let writer = ratingWriter
+        let releaseID = releaseID
+        let client = client
+        let tokenStore = tokenStore
         ratingTask = Task { [weak self] in
-            await self?.submitRating(target, requestID: requestID)
+            let result: Result<ReleaseRating, any Error>
+            do {
+                let rating = try await writer.write(
+                    target,
+                    releaseID: releaseID,
+                    client: client,
+                    tokenStore: tokenStore
+                )
+                result = .success(rating)
+            } catch {
+                result = .failure(error)
+            }
+            guard let self, !Task.isCancelled else { return }
+            applyRating(result, requestID: requestID)
         }
     }
 
-    /// Sends one score (or a removal) and reconciles the optimistic value with the service.
-    private func submitRating(_ target: Int?, requestID: Int) async {
-        guard let token = try? await tokenStore.load(), !token.isEmpty else {
-            state = .signedOut
-            guard requestID == ratingRequestID else { return }
-            ratingScore = myRating ?? 0
-            ratingMessage = .signedOut
-            return
-        }
-        state = .signedIn
-        do {
-            let rating: ReleaseRating = if let target {
-                try await client.rateRelease(target, releaseID: releaseID, token: token)
-            } else {
-                try await client.removeRating(releaseID: releaseID, token: token)
-            }
-            guard !Task.isCancelled, requestID == ratingRequestID else { return }
+    /// Reconciles one answer with the row, unless a newer press has taken over in the meantime.
+    private func applyRating(_ result: Result<ReleaseRating, any Error>, requestID: Int) {
+        guard requestID == ratingRequestID else { return }
+        switch result {
+        case let .success(rating):
             myRating = rating.score
             ratingScore = rating.score ?? 0
             ratingMessage = nil
-            Self.logger
-                .info(
-                    "Rating for release \(self.releaseID, privacy: .public) is now \(rating.score ?? 0, privacy: .public)"
-                )
-        } catch {
-            guard !Task.isCancelled, requestID == ratingRequestID else { return }
+        case let .failure(error):
             ratingScore = myRating ?? 0
+            // A refused write already forgot the remembered score; this only words it for the row.
             ratingMessage = Self.message(for: error)
-            Self.logger.error("Rating failed: \(String(describing: AniLibertyError.mapped(error)), privacy: .public)")
         }
     }
 
