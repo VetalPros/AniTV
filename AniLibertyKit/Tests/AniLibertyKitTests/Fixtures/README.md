@@ -10,6 +10,7 @@ same thing as «recorded from the API».
 | --- | --- | --- |
 | `releases_latest.json` | `GET /api/v1/anime/releases/latest` | 2026-11-10 |
 | `release_detail.json` | `GET /api/v1/anime/releases/10308` | 2026-11-10 |
+| `release_metadata.json` | `GET /api/v1/anime/releases/latest`, trimmed to two releases and the new metadata fields | 2026-11-28 |
 | `catalog_page.json` | `POST /api/v1/anime/catalog/releases` `{"page":1,"limit":3}` | 2026-11-16 |
 | `catalog_search.json` | `POST …/catalog/releases` `{"page":1,"limit":2,"f":{"search":"маска"}}` | 2026-11-16 |
 | `reference_*.json` | `GET …/catalog/references/{genres,types,seasons,sorting,years}` | 2026-11-16 |
@@ -21,12 +22,18 @@ identifier, and was never accepted, so it is not a credential — it is kept ver
 because the shape (`code` as a *string*, `remaining_time` as a *float*) is exactly what
 the decoder has to survive.
 
+`release_metadata.json` is a **trimmed fragment**, not a verbatim response: the two release
+objects keep their real `id`, `alias`, `name` and every field the release-metadata tests
+need, and drop the rest of the payload (posters, genres, episodes, counters). The values are
+copied unchanged from the live feed on 2026-11-28; the trim keeps the fixture readable.
+
 ## Synthesized — **not** recorded, because no account exists
 
 | File | Source of the shape |
 | --- | --- |
 | `user_profile.json` | OpenAPI `models.users.v1.user`; every value is fictional. The `torrents.passkey` value is a placeholder — the model deliberately never exposes it |
 | `favorites_releases.json` | OpenAPI `responses.v1.accounts.users.me.favorites.releases`; the release objects are copied verbatim from the recorded catalogue payload, the envelope and pagination are hand-written |
+| `collection_memberships.json` | OpenAPI `responses.api.v1.accounts.users.me.collections.ids`: the answer of `GET /accounts/users/me/collections/ids` is an array of `[release_id, "TYPE"]` positional pairs; the identifiers are fictional |
 
 Both files start with a `_provenance` key that says the same thing inside the JSON
 itself. The Kit's decoders ignore unknown keys, so the marker costs nothing at runtime.

@@ -189,3 +189,49 @@ Not an API fact but a format that outlives builds: `tv.anitv.playbackProgress.<a
 JSON object and now holds an array of per-episode records. Reads accept both shapes; the first save after
 the upgrade rewrites the key in the array shape. An older build reading the new shape treats it as "no
 data" — a downgrade loses history, which is documented on the store.
+
+## The release payload carries more than the client used (2026-11-28, verified)
+
+`GET /anime/releases/latest` (200, 117 KB for 14 items) returns these keys besides the ones above — all of
+them optional in the schema:
+
+```json
+"shikimori": {"id": 63061, "url": "https://shikimori.io/animes/63061", "votes": 266, "rating": 7.65},
+"mal":       {"id": 63061, "url": "https://myanimelist.net/anime/63061", "votes": 4323, "rating": 7.1},
+"publish_day": {"value": 6, "description": "Суббота"},
+"is_in_production": true,
+"average_duration_of_episode": 23,
+"comments_count": 15,
+"rating": {"average": 9.32, "votes": 28,
+           "distribution": {"1": 0, "2": 0, … "8": 3, "9": 6, "10": 18}},
+"added_in_users_favorites": 3920,
+"added_in_watching_collection": 658,
+"latest_episode": {"id": "a3556b6a-…", "name": "Раку кричит", "ordinal": 21, "opening": {…}}
+```
+
+Things that bite:
+
+- `rating.distribution` uses **string** keys `"1"…"10"`; all ten are always present, even at zero.
+- `added_in_*_collection` and `added_in_users_favorites` are **how many users** added the release, not the
+  viewer's own flags. The viewer's status comes from `/accounts/users/me/collections`.
+- `publish_day.description` is already localised by the service («Суббота»), `value` is 1…7.
+- `average_duration_of_episode` is in **minutes** (23), while `Episode.duration` in the detail payload is in
+  seconds.
+- The feed still carries no `episodes` array; the detail endpoint does.
+
+## Rating and collections are writable (2026-11-28, from the OpenAPI document)
+
+Both need `sessionToken`, so an anonymous client gets the same authorisation failures as favourites.
+
+| Call | Body | Answer |
+| --- | --- | --- |
+| `GET /anime/releases/{id}/rating` | — | `{"release_id": 9000, "score": 7}` or `"score": null` |
+| `POST /anime/releases/{id}/rating` | `{"score": 1…10}` | the same object |
+| `DELETE /anime/releases/{id}/rating` | — | the same object |
+| `POST /accounts/users/me/collections` | `[{"release_id": 123, "type_of_collection": "WATCHING"}]` | array of update results |
+| `DELETE /accounts/users/me/collections` | `[{"release_id": 123}]` | array of delete results |
+
+`type_of_collection` is exactly `PLANNED`, `WATCHED`, `WATCHING`, `POSTPONED`, `ABANDONED`. The bodies are
+**arrays even for one release**, and `DELETE` removes the release from collections as a whole — there is no
+"remove from one status" call. `GET /accounts/users/me/collections/ids` lists the release ids the account
+has collected.

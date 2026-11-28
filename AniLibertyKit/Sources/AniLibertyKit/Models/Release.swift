@@ -29,16 +29,33 @@ public struct Release: Sendable, Identifiable, Equatable, Decodable {
     public let type: NamedValue?
     /// Season (`autumn`, `winter`, …) with its Russian label.
     public let season: NamedValue?
+    /// Rating aggregate from Shikimori, when the service links the release there.
+    public let shikimori: ExternalRating?
+    /// Rating aggregate from MyAnimeList, when the service links the release there.
+    public let mal: ExternalRating?
+    /// Day of the week the release airs, when the service knows it.
+    public let publishDay: PublishDay?
     /// Age restriction label, for example `"16+"`.
     public let ageRating: String?
     /// Average user rating taken from `rating.average`.
     public let averageRating: Double?
     /// Number of votes behind `averageRating`, taken from `rating.votes`.
     public let ratingVotes: Int?
+    /// Vote counts per score taken from `rating.distribution`.
+    ///
+    /// `nil` when the payload has no rating object or no distribution in it, which is the
+    /// usual state of a release nobody has voted on yet.
+    public let ratingBreakdown: RatingBreakdown?
     /// Announced number of episodes, when the API provides one.
     public let episodesTotal: Int?
     /// `true` while the release is still airing.
     public let isOngoing: Bool?
+    /// `true` while the service is still working on the release (recording or dubbing).
+    public let isInProduction: Bool?
+    /// Average episode length in minutes, when the service knows it.
+    public let averageDurationOfEpisode: Int?
+    /// Number of comments behind the release discussion, when it has any.
+    public let commentsCount: Int?
     /// When the service last marked the release as fresh (a new episode landed), when known.
     ///
     /// This is the field the home screen sorts «Обновления в избранном» by: `fresh_at` moves when an
@@ -71,6 +88,9 @@ public struct Release: Sendable, Identifiable, Equatable, Decodable {
         case year
         case type
         case season
+        case shikimori
+        case mal
+        case publishDay
         case ageRating
         case freshAt
         case createdAt
@@ -78,6 +98,9 @@ public struct Release: Sendable, Identifiable, Equatable, Decodable {
         case rating
         case episodesTotal
         case isOngoing
+        case isInProduction
+        case averageDurationOfEpisode
+        case commentsCount
         case isBlockedByGeo
         case isBlockedByCopyrights
         case description
@@ -96,16 +119,23 @@ public struct Release: Sendable, Identifiable, Equatable, Decodable {
         year = try? container.decodeIfPresent(Int.self, forKey: .year)
         type = try? container.decodeIfPresent(NamedValue.self, forKey: .type)
         season = try? container.decodeIfPresent(NamedValue.self, forKey: .season)
+        shikimori = try? container.decodeIfPresent(ExternalRating.self, forKey: .shikimori)
+        mal = try? container.decodeIfPresent(ExternalRating.self, forKey: .mal)
+        publishDay = try? container.decodeIfPresent(PublishDay.self, forKey: .publishDay)
         ageRating = Self.ageRating(from: container)
         // Tolerant on purpose: a release without timestamps still decodes, it just cannot be dated.
         freshAt = try? container.decodeIfPresent(Date.self, forKey: .freshAt)
         createdAt = try? container.decodeIfPresent(Date.self, forKey: .createdAt)
         updatedAt = try? container.decodeIfPresent(Date.self, forKey: .updatedAt)
-        let rating = Self.rating(from: container)
-        averageRating = rating.average
-        ratingVotes = rating.votes
+        let rating = try? container.decode(Rating.self, forKey: .rating)
+        averageRating = rating?.average
+        ratingVotes = rating?.votes
+        ratingBreakdown = rating?.distribution
         episodesTotal = try? container.decodeIfPresent(Int.self, forKey: .episodesTotal)
         isOngoing = try? container.decodeIfPresent(Bool.self, forKey: .isOngoing)
+        isInProduction = try? container.decodeIfPresent(Bool.self, forKey: .isInProduction)
+        averageDurationOfEpisode = try? container.decodeIfPresent(Int.self, forKey: .averageDurationOfEpisode)
+        commentsCount = try? container.decodeIfPresent(Int.self, forKey: .commentsCount)
         isBlockedByGeo = (try? container.decodeIfPresent(Bool.self, forKey: .isBlockedByGeo)) ?? false
         isBlockedByCopyrights = (try? container.decodeIfPresent(Bool.self, forKey: .isBlockedByCopyrights)) ?? false
         description = try? container.decodeIfPresent(String.self, forKey: .description)
@@ -160,10 +190,11 @@ private extension Release {
         let label: String?
     }
 
-    /// Shape of the `rating` object: average score and vote count.
+    /// Shape of the `rating` object: average score, vote count and score distribution.
     struct Rating: Decodable {
         let average: Double?
         let votes: Int?
+        let distribution: RatingBreakdown?
     }
 
     private static func ageRating(from container: KeyedDecodingContainer<CodingKeys>) -> String? {
@@ -174,13 +205,6 @@ private extension Release {
             return nil
         }
         return object.label ?? object.value
-    }
-
-    private static func rating(from container: KeyedDecodingContainer<CodingKeys>) -> (average: Double?, votes: Int?) {
-        guard let rating = try? container.decode(Rating.self, forKey: .rating) else {
-            return (nil, nil)
-        }
-        return (rating.average, rating.votes)
     }
 
     private static func pictures(
