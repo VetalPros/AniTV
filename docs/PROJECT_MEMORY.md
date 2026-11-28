@@ -219,6 +219,16 @@
       no API key is in the environment. The key file still sits at `~/Downloads/AuthKey_5QY2594WJR.p8`, but
       the **issuer UUID is only known truncated** (`b8e1a4d6-…`), and `altool` refuses to authenticate
       without it even when the key is present.
+- [x] **Third upload, first one on the no-secret route, 2026-11-29.** Build **`202611282243`** of `0.1.0`
+      from HEAD `301d6a7` went to TestFlight with `./scripts/release-testflight.sh` alone: no credential
+      variable was set, so the script picked `UPLOAD_VIA=xcode`. `ARCHIVE SUCCEEDED`, then
+      *"Upload succeeded"* and `EXPORT SUCCEEDED`; `ContentDelivery.log` reports
+      `UPLOAD SUCCEEDED with no errors`, delivery UUID `5e60048a-9344-402f-9e19-dbc208910aaa`, 2 734 232
+      bytes, distribution method `IDEDistributionMethodTVOSAppStoreDistribution`. `CFBundleVersion` in the
+      archive equals the build number and `CFBundleShortVersionString` is `0.1.0`. The build carries the
+      detail-screen type scale, the collection state on the entry, and the rating that survives leaving the
+      screen. Log: `.build/release-testflight-202611282243.log`. Bypassing `altool` also means the `xcode`
+      route leaves no local `.ipa` behind: `.build/export` stays empty by design.
 - [x] App Store Connect material prepared while the enrollment was pending (2026-11-27): `docs/PRIVACY.md`
       (bilingual policy, accurate to the code: only `aniliberty.top` is contacted, token in Keychain, device
       UUID and switches in `UserDefaults`, no analytics/ads/SDKs), `docs/APPSTORE.md` (name, subtitle,
