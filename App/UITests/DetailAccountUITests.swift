@@ -110,7 +110,7 @@ final class DetailAccountUITests: XCTestCase {
         attach(app, named: "detail-account-collection")
 
         if let original {
-            XCTAssertTrue(applyCollection(original, in: app), "The menu did not return to «\(original)»")
+            restoreCollection(original, in: app)
             XCTAssertEqual(collectionValue(in: app), original, "The original collection status was not restored")
         } else {
             XCTAssertTrue(removeFromCollections(in: app), "The release was not removed from its collections")
@@ -237,6 +237,11 @@ final class DetailAccountUITests: XCTestCase {
         collectionIDs.firstIndex { identifier == "collectionMenu.option.\($0)" } ?? collectionIDs.count
     }
 
+    /// Menu identifier of the status a button value names, or `nil` when the value is unknown.
+    private func collectionIdentifier(for value: String) -> String? {
+        collectionIDs.first { collectionNames[$0]?.contains(value) == true }
+    }
+
     /// Opens the menu, chooses the status, and proves the button followed.
     @MainActor
     private func applyCollection(_ identifier: String, in app: XCUIApplication) -> Bool {
@@ -316,9 +321,7 @@ final class DetailAccountUITests: XCTestCase {
     @MainActor
     private func restoreCollection(_ original: String?, in app: XCUIApplication) {
         guard element(identifier: "detail.screen", in: app).exists, collectionValue(in: app) != original else { return }
-        let identifier = original.flatMap { value in
-            collectionIDs.first { collectionNames[$0]?.contains(value) == true }
-        }
+        let identifier = original.flatMap(collectionIdentifier(for:))
         if let identifier {
             _ = applyCollection(identifier, in: app)
         } else {

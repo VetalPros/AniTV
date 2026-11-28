@@ -154,6 +154,14 @@
       size it actually draws, so «Читать полностью» appears only when the text is clipped. The collection
       entry now shows its state like the heart: filled accent bookmark plus the status name («Смотрю»), with
       the action kept in the accessibility label and the status in the value.
+- [x] **A rating survives leaving the screen, 2026-11-29 (ADR 0039).** The owner reported that a score
+      disappeared on reopening the release. The `POST` was fine — the service's `GET` lags its own write and
+      still answered the previous score 4.9 s later (`cf-cache-status: DYNAMIC`, so the origin, not a cache),
+      catching up within ~90 s. `ReleaseRatingWriter` now sends writes from a process-wide actor, so the
+      request no longer dies with the screen; a reopened screen waits for a pending write (`settle`) and a
+      confirmed score outranks a contradicting read for 180 s. The record is scoped by a SHA-256 fingerprint
+      of the session token, so a second account on the same TV cannot inherit it. `DetailRatingPersistenceUITests`
+      fails on the previous code and passes now; `api-notes.md`, `PRIVACY.md` and ADR 0039 record the lag.
 - [x] **Detail screen data layer, 2026-11-28.** `Release` gained `shikimori`, `mal`, `publishDay`,
       `ratingBreakdown`, `isInProduction`, `averageDurationOfEpisode`, `commentsCount`, with new
       `ExternalRating`, `PublishDay`, `RatingBreakdown`, `ReleaseRating`, `CollectionType` and

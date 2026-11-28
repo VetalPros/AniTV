@@ -235,3 +235,21 @@ Both need `sessionToken`, so an anonymous client gets the same authorisation fai
 **arrays even for one release**, and `DELETE` removes the release from collections as a whole — there is no
 "remove from one status" call. `GET /accounts/users/me/collections/ids` lists the release ids the account
 has collected.
+
+### The rating read lags the rating write (measured 2026-11-29)
+
+The service acknowledges a write before its own read reflects it. On release `10268`:
+
+```
+POST /api/v1/anime/releases/10268/rating  200  {"release_id":10268,"score":5}
+GET  /api/v1/anime/releases/10268/rating  200  {"release_id":10268,"score":6}   ← 4.9 s after the POST
+```
+
+Both responses carry `Cache-Control: no-cache, private` and `cf-cache-status: DYNAMIC`, so this is the
+origin lagging, not a CDN cache. A fresh app process about ninety seconds after the write saw `5`. The lag
+was observed at up to ~90 s; nothing suggests it can be longer, but it is not documented by the service.
+
+Consequence for the client: a screen opened right after a rating must not let that stale read overwrite the
+score the service itself confirmed. `ReleaseRatingWriter` keeps the confirmed score for a grace period
+(180 s, a safety margin) and drops it as soon as the service agrees. Measured repeat: `GET 6 → write 5 →
+reopen reads 6` on the old code, `keeps confirmed 5` on the new one.

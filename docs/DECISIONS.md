@@ -1281,3 +1281,49 @@ showing nothing when the release is already in a collection.
   («Смотрю») when the release is in a collection, outline and «В коллекцию» otherwise. The visible title is
   the status but the `accessibilityLabel` stays the action, with the status as the value, so a menu row and
   the button are never confused by VoiceOver or by a test.
+
+---
+
+## 0039 — A score is written outside the screen, and the service's read is trusted last (2026-11-29)
+
+**Context.** The owner rated a release on the Apple TV, left the screen and reopened it: the stars were
+empty again and the caption said «Оцените релиз». The screen's log showed the `POST` reaching the service
+and answering with the new score, so the write was not being lost — the read was.
+
+**Finding (measured).** `POST …/rating` answers `{"score": 5}` while a `GET` five seconds later still
+answers `6`. Both carry `Cache-Control: no-cache, private` and `cf-cache-status: DYNAMIC`, so the lag is the
+origin's, not a CDN cache; a new app process ~90 s later saw `5`. The reopened screen therefore read the
+*previous* score and, with a perfectly reasonable "the service is the truth" rule, overwrote the score the
+viewer had just set.
+
+**Decision.**
+
+- **Writes outlive the screen.** `ReleaseRatingWriter` is a process-wide actor: the model hands it
+  `(releaseID, score)` and it loads the token and sends the request itself, so leaving the release — which
+  cancels every task the model started — cannot drop a press made on the way out. Writes for one release
+  are queued, and the last press wins.
+- **A reopened screen reads after the write settles** (`settle(releaseID:)`), so it never reads the state
+  from before its own write.
+- **The confirmed write outranks a contradicting read for a grace period** (180 s against a measured
+  ~90 s lag). The record is a `UserDefaults` entry per release carrying the score and a SHA-256 fingerprint
+  of the session token, so another account on the same television cannot inherit it; it is dropped as soon
+  as the service agrees, and on 401/403.
+
+**Consequences.**
+
+- `DetailRatingPersistenceUITests` is the regression: rate → leave the screen → reopen → the stars and the
+  caption still carry the score. It failed on the previous code twice (`0` instead of `6`, then `6` instead
+  of `5`).
+- `docs/api-notes.md` records the read-after-write lag with the raw exchange; `docs/PRIVACY.md` lists the
+  local record.
+- Not covered: a write that fails while the screen is already gone can only be logged — there is no surface
+  left to say it on; the next open shows the service's value. Whether the lag can exceed 180 s is unknown;
+  the service documents none of it.
+- A new pairing issues a new token, so after signing out and in again the record no longer matches and the
+  protection is lost for that session until the next write. That is the accepted price of never showing one
+  viewer's score to another on the same television.
+
+**Alternatives rejected.** *Polling the read until it matches the write* — a request storm against a
+service we are guests of, for a defect that is the service's own. *Trusting the optimistic value forever* —
+it would hide every genuine change made elsewhere. *Blocking the back action until the write returns* — a
+remote that will not go back is worse than a stale caption.
