@@ -16,6 +16,9 @@
 #   BUILD_NUMBER=202611271930   build number to use (default: UTC yyyymmddHHMM)
 #   UPLOAD=0                    do everything except the upload
 #   VALIDATE=0                  skip the pre-upload validation
+#   UPLOAD_VIA=xcode            upload through the Apple ID signed into Xcode instead of altool; no
+#                               credentials needed. This is the default when none are in the environment
+#   UPLOAD_VIA=altool           force the credential route even if the environment has no key (it will fail)
 #
 # See docs/RELEASE.md for what has to exist on the App Store Connect side first.
 
@@ -56,6 +59,36 @@ xcodebuild archive \
 	BUILD_NUMBER="$BUILD_NUMBER" \
 	| tail -5
 
+# Which route carries the archive to App Store Connect:
+#   altool — export an .ipa, then validate and upload it with credentials from the environment (an API
+#            key, or an Apple ID plus an app-specific password). Explicit and scriptable.
+#   xcode  — hand the archive to the Apple ID signed into Xcode with `destination = upload`. No secret of
+#            any kind, but it needs that account on this Mac.
+# The default follows the environment: a key or an Apple ID means altool, nothing means xcode.
+UPLOAD_VIA="${UPLOAD_VIA:-}"
+if [[ -z "$UPLOAD_VIA" ]]; then
+	if [[ -n "${APPLE_API_KEY_ID:-}${APPLE_ID:-}" ]]; then
+		UPLOAD_VIA=altool
+	else
+		UPLOAD_VIA=xcode
+	fi
+fi
+
+if [[ "$UPLOAD_VIA" == "xcode" && "${UPLOAD:-1}" != "0" ]]; then
+	echo "==> uploading through Xcode's Apple ID (destination = upload, no credentials)"
+	UPLOAD_OPTIONS="$ROOT/.build/ExportOptions-upload.plist"
+	sed 's|<string>export</string>|<string>upload</string>|' Config/ExportOptions.plist >"$UPLOAD_OPTIONS"
+	rm -rf "$EXPORT_DIR"
+	xcodebuild -exportArchive \
+		-archivePath "$ARCHIVE" \
+		-exportOptionsPlist "$UPLOAD_OPTIONS" \
+		-exportPath "$EXPORT_DIR" \
+		-allowProvisioningUpdates \
+		| tail -5
+	echo "==> uploaded build $BUILD_NUMBER"
+	exit 0
+fi
+
 echo "==> exporting for App Store Connect"
 rm -rf "$EXPORT_DIR"
 xcodebuild -exportArchive \
@@ -85,7 +118,7 @@ elif [[ -n "${APPLE_ID:-}" && -n "${APPLE_APP_PASSWORD:-}" ]]; then
 	AUTH=(-u "$APPLE_ID" -p "$APPLE_APP_PASSWORD")
 	echo "==> authenticating as $APPLE_ID with an app-specific password"
 else
-	fail "no credentials: set APPLE_API_KEY_ID + APPLE_API_ISSUER (preferred) or APPLE_ID + APPLE_APP_PASSWORD"
+	fail "no credentials: set APPLE_API_KEY_ID + APPLE_API_ISSUER (preferred) or APPLE_ID + APPLE_APP_PASSWORD, or use UPLOAD_VIA=xcode to upload through Xcode's Apple ID"
 fi
 
 if [[ "${VALIDATE:-1}" != "0" ]]; then

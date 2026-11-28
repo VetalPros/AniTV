@@ -62,6 +62,22 @@ UPLOAD=0 ./scripts/release-testflight.sh        # stop after the export, inspect
 BUILD_NUMBER=202611271930 ./scripts/release-testflight.sh
 ```
 
+### Two routes to Apple
+
+| Route | What it needs | What it does |
+| --- | --- | --- |
+| `altool` (default with credentials) | an API key or an Apple ID plus an app-specific password in the environment | exports an `.ipa`, runs `altool --validate-app`, then `altool --upload-app` |
+| `xcode` (default without credentials) | only the Apple ID that is signed into Xcode on this Mac | one `xcodebuild -exportArchive` with `destination = upload`; no secret is read at all |
+
+```bash
+./scripts/release-testflight.sh                     # picks the route from the environment
+UPLOAD_VIA=xcode ./scripts/release-testflight.sh    # force the no-secret route
+```
+
+The `xcode` route was verified on 2026-11-28 with build `202611282049` — *"Upload succeeded"* in
+`.build/release-upload.log`. Use it when the key material is not at hand; it is the only route that
+works from a machine whose shell carries no Apple credentials.
+
 After the upload, the build appears in App Store Connect → TestFlight within minutes to an hour. Add
 yourself to a group, install the TestFlight app on the Apple TV, sign in with the same Apple ID.
 
