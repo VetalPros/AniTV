@@ -60,6 +60,9 @@ struct ReleaseDecodingTests {
         #expect(release.id == 10308)
         #expect(release.episodes.isEmpty == false)
         #expect(release.isPlayable)
+        // Community counter, not the viewer's flag: the detail payload carries it as
+        // `added_in_users_favorites`.
+        #expect(release.favoritesCount == 7609)
 
         let ordinals = release.episodes.map(\.ordinal)
         #expect(ordinals == ordinals.sorted())
@@ -114,6 +117,7 @@ struct ReleaseDecodingTests {
         #expect(release.posterURL == nil)
         #expect(release.genres.isEmpty)
         #expect(release.episodes.isEmpty)
+        #expect(release.favoritesCount == nil)
         #expect(release.isPlayable == false)
     }
 

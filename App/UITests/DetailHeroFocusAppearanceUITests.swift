@@ -55,6 +55,49 @@ final class DetailHeroFocusAppearanceUITests: XCTestCase {
         attach(app, named: "hero-row-unfocused")
     }
 
+    /// Owner-facing evidence for the community counter beside the heart.
+    ///
+    /// Signed out on purpose: the heart is outlined there (filled means "in the favourites"), which is
+    /// exactly the glyph whose focus inversion the owner doubted. The test captures the row with the
+    /// heart unfocused and focused, and checks that the counter arrives as the button's value.
+    @MainActor
+    func testFavoriteCounterAndOutlinedHeart() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [UITestLaunchArguments.signedOut]
+        app.launch()
+
+        openFirstRelease(in: app)
+
+        let heart = element(identifier: "detail.favoriteButton", in: app)
+        XCTAssertTrue(heart.waitForExistence(timeout: screenTimeout), "The detail screen shows no favourite heart")
+        XCTAssertEqual(
+            heart.label,
+            "В избранное",
+            "A signed-out heart must be outlined and offer to add the release"
+        )
+
+        let value = (heart.value as? String) ?? ""
+        XCTAssertTrue(
+            value.contains("избранное"),
+            "The heart carries no pluralised favourites counter in its value, got «\(value)»"
+        )
+        XCTAssertTrue(
+            value.contains(where: \.isNumber),
+            "The favourites counter has no number in it, got «\(value)»"
+        )
+
+        settle()
+        attach(app, named: "hero-favorite-counter-unfocused")
+
+        XCTAssertTrue(
+            focus(identifier: "detail.favoriteButton", in: app, pressing: .right),
+            "Right from the hero actions never reached the favourite heart"
+        )
+        settle()
+        attach(app, named: "hero-favorite-counter-focused")
+    }
+
     // MARK: Navigation
 
     /// Opens the first poster of the feed and waits for the detail screen to take focus.

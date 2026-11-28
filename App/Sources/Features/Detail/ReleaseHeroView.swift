@@ -169,7 +169,12 @@ struct ReleaseHeroView: View {
                     resumeButton
                 }
                 playButton
-                favoriteButton
+                FavoriteActionView(
+                    favoritesCount: release.favoritesCount,
+                    isFavorite: model.account.isFavorite,
+                    focus: focus,
+                    action: onFavorite
+                )
                 collectionButton
             }
             favoriteFeedback
@@ -204,21 +209,6 @@ struct ReleaseHeroView: View {
         .accessibilityHint(Text(model.playableEpisode?.displayTitle ?? ""))
         .focused(focus, equals: .play)
         .accessibilityIdentifier("detail.playButton")
-    }
-
-    private var favoriteButton: some View {
-        Button(action: onFavorite) {
-            Image(systemName: model.account.isFavorite ? "heart.fill" : "heart")
-                .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(
-                    GlassGlyph.tint(active: model.account.isFavorite, isFocused: focus.wrappedValue == .favorite)
-                )
-                .frame(width: 44, height: 44)
-        }
-        .buttonStyle(.glass)
-        .focused(focus, equals: .favorite)
-        .accessibilityIdentifier("detail.favoriteButton")
-        .accessibilityLabel(model.account.isFavorite ? Text("detail.favorite.remove") : Text("detail.favorite.add"))
     }
 
     /// The collection entry: the native tvOS menu of statuses, with the current one marked inside it.

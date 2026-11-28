@@ -56,6 +56,12 @@ public struct Release: Sendable, Identifiable, Equatable, Decodable {
     public let averageDurationOfEpisode: Int?
     /// Number of comments behind the release discussion, when it has any.
     public let commentsCount: Int?
+    /// How many users have added the release to their favourites, taken from
+    /// `added_in_users_favorites`.
+    ///
+    /// This is a community counter, not the viewer's own flag: the heart's state comes from
+    /// `ReleaseAccountModel`, which asks the account endpoints.
+    public let favoritesCount: Int?
     /// When the service last marked the release as fresh (a new episode landed), when known.
     ///
     /// This is the field the home screen sorts «Обновления в избранном» by: `fresh_at` moves when an
@@ -101,6 +107,7 @@ public struct Release: Sendable, Identifiable, Equatable, Decodable {
         case isInProduction
         case averageDurationOfEpisode
         case commentsCount
+        case favoritesCount = "addedInUsersFavorites"
         case isBlockedByGeo
         case isBlockedByCopyrights
         case description
@@ -136,6 +143,7 @@ public struct Release: Sendable, Identifiable, Equatable, Decodable {
         isInProduction = try? container.decodeIfPresent(Bool.self, forKey: .isInProduction)
         averageDurationOfEpisode = try? container.decodeIfPresent(Int.self, forKey: .averageDurationOfEpisode)
         commentsCount = try? container.decodeIfPresent(Int.self, forKey: .commentsCount)
+        favoritesCount = try? container.decodeIfPresent(Int.self, forKey: .favoritesCount)
         isBlockedByGeo = (try? container.decodeIfPresent(Bool.self, forKey: .isBlockedByGeo)) ?? false
         isBlockedByCopyrights = (try? container.decodeIfPresent(Bool.self, forKey: .isBlockedByCopyrights)) ?? false
         description = try? container.decodeIfPresent(String.self, forKey: .description)
