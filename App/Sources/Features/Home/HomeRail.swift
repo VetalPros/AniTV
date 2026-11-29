@@ -4,10 +4,14 @@ import SwiftUI
 /// One horizontal rail on «Главная» or «Расписание»: a single-line title, captionless posters the remote walks
 /// left to right (ADR 0031), and one caption panel below the rail that follows that focus.
 ///
-/// A tile is as wide as the viewer chose in «Настройки» (``PosterScale``: 244 pt at 100 %, 366 pt at the
-/// 150 % default) with the 28 pt rail gap. At the default scale four full posters and a bit over half of
-/// the fifth fit in the ~1634 pt the shell leaves inside the sidebar's safe area: the rail still reads as
-/// scrollable, and the focus halo of a 366 pt card (×1.04) keeps 13 pt of air to its neighbour.
+/// A tile is as wide as the viewer chose in «Настройки» (``PosterScale``: 244 pt at 100 %, 366 pt at 150 %) with
+/// the 48 pt rail gap. At the 130 % default (317 pt) four full posters fit the width the shell leaves, and the
+/// fifth starts before the right edge, so the rail still reads as scrollable. The gap is wide on purpose: the
+/// platform's lift grows a focused tile by ~7.7 %, so a focused poster keeps air to both neighbours instead of
+/// covering them.
+///
+/// The top of the carousel carries 28 pt, four times the bottom's 8 pt: a focused tile at 150 % grows ~20 pt
+/// upwards, so this is what keeps its top edge clear of the rail title above it.
 ///
 /// The rail no longer repeats a caption under every poster. ``RailInfoPanel`` shows the title and metadata of
 /// the card holding focus (the first card until the rail is focused), so the posters get the whole visual field
@@ -47,7 +51,7 @@ struct HomeRail: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: DesignTokens.gridSpacing) {
+                LazyHStack(alignment: .top, spacing: DesignTokens.railSpacing) {
                     ForEach(Array(releases.enumerated()), id: \.element.id) { index, release in
                         PosterCard(
                             release: release,
@@ -79,7 +83,10 @@ struct HomeRail: View {
                     }
                 }
                 .padding(.horizontal, DesignTokens.screenInset)
-                .padding(.vertical, 8)
+                // Asymmetric on purpose: the platform's lift grows a focused poster upwards as well as
+                // sideways, and the bottom only has to keep the caption panel off the artwork.
+                .padding(.top, 28)
+                .padding(.bottom, 8)
             }
             .scrollClipDisabled()
             .accessibilityIdentifier(railIdentifier)

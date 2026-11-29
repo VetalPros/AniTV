@@ -4,9 +4,9 @@ import Testing
 
 /// The six poster sizes behind «Размер постеров на главной».
 ///
-/// Two things are promised here: the shipped default stays the 1.5× rail the owner approved (ADR 0036), and
-/// the two pinned edges never drift — 100 % is the pre-ADR-0036 rail, 150 % is today's, and the steps between
-/// them are linear.
+/// Two things are promised here: a fresh install starts one step below the large edge (130 %, chosen after the
+/// owner read the rails on his television), and the two pinned edges never drift — 100 % is the pre-ADR-0036
+/// rail, 150 % is ADR 0036's, and the steps between them are linear.
 @Suite("Poster scale")
 struct PosterScaleTests {
     private func store() throws -> PosterScaleStore {
@@ -14,18 +14,18 @@ struct PosterScaleTests {
         return PosterScaleStore(defaults: suite)
     }
 
-    @Test("The steps are 100…150 in tens, and 150 % is the default")
+    @Test("The steps are 100…150 in tens, and 130 % is the default")
     func steps() {
         #expect(PosterScale.allCases.map(\.rawValue) == [100, 110, 120, 130, 140, 150])
-        #expect(PosterScale.default == .percent150)
+        #expect(PosterScale.default == .percent130)
         #expect(PosterScale.percent100.step == 0)
         #expect(PosterScale.percent130.step == 3)
         #expect(PosterScale.percent150.step == 5)
     }
 
-    @Test("A fresh install shows 150 %")
+    @Test("A fresh install shows 130 %")
     func defaults() async throws {
-        #expect(try await store().load() == .percent150)
+        #expect(try await store().load() == .percent130)
     }
 
     @Test("Every step survives a round trip")
@@ -41,14 +41,14 @@ struct PosterScaleTests {
     func invalidValuesFallBackToDefault(rawValue: Int) async throws {
         let suite = try #require(UserDefaults(suiteName: "tv.anitv.tests.posters.\(UUID().uuidString)"))
         suite.set(rawValue, forKey: PosterScaleStore.Key.scale)
-        #expect(await PosterScaleStore(defaults: suite).load() == .percent150)
+        #expect(await PosterScaleStore(defaults: suite).load() == .percent130)
     }
 
     @Test("A different domain starts from the default")
     func separateDomains() async throws {
         let first = try store()
         await first.save(.percent110)
-        #expect(try await store().load() == .percent150)
+        #expect(try await store().load() == .percent130)
     }
 
     @Test("100 % is exactly the rail before ADR 0036")

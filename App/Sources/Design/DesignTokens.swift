@@ -18,8 +18,15 @@ enum DesignTokens {
     static let sectionSpacing: CGFloat = 40
     /// Poster columns for the latest-releases grid (six posters fit a 1080p canvas comfortably).
     static let posterColumns = 6
+    /// Gap of the six-column catalogue grid, where a poster never grows: six columns of 28 pt fit the canvas.
     static let gridSpacing: CGFloat = 28
     static let gridRowSpacing: CGFloat = 44
+    /// Gap between the posters of a horizontal rail («Главная», «Расписание»).
+    ///
+    /// Wider than ``gridSpacing`` on purpose: a focused poster takes the platform's lift (~7.7 %), so at 28 pt
+    /// the grown tile reaches into the next one. 48 pt leaves air on both sides of the focused card at every
+    /// poster scale, and still fits four full tiles in the width the shell leaves at the 130 % default.
+    static let railSpacing: CGFloat = 48
     /// 2:3 is the poster aspect ratio used by the upstream catalogue.
     static let posterAspectRatio: CGFloat = 2.0 / 3.0
     static let cardCornerRadius: CGFloat = 18
@@ -39,8 +46,9 @@ enum DesignTokens {
         static let screenSubtitleCompact = Font.system(size: 18, weight: .medium)
         static let sectionTitle = Font.system(size: 27, weight: .semibold)
         /// Title of a home rail. One line above the posters, so it reads as a label rather than a screen
-        /// header — but at the tvOS body size, because the owner reads it from the sofa (ADR 0035).
-        static let railTitle = Font.system(size: 29, weight: .semibold)
+        /// header — but at the tvOS body size, because the owner reads it from the sofa (ADR 0035). Raised
+        /// from 29 pt after he read it on his television: at 34 pt it holds its own against a focused poster.
+        static let railTitle = Font.system(size: 34, weight: .semibold)
         static let detailTitle = Font.system(size: 54, weight: .bold, design: .rounded)
         static let detailOriginalTitle = Font.system(size: 28, weight: .medium)
         /// Detail-screen type. The release screen was too small at ten-foot distance, but `body` and

@@ -46,8 +46,9 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(isOn(persisted), "The opening switch did not turn back off")
     }
 
-    /// Choosing a poster size must reach «Главная» with the geometry the scale promises (130 % is a 317 pt
-    /// tile, interpolated between the pinned 244 and 366 pt edges) and survive a relaunch.
+    /// A fresh install must show 130 % — the shipped default — and that default must reach «Главная» with the
+    /// geometry the scale promises (130 % is a 317 pt tile, interpolated between the pinned 244 and 366 pt
+    /// edges). Choosing another step must be honoured and survive a relaunch.
     @MainActor
     func testPosterScaleAppliesToHomeAndSurvivesRelaunch() {
         continueAfterFailure = false
@@ -60,17 +61,13 @@ final class SettingsUITests: XCTestCase {
                 "The settings offer no \(percent) % poster size"
             )
         }
-        XCTAssertTrue(chip(150, in: app).isSelected, "A fresh install should show 150 % as the current size")
+        XCTAssertTrue(chip(130, in: app).isSelected, "A fresh install should show 130 % as the current size")
         attach(app, named: "settings-poster-scale")
 
-        XCTAssertTrue(selectPosterScale(130, in: app), "The remote never reached the 130 % option")
-        XCTAssertTrue(chip(130, in: app).isSelected, "The 130 % option did not become the current size")
-        attach(app, named: "settings-poster-scale-130")
-
-        // The setting must reach «Главная»: 130 % is a 317 pt tile.
+        // The default must be what «Главная» actually draws: 317 pt tiles, 48 pt apart.
         XCTAssertTrue(
             ShellNavigator.open(.home, in: app),
-            "«Главная» was not reachable after changing the poster size"
+            "«Главная» was not reachable from the settings screen"
         )
         let cards = app.descendants(matching: .any).matching(identifier: "latest.posterCard")
         XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: feedTimeout), "The «Новинки» rail never appeared")
@@ -80,16 +77,22 @@ final class SettingsUITests: XCTestCase {
         assertCardPitch(cards, isCloseTo: 317)
         attach(app, named: "home-poster-scale-130")
 
+        // A step above the default is a real change: the viewer picked it, and it has to stick after a restart.
+        XCTAssertTrue(ShellNavigator.open(.settings, in: app), "«Настройки» were not reachable from «Главная»")
+        XCTAssertTrue(selectPosterScale(150, in: app), "The remote never reached the 150 % option")
+        XCTAssertTrue(chip(150, in: app).isSelected, "The 150 % option did not become the current size")
+        attach(app, named: "settings-poster-scale-150")
+
         app.terminate()
         let relaunched = launch(reset: false)
         openSettings(in: relaunched)
-        let stored = chip(130, in: relaunched)
+        let stored = chip(150, in: relaunched)
         XCTAssertTrue(stored.waitForExistence(timeout: screenTimeout), "The settings lost the poster size options")
-        XCTAssertTrue(stored.isSelected, "130 % did not survive a relaunch")
+        XCTAssertTrue(stored.isSelected, "150 % did not survive a relaunch")
 
-        // Leave the app as it was found: the other home tests assume the shipped 150 %.
-        XCTAssertTrue(selectPosterScale(150, in: relaunched), "The remote never reached the 150 % option")
-        XCTAssertTrue(chip(150, in: relaunched).isSelected, "150 % did not come back")
+        // Leave the app as it was found: the other home tests assume the shipped 130 %.
+        XCTAssertTrue(selectPosterScale(130, in: relaunched), "The remote never reached the 130 % option")
+        XCTAssertTrue(chip(130, in: relaunched).isSelected, "130 % did not come back")
     }
 
     // MARK: Steps
@@ -205,13 +208,13 @@ final class SettingsUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == 1")).firstMatch
     }
 
-    /// Asserts the rail's card pitch: the tile width plus the 28 pt rail gap, which is what the scale
-    /// actually controls.
+    /// Asserts the rail's card pitch: the tile width plus the 48 pt rail gap, which is what the scale actually
+    /// controls.
     ///
     /// A card's accessibility frame is not the tile's layout width: this runtime inflates it by the focus
     /// chrome's 1.05 (measured 100 % 244 → 256, 130 % 317 → 333, 150 % 366 → 384.5) and a focused card adds
-    /// its own ×1.04 on top. The distance between two cards is unaffected by either, so 130 % is asserted as
-    /// a 345 pt pitch. Both numbers are reported when it fails.
+    /// its own lift on top. The distance between two cards is unaffected by either, so 130 % is asserted as
+    /// a 365 pt pitch (317 + 48). Both numbers are reported when it fails.
     @MainActor
     private func assertCardPitch(
         _ cards: XCUIElementQuery,
@@ -228,10 +231,10 @@ final class SettingsUITests: XCTestCase {
         let pitch = second.minX - first.minX
         XCTAssertEqual(
             pitch,
-            width + 28,
+            width + 48,
             accuracy: 1,
             "The rail pitch measured \(pitch) pt (card reported \(first.width) pt wide);"
-                + " \(width) pt tiles plus the 28 pt gap were expected",
+                + " \(width) pt tiles plus the 48 pt rail gap were expected",
             file: file,
             line: line
         )

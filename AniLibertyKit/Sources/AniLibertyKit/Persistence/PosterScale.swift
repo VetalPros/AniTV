@@ -19,11 +19,15 @@ public enum PosterScale: Int, CaseIterable, Sendable, Identifiable {
     case percent130 = 130
     /// Four steps above the compact edge.
     case percent140 = 140
-    /// The large edge: the rail ADR 0036 ships, and what a fresh install starts with.
+    /// The large edge: the rail ADR 0036 introduced.
     case percent150 = 150
 
-    /// What a fresh install shows: the 1.5× rail the owner picked in ADR 0036.
-    public static let `default` = PosterScale.percent150
+    /// What a fresh install shows: one step below the large edge (317 pt wide, 476 pt tall).
+    ///
+    /// ADR 0036 shipped 150 %, and ADR 0037 made it the default. With the wider rail gap this design uses, at
+    /// 150 % the fourth poster ends at 1760 pt, past the ~1634 pt the shell leaves; at 130 % it ends at 1564 pt,
+    /// so four keep fitting. A viewer who already stored a value keeps it — this changes a fresh install only.
+    public static let `default` = PosterScale.percent130
 
     public var id: Int {
         rawValue
