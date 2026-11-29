@@ -168,6 +168,18 @@
       decoding test. A missing count leaves a plain icon. VoiceOver keeps the action in the label and gets
       «3 920 добавили в избранное» from the plural key `detail.favorite.count`. Note: the separator follows
       the device locale — a simulator set to `ru_UA` prints «2461», `ru_RU` prints «2 461».
+- [x] **README and screenshots rewritten for this app, 2026-11-29.** The fourteen frames in
+      `docs/screenshots/` were captured on build `202611282320` against the live API by
+      `ReadmeShotsUITests` / `ReadmeShellShotsUITests` (PNG 3840×2160, committed as JPEG 1920×1080), and two
+      of them are new: the collections menu with its tick and «Убрать из коллекций», and the star row with a
+      preview fill. The tvOS home screen is taken with `simctl` outside a test, because a UI-test run puts
+      its own runner icon there. The README now says paid team plus TestFlight (build `202611282320`), the
+      sidebar shell, the ratings/collections/favourites block, 26 UI suites and the tvOS 27 SDK. The capture
+      test skips on a runner without an account, like the other account suites.
+- [x] **Build `202611282320` checked on the owner's Apple TV, 2026-11-29.** The focus inversion and the
+      favourite counter behave as on the simulator. A TestFlight upload appeared late — the app kept
+      offering the previous build until it updated itself, which briefly looked like an upload of `main`; the
+      archive was verified to contain the current sources.
 - [x] **A rating survives leaving the screen, 2026-11-29 (ADR 0039).** The owner reported that a score
       disappeared on reopening the release. The `POST` was fine — the service's `GET` lags its own write and
       still answered the previous score 4.9 s later (`cf-cache-status: DYNAMIC`, so the origin, not a cache),
