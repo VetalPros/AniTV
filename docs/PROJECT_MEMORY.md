@@ -192,6 +192,11 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **The package reads the weekly schedule, 2026-11-29.** `scheduleWeek()` on `AniLibertyClient`, behind five
+      tests on a real fixture trimmed to one entry per weekday (the live answer is 39 entries, 325 KB, all seven
+      days present, Thursday the thinnest with one). The embedded release carries year, season and genres — the
+      rail caption's fields — but no `latest_episode`, so an episode range can only come from the release
+      detail. The screen that consumes it is a separate change.
 - [x] **Cards take the platform's focus effect, 2026-11-29 (ADR 0042).** `hoverEffect(.lift)` rides on the
       artwork with the caption as its sibling, so the system's plate and its ~1.077 scale stay on the poster
       and never wash the title; the hand-drawn ring, the ×1.04 scale and the focus shadow are gone. Nine

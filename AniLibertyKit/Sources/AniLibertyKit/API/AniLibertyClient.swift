@@ -68,6 +68,26 @@ public actor AniLibertyClient {
         try await fetch(path: "\(ServiceURL.apiPrefix)/anime/schedule/now", as: ScheduleSnapshot.self)
     }
 
+    /// Fetches the airing schedule for the whole week.
+    ///
+    /// `GET /api/v1/anime/schedule/week` returns a bare JSON array rather than the
+    /// `today`/`tomorrow`/`yesterday` object ``scheduleNow()`` decodes: one ``ScheduleEntry``
+    /// per release airing in the current week, in the order the service sends them. The
+    /// embedded ``Release`` carries `publish_day`, so the caller groups the entries by
+    /// weekday (`1` is Monday … `7` is Sunday) instead of relying on the array order.
+    ///
+    /// Unlike the latest-releases feed, the embedded release has no `latest_episode`; the
+    /// episode of the scheduled day lives in ``ScheduleEntry/publishedReleaseEpisode``.
+    ///
+    /// The answer is ~325 KB with `Cache-Control: no-cache` and no validator, so callers
+    /// should fetch once per screen visit rather than poll it.
+    ///
+    /// - Returns: Entries in the order the service sent them.
+    /// - Throws: `AniLibertyError` mapped from the failure that occurred.
+    public func scheduleWeek() async throws -> [ScheduleEntry] {
+        try await fetch(path: "\(ServiceURL.apiPrefix)/anime/schedule/week", as: [ScheduleEntry].self)
+    }
+
     /// Fetches one release by numeric identifier or by URL slug.
     ///
     /// `GET /api/v1/anime/releases/{idOrAlias}` includes the episode list with absolute

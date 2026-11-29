@@ -45,6 +45,12 @@ enum Fixtures {
         try data(named: "schedule_now")
     }
 
+    /// Trimmed answer of `GET /anime/schedule/week`: a bare array with **one entry per
+    /// weekday**, including a finished season whose next episode number is `null`.
+    static func scheduleWeek() throws -> Data {
+        try data(named: "schedule_week")
+    }
+
     /// Trimmed fragment of the latest-releases feed carrying the 2026-11 metadata fields:
     /// external ratings, publish day, production flag, duration, comment count, distribution.
     static func releaseMetadata() throws -> Data {

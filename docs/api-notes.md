@@ -288,3 +288,18 @@ Things that bite:
   `full_season_is_released == false`.
 - `GET /anime/schedule/week` answers a bare array of 39 entries in the same shape, with no day grouping.
   Not implemented — the `now` bucket is what the home rail needs.
+
+## The weekly schedule (2026-11-29, verified)
+
+`GET /anime/schedule/week` → `200`, **325 KB**, `Cache-Control: no-cache, private`. The answer is a **bare
+array**, not the `today`/`tomorrow`/`yesterday` object `schedule/now` returns, and it has no date field of its
+own: the weekday lives in `release.publish_day.value` (1…7).
+
+- 39 entries on 2026-11-29, histogram `1→13, 2→4, 3→6, 4→1, 5→3, 6→5, 7→7` — every weekday present, Thursday
+  the thinnest with one. Do not assume a day is always non-empty on another date; the screen must render an
+  empty day as nothing rather than an empty header.
+- Each entry has the same four keys as a `schedule/now` entry, and the embedded `release` has `year`,
+  `season`, `genres` — but, unlike `/anime/releases/latest`, it has **no `latest_episode`**. An episode range
+  cannot be derived from this endpoint; only the release detail's `episodes[]` can give it.
+- The order is the service's, not sorted by weekday; group by `publish_day` and keep the service's order
+  inside a day.

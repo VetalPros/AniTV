@@ -12,6 +12,7 @@ same thing as «recorded from the API».
 | `release_detail.json` | `GET /api/v1/anime/releases/10308` | 2026-11-10 |
 | `release_metadata.json` | `GET /api/v1/anime/releases/latest`, trimmed to two releases and the new metadata fields | 2026-11-28 |
 | `schedule_now.json` | `GET /api/v1/anime/schedule/now`, trimmed to **one entry per bucket** | 2026-11-29 |
+| `schedule_week.json` | `GET /api/v1/anime/schedule/week`, trimmed to **one entry per weekday** (`publish_day.value` 1…7) | 2026-11-29 |
 | `catalog_page.json` | `POST /api/v1/anime/catalog/releases` `{"page":1,"limit":3}` | 2026-11-16 |
 | `catalog_search.json` | `POST …/catalog/releases` `{"page":1,"limit":2,"f":{"search":"маска"}}` | 2026-11-16 |
 | `reference_*.json` | `GET …/catalog/references/{genres,types,seasons,sorting,years}` | 2026-11-16 |
@@ -35,6 +36,15 @@ the service sent it. The three kept entries are deliberately different: `today` 
 published episode with `published_at`, `tomorrow` has `published_release_episode: null`, and
 `yesterday` is a finished season with `full_season_is_released: true` and
 `next_release_episode_number: null`.
+
+`schedule_week.json` is a bare **array** on the wire, not an object. The live response of
+2026-11-29 carried 39 entries (publish days 1→13, 2→4, 3→6, 4→1, 5→3, 6→5, 7→7), and the
+fixture keeps **one complete entry per weekday** in the service's own order — seven entries,
+`publish_day.value` 1…7 exactly once each. Entries are verbatim: every key of the embedded
+`Release`, the episode and the entry itself is left as the service sent it, including the
+finished season `10293` with `full_season_is_released: true` and
+`next_release_episode_number: null`. The embedded release has no `latest_episode` here,
+unlike `/anime/releases/latest`.
 
 ## Synthesized — **not** recorded, because no account exists
 
