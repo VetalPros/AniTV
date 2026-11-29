@@ -1404,3 +1404,51 @@ stayed on the spinner forever, and `loadIfNeeded()` only ever started from `.idl
 sources of truth for the same rail and pays a copy per visit; it stays the fallback if a model ever needs to
 be owned by a section again. *Polling the schedule like the feed* — the answer is 185 KB without a validator,
 so a short cadence would be a request storm for data that changes once per release.
+
+---
+
+## 0042 — Cards take the platform's focus effect, on the artwork only (2026-11-29)
+
+**Context.** Every poster drew its own focus: `scaleEffect(1.04)`, a hand-drawn white ring and a heavier
+shadow. The owner compared it with the Apple TV home screen, where a tile lifts and a highlight travels over
+it with the touch surface, and asked for the same. Nothing in the app used `hoverEffect`, and the reason is
+that a hand-built scale cannot follow a finger — the movement is the platform's, not ours.
+
+The system's options were measured on tvOS 27.2 rather than guessed, by shooting the same focused card nine
+ways and comparing pixels:
+
+- `.automatic` and `.lift` are the **same** effect on this card (identical bytes) and they do **not** scale
+  the tile: they draw a glass plate behind it. On the whole card the plate washes the caption — the text goes
+  pale and the rating row pokes out of the plate's edge.
+- `.highlight` does not lay material on the caption, but clips the card's own edges: the ring, the first glyph
+  of the title and the rating's descenders disappear, and the visible size falls back to unscaled.
+- The effect applied to the **artwork alone**, with the caption as the artwork's sibling, keeps the plate and
+  its ~1.077 scale on the poster: the caption stays readable, and the plate is drawn behind the enlarged art,
+  so what the viewer sees is the poster growing rather than a plate.
+
+**Decision.**
+
+- `.hoverEffect(.lift)` sits on the artwork; the title and rating line are its sibling.
+- The card no longer scales, rings or throws a focus-sized shadow itself. The resting shadow stays, because
+  it separates a poster from the backdrop; the platform draws the elevation's own.
+- `Reduce Motion` turns the effect off and draws a static ring instead. The lift is a scale animation and the
+  setting must not make focus invisible; this is the first place in the app that honours the setting.
+- `EpisodeCard` takes the same treatment on its preview, with the watched bar, the length pill, the
+  «Продолжить» ring and the grey-out of an unplayable episode drawn outside the hovered subtree.
+
+**Consequences.**
+
+- The hover effect's container becomes the button's accessibility frame. With the caption inside the button the
+  element collapsed to the poster — measured `412.51 × 589.0` focused against `672.5` once the caption moved
+  outside, so VoiceOver would have highlighted the art while reading the title. The caption sits outside the
+  button for that reason, and the frame is asserted by `CardFocusEffectUITests`.
+- The button is now the poster: the caption is not part of the press or focus area. It never was focusable, so
+  nothing lost a way to be reached, but the press feedback is smaller than the card.
+- The growth is ~7.7 % (the platform's), not the 4 % the card drew before; at the smallest poster scale the
+  difference is the one thing left unverified on a real Apple TV, together with how the highlight looks in
+  motion — a still frame cannot show it.
+
+**Alternatives rejected.** *The effect on the whole card* — washes the caption. *`.highlight`* — clips the card.
+*A hand-built tilt and sheen* — tvOS has no phase or geometry-driven hover in SwiftUI (that API is visionOS
+only), and `AGENTS.md` §7 asks for the system's own effect rather than an imitation. *Leaving the ring as
+well* — next to the platform's plate it read as two effects fighting.

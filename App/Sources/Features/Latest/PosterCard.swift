@@ -6,7 +6,7 @@ import SwiftUI
 /// The six-column grid («Каталог», «Поиск») draws the compact pair of metrics; a «Главная» rail draws the
 /// size the viewer picked in «Настройки», 244…366 pt wide (``PosterScale``), and every other number — the
 /// caption, the rating star, the flags, the gaps — follows it in proportion. Everything else about the tile
-/// — corner radius, focus chrome, shadow — stays shared, so a rail poster still reads as the same card.
+/// — corner radius, focus effect, shadow — stays shared, so a rail poster still reads as the same card.
 enum PosterCardStyle {
     case grid
     case rail(PosterScale)
@@ -54,6 +54,16 @@ enum PosterCardStyle {
 }
 
 /// Focusable poster tile: artwork, flag badges, title and metadata line.
+///
+/// The focus treatment is the platform's own: `.hoverEffect(.lift)` rides on the **artwork**, so the system's
+/// plate and its scale stay on the poster and never wash the title or the rating line. The card no longer
+/// grows or rings itself — a hand-drawn ring next to the system plate read as two effects fighting (ADR 0042).
+///
+/// The button is the poster and the caption is its sibling, not a child of the button's label. That is not
+/// cosmetic: the hover effect's container becomes the button's accessibility frame, so with the caption
+/// inside the button the element's frame collapsed to the poster (412.5 × 589 pt instead of 672.5) and
+/// VoiceOver would highlight the poster while reading the title. With the caption outside, the element that
+/// wraps both reports the whole card again.
 struct PosterCard: View {
     let release: Release
     var style: PosterCardStyle = .grid
@@ -63,19 +73,20 @@ struct PosterCard: View {
     let action: () -> Void
 
     @FocusState private var isFocused: Bool
+    /// Reduce Motion switches the platform effect off, because its lift is a scale animation. Focus then has
+    /// to be shown some other way, or the setting would make it invisible — see ``focusRing``.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: style.captionSpacing) {
+        VStack(alignment: .leading, spacing: style.captionSpacing) {
+            Button(action: action) {
                 artwork
-                details
             }
+            .buttonStyle(PosterCardButtonStyle())
+            .focused($isFocused)
+            .defaultFocus($isFocused, takesDefaultFocus)
+            details
         }
-        .buttonStyle(PosterCardButtonStyle())
-        .focused($isFocused)
-        .defaultFocus($isFocused, takesDefaultFocus)
-        .scaleEffect(isFocused ? 1.04 : 1)
-        .animation(DesignTokens.Motion.focus, value: isFocused)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(release.title). \(release.subtitle)"))
         .accessibilityIdentifier(identifier)
@@ -88,14 +99,23 @@ struct PosterCard: View {
                 badges.padding(style.badgeInset)
             }
             .overlay {
-                RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
-                    .strokeBorder(
-                        Color.white.opacity(isFocused ? 0.9 : 0.12),
-                        lineWidth: isFocused ? 3 : 1
-                    )
+                focusRing
             }
             .clipShape(RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous))
-            .shadow(color: .black.opacity(0.55), radius: isFocused ? 26 : 12, y: 12)
+            // The resting shadow stays: it separates a poster from the backdrop at rest, and the platform's
+            // lift draws its own shadow on focus, so a focus-sized one of ours would only double it.
+            .shadow(color: .black.opacity(0.55), radius: 12, y: 12)
+            .hoverEffect(.lift, isEnabled: !reduceMotion)
+    }
+
+    /// Static focus cue for Reduce Motion, where the platform effect is switched off. With motion allowed
+    /// the system draws the focus treatment and this draws nothing.
+    @ViewBuilder
+    private var focusRing: some View {
+        if reduceMotion, isFocused {
+            RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.9), lineWidth: 3)
+        }
     }
 
     /// Access flags only. «Онгоинг» is deliberately absent here: the owner reads it on the release screen,

@@ -192,6 +192,16 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **Cards take the platform's focus effect, 2026-11-29 (ADR 0042).** `hoverEffect(.lift)` rides on the
+      artwork with the caption as its sibling, so the system's plate and its ~1.077 scale stay on the poster
+      and never wash the title; the hand-drawn ring, the ×1.04 scale and the focus shadow are gone. Nine
+      variants were measured on tvOS 27.2 before choosing: `.automatic` and `.lift` are identical and draw a
+      plate without scaling, `.highlight` avoids the plate but clips the card's edges, and neither reaches the
+      caption when the effect sits on the artwork alone. Reduce Motion turns the effect off and draws a static
+      ring — the first place in the app that honours the setting. `EpisodeCard` got the same treatment. The
+      caption sits outside the button because the hovered container becomes the accessibility frame: inside,
+      it collapsed to the poster (412.5 × 589 against 672.5). Unverified: how the lift looks on a real Apple
+      TV, and the growth at the smallest poster scale — the frames come from the simulator at 150 %.
 - [x] **«Главная» keeps its rails and gains a third, 2026-11-29 (ADR 0041).** The three rail models live in
       `HomeStore` above the tabs, so a section switch repaints what was loaded instead of showing «Загружаем
       новинки…» for one to two seconds; they start together rather than the favourites rail waiting for the

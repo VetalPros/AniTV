@@ -7,6 +7,11 @@ import SwiftUI
 /// The card is deliberately not focus-generic: the detail screen lets every card own its focus, while
 /// the picker needs to decide which card starts focused. Both cases are served by ``focus``, which the
 /// picker passes and the detail screen leaves `nil`.
+///
+/// Focus is the platform's lift on the **preview**, the same treatment a poster card gets (ADR 0042). The
+/// watched bar, the length pill, the «Продолжить» ring and the grey-out of an unplayable episode are drawn
+/// outside the hovered subtree, so the effect can neither move nor wash them; the card itself no longer
+/// scales or draws a white ring.
 struct EpisodeCard: View {
     let episode: Episode
     let playableQuality: StreamQuality?
@@ -22,6 +27,8 @@ struct EpisodeCard: View {
     let action: () -> Void
 
     @FocusState private var innerFocused: Bool
+    /// Reduce Motion switches the platform effect off; the ring below then carries focus on its own.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Whether the card is focused, whichever focus owner the screen uses.
     private var isFocused: Bool {
@@ -48,45 +55,38 @@ struct EpisodeCard: View {
 
     private var card: some View {
         Button(action: action) {
-            ZStack(alignment: .bottomLeading) {
-                RemoteImage(url: episode.previewURL)
-                // The scrim keeps the text legible over bright frames, like the site's cards.
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.15), .black.opacity(0.8)],
-                    startPoint: .center,
-                    endPoint: .bottom
-                )
-                labels
-                // Episodes without a stream stay visible but cannot be selected, hence the grey-out.
-                if !isPlayable {
-                    Color.black.opacity(0.55)
-                }
-            }
-            .aspectRatio(Self.aspectRatio, contentMode: .fit)
-            .frame(maxWidth: .infinity)
-            .overlay(alignment: .bottom) { progressBar }
-            .overlay(alignment: .bottomTrailing) { durationPill }
-            .overlay {
-                // The episode «Продолжить» would open is marked, so the grid keeps telling the viewer
-                // where they actually are without a per-release position lie.
-                RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
-                    .strokeBorder(Palette.accent.opacity(isCurrent ? 0.95 : 0), lineWidth: 3)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(isFocused ? 0.9 : 0), lineWidth: 3)
-            }
+            poster
+                .overlay { unavailableDim }
+                .overlay(alignment: .bottom) { progressBar }
+                .overlay(alignment: .bottomTrailing) { durationPill }
+                .overlay { currentRing }
+                .overlay { focusRing }
         }
         .buttonStyle(PosterCardButtonStyle())
-        .scaleEffect(isFocused ? 1.03 : 1)
-        .animation(DesignTokens.Motion.focus, value: isFocused)
         .disabled(!isPlayable)
         .opacity(isPlayable ? 1 : 0.5)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: accessibilityLabel))
         .accessibilityValue(Text(verbatim: accessibilityValue))
         .accessibilityIdentifier(identifier)
+    }
+
+    /// The preview, and the only view that carries the focus effect.
+    private var poster: some View {
+        ZStack(alignment: .bottomLeading) {
+            RemoteImage(url: episode.previewURL)
+            // The scrim keeps the text legible over bright frames, like the site's cards.
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.15), .black.opacity(0.8)],
+                startPoint: .center,
+                endPoint: .bottom
+            )
+            labels
+        }
+        .aspectRatio(Self.aspectRatio, contentMode: .fit)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous))
+        .hoverEffect(.lift, isEnabled: !reduceMotion)
     }
 
     private var labels: some View {
@@ -108,6 +108,15 @@ struct EpisodeCard: View {
         .padding(16)
         .padding(.trailing, 72)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Episodes without a stream stay visible but cannot be selected, hence the grey-out.
+    @ViewBuilder
+    private var unavailableDim: some View {
+        if !isPlayable {
+            Color.black.opacity(0.55)
+                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous))
+        }
     }
 
     /// Thin watched-progress bar pinned to the bottom edge of the artwork.
@@ -143,6 +152,23 @@ struct EpisodeCard: View {
                 .padding(.vertical, 5)
                 .background(.black.opacity(0.7), in: Capsule())
                 .padding(14)
+        }
+    }
+
+    /// The episode «Продолжить» would open is marked, so the grid keeps telling the viewer where they
+    /// actually are without a per-release position lie.
+    private var currentRing: some View {
+        RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
+            .strokeBorder(Palette.accent.opacity(isCurrent ? 0.95 : 0), lineWidth: 3)
+    }
+
+    /// Static focus cue for Reduce Motion, where the platform effect is switched off. With motion allowed
+    /// the system draws the focus treatment and this draws nothing.
+    @ViewBuilder
+    private var focusRing: some View {
+        if reduceMotion, isFocused {
+            RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.9), lineWidth: 3)
         }
     }
 
