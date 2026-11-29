@@ -23,10 +23,10 @@ remain the durable record that survives a harness change.
 
 ## Worktrees
 
-Work that needs its own checkout runs in a git worktree branched from the **working branch**:
-`startRef = feat/sidebar-navigation`. Never branch from `main` — it is 20 commits behind (19 when
-`docs/HANDOFF.md` was written) and has neither the sidebar shell nor the release pipeline. Merging
-`feat/sidebar-navigation` into `main` is the owner's decision; agents do not merge.
+Work that needs its own checkout runs in a git worktree branched from the **working branch**, which is
+`main`: `startRef = main`. Until 2026-11-29 the working branch was `feat/sidebar-navigation`; it was merged
+through pull request #1 with a rebase merge, so the two no longer share SHAs and the branch is only a
+pointer at the pre-merge history. Merging into `main` is the owner's decision; agents do not merge.
 
 ## Gates and commands
 

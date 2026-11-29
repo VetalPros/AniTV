@@ -180,6 +180,12 @@
       favourite counter behave as on the simulator. A TestFlight upload appeared late — the app kept
       offering the previous build until it updated itself, which briefly looked like an upload of `main`; the
       archive was verified to contain the current sources.
+- [x] **`feat/sidebar-navigation` merged into `main`, 2026-11-29 (ADR 0040).** Pull request #1, 39 commits,
+      a **rebase merge** (`main` has never held a merge commit). `main` is the working branch again;
+      `docs/HANDOFF.md`, `AGENTS.md` §3 and `docs/OPENCHAMBER.md` were updated to say so, and the branch is
+      kept only as a pointer at the pre-merge history — a rebase rewrote every SHA, so the two share no
+      commits even though the content matched at merge time. README and the fourteen screenshots went in
+      the same pull request.
 - [x] **CI runs on the `xcode-27` image, 2026-11-29.** `macos-26` stops at the tvOS 26.5 SDK, so after the
       minimum target became tvOS 27 (ADR 0029) the required job could not compile the app at all: it failed on
       `'tabViewSidebarHeader(content:)' is unavailable in tvOS`, which is exactly the API that required 27.
@@ -692,10 +698,10 @@ not a commitment.
   `docs/NAVIGATION.md` ties collapsing to a Right press, so either `sidebarAdaptable` auto-collapses an
   idle panel or the focus engine moves focus into the content. Nothing tells the two apart yet — it needs
   an XCUITest. Reproducible as a symptom, `unverified` as a diagnosis.
-- **CI never ran on `feat/sidebar-navigation`.** `.github/workflows/ci.yml` triggers on pushes to `main`
-  and on pull requests targeting `main` only, so the working branch's commits are verified locally and
-  nowhere else (last runs: 2026-11-26, `main`). Adding the branch pattern to `on.push` or opening a pull
-  request are the two ways to close this.
+- **CI now runs on every pull request, and the long-running branch is merged.** Pull request #1 (39
+  commits) carried `feat/sidebar-navigation` into `main` on 2026-11-29; the required job went green on the
+  `xcode-27` image first. Before that, the branch had never been verified by CI at all: the workflow only
+  listens to `main` pushes and to pull requests targeting `main`.
 - The device list, pairing and install procedure live in `docs/INSTALL_DEVICE.md`.
 - **The App Store icon slot is filled with the service's mark** (borrowed per ADR 0025), flattened from the
   parallax layers into a 1280×768 two-layer stack. That is enough for TestFlight; a public listing should

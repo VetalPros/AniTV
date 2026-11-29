@@ -12,20 +12,23 @@ Read this first, then `AGENTS.md`, then `docs/PROJECT_MEMORY.md`.
 ## 1. Start on the right branch
 
 ```
-main                        aeb2e3c  ← the old tab-bar UI, 19 commits behind
-feat/sidebar-navigation     0160189  ← the real state: sidebar shell, rails on «Главная», TestFlight
+main                        ed2e5aa  ← the real state: sidebar shell, rails on «Главная», TestFlight
+feat/sidebar-navigation     0160189  ← merged through pull request #1, do not continue on it
 ```
 
 ```bash
-git switch feat/sidebar-navigation      # do this before anything else
+git switch main      # do this before anything else
 git pull
 ```
 
-A new agent that starts on `main` will see a `TabView` with a top bar that has already been replaced.
-Everything below describes `feat/sidebar-navigation`.
+The long-running branch was merged into `main` on 2026-11-29 with a rebase merge (pull request #1, 39
+commits), so `main` and the branch no longer share SHAs even though the content is identical: a rebase
+rewrote every commit. The branch is kept only as a pointer at the pre-merge history. Everything below
+describes `main`.
 
-The branch is pushed; the working tree is clean. Merging into `main` is the owner's decision, not the
-agent's — do not merge on your own.
+`main` is protected only by CI: the required job builds and tests on the `xcode-27` runner image, which
+is the only one with the tvOS 27 SDK this project needs. Merging is the owner's decision — do not merge
+on your own.
 
 ## 2. What is done
 

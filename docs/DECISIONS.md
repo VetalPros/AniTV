@@ -1327,3 +1327,35 @@ viewer had just set.
 service we are guests of, for a defect that is the service's own. *Trusting the optimistic value forever* —
 it would hide every genuine change made elsewhere. *Blocking the back action until the write returns* — a
 remote that will not go back is worse than a stale caption.
+
+---
+
+## 0040 — The long-running branch is merged, and `main` is the working branch again (2026-11-29)
+
+**Context.** Since the sidebar shell (ADR 0028) all work lived on `feat/sidebar-navigation`, and `main`
+kept the old top-bar UI, 39 commits behind. `docs/HANDOFF.md` told every new agent to start there, which
+made the branch a permanent fork in practice.
+
+**Decision.**
+
+- Pull request **#1** carried the branch into `main` with a **rebase merge**: `main` has never held a merge
+  commit, and keeping the history linear was worth the rewritten SHAs. The branch stays as a pointer at the
+  pre-merge history and is not to be continued — `main` is the working branch, and `docs/HANDOFF.md`,
+  `AGENTS.md` §3 and `docs/OPENCHAMBER.md` now say so.
+- Before merging, CI was repaired: the required job had been red since the minimum target became tvOS 27
+  (ADR 0029), because the `macos-26` runner stops at the tvOS 26.5 SDK and cannot compile
+  `tabViewSidebarHeader`. Both jobs now run on **`xcode-27`** (Xcode 27 by default, tvOS 27.0 SDK and
+  simulators, GA since 2026-10-15), and the pull request went green on it.
+
+**Consequences.**
+
+- A rebase merge rewrote every commit SHA: `main` and `feat/sidebar-navigation` share no commits even though
+  their content was identical at merge time. Anything pinned to an old SHA (a TestFlight build, a note in
+  memory) refers to the pre-merge history.
+- `main` is now verified by CI on every pull request, which the branch never was.
+- The UI job remains advisory: on the hosted runner it skips every account-dependent suite, so a green run
+  there means "compiles and builds", not "the screens work".
+
+**Alternatives rejected.** *Squashing the 39 commits into one* — the history is the only record of why each
+change exists, and the memory protocol expects it. *Merging against the red required check* — the failure
+was environmental, but merging a red branch teaches everyone to ignore it.

@@ -34,7 +34,7 @@ Traits that define the project:
 Read `docs/PROJECT_MEMORY.md` for current state and `docs/DECISIONS.md` for the decision log.
 
 **Starting in a new harness, or new to this repository?** Read `docs/HANDOFF.md` first: it says which
-branch is the real one (`feat/sidebar-navigation`, not `main`), what is finished, what is broken, where the
+branch is the real one (`main` since 2026-11-29), what is finished, what is broken, where the
 signing/app-store credentials live (never in the repository) and which failures are already understood.
 
 ---
@@ -91,8 +91,8 @@ onto the harness currently in use.
 
 **Where the team runs.** In OpenChamber the shared board is **Project knowledge** (todos with
 dependencies, notes), child work goes to child sessions, and any work that needs its own checkout
-runs in a git worktree branched from the working branch — `feat/sidebar-navigation` today, never
-`main` (ADR 0034). Commands, limits and the rest of the environment mapping: `docs/OPENCHAMBER.md`.
+runs in a git worktree branched from the working branch — `main` since the long-running branch was
+merged (ADR 0034, ADR 0040). Commands, limits and the rest of the environment mapping: `docs/OPENCHAMBER.md`.
 
 **Hard rules:**
 
