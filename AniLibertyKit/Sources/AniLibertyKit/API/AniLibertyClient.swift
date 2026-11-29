@@ -52,6 +52,22 @@ public actor AniLibertyClient {
         try await fetch(path: "\(ServiceURL.apiPrefix)/anime/releases/latest", as: [Release].self)
     }
 
+    /// Fetches the airing schedule for the service's own «today».
+    ///
+    /// `GET /api/v1/anime/schedule/now` groups releases into `today`, `tomorrow` and
+    /// `yesterday`; those buckets follow the service's calendar, not the device's, so the
+    /// app renders them as they arrive. Each ``ScheduleEntry`` embeds the full ``Release``
+    /// plus the episode published on that day, when there is one.
+    ///
+    /// The answer is ~185 KB with `Cache-Control: no-cache` and no validator, so callers
+    /// should not poll it: fetch once per screen visit.
+    ///
+    /// - Returns: The three buckets, in the order the service sent them.
+    /// - Throws: `AniLibertyError` mapped from the failure that occurred.
+    public func scheduleNow() async throws -> ScheduleSnapshot {
+        try await fetch(path: "\(ServiceURL.apiPrefix)/anime/schedule/now", as: ScheduleSnapshot.self)
+    }
+
     /// Fetches one release by numeric identifier or by URL slug.
     ///
     /// `GET /api/v1/anime/releases/{idOrAlias}` includes the episode list with absolute

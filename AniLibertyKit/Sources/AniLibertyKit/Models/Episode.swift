@@ -37,6 +37,11 @@ public struct Episode: Sendable, Identifiable, Equatable, Decodable {
     public let opening: SkipRange?
     /// Ending range, when the service published one.
     public let ending: SkipRange?
+    /// When the episode was published, when the API reports it.
+    ///
+    /// Only the schedule endpoint carries `published_at`; the release detail payload has no
+    /// such key, so the field stays `nil` for episodes decoded from it.
+    public let publishedAt: Date?
 
     /// Keys of the episode payload after `.convertFromSnakeCase` has been applied.
     private enum CodingKeys: String, CodingKey {
@@ -50,6 +55,7 @@ public struct Episode: Sendable, Identifiable, Equatable, Decodable {
         case preview
         case opening
         case ending
+        case publishedAt
     }
 
     /// Decodes an episode tolerantly: missing or `null` fields never fail the whole
@@ -67,6 +73,7 @@ public struct Episode: Sendable, Identifiable, Equatable, Decodable {
         previewURL = Self.previewURL(from: container)
         opening = try? container.decodeIfPresent(SkipRange.self, forKey: .opening)
         ending = try? container.decodeIfPresent(SkipRange.self, forKey: .ending)
+        publishedAt = try? container.decodeIfPresent(Date.self, forKey: .publishedAt)
     }
 
     /// Title for lists and the player: the API name, or `"Серия <ordinal>"`.

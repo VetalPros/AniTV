@@ -253,3 +253,38 @@ Consequence for the client: a screen opened right after a rating must not let th
 score the service itself confirmed. `ReleaseRatingWriter` keeps the confirmed score for a grace period
 (180 s, a safety margin) and drops it as soon as the service agrees. Measured repeat: `GET 6 → write 5 →
 reopen reads 6` on the old code, `keeps confirmed 5` on the new one.
+
+## The airing schedule, and what "today" means (2026-11-29, verified)
+
+`GET /anime/schedule/now` → `200`, ~185 KB, `Cache-Control: no-cache, private`, `cf-cache-status: DYNAMIC`,
+no `ETag` — the answer cannot be revalidated, so the client fetches it once per screen visit instead of
+polling.
+
+```json
+{"today": [ …7 entries… ], "tomorrow": [ …13… ], "yesterday": [ …5… ]}
+```
+
+Each entry has exactly four keys, and the embedded `release` is the **full** Release object, identical to
+`/anime/releases/latest`:
+
+```json
+{"release": {…}, "full_season_is_released": false,
+ "published_release_episode": {…} | null, "next_release_episode_number": 10}
+```
+
+Things that bite:
+
+- `next_release_episode_number` is **nullable**: a finished season sends `null` (release `10293`,
+  `full_season_is_released: true`). A non-optional `Int` fails to decode the whole payload.
+- `published_at` on an episode exists **only** in the schedule; the release-detail payload has no such key,
+  so the field is `nil` there.
+- The buckets follow the **service's** calendar, not the device's — the response carries no day or timezone
+  of its own, and which timezone defines "today" is `unverified`. Render the buckets as they arrive; do not
+  re-bucket entries by `published_at`.
+- The schedule is **not** "releases with `is_ongoing: true`": on 2026-11-29 the `today` bucket held seven
+  entries, two of them `is_ongoing: false` (`Блич`, id `8452`, with `notification: «выход серий задержится
+  на неопределённый срок»`), and two of the seven already carried a non-null `published_release_episode`.
+  "Ожидается сегодня" therefore means: `published_release_episode == null` **and**
+  `full_season_is_released == false`.
+- `GET /anime/schedule/week` answers a bare array of 39 entries in the same shape, with no day grouping.
+  Not implemented — the `now` bucket is what the home rail needs.

@@ -39,6 +39,12 @@ enum Fixtures {
         try data(named: "release_detail")
     }
 
+    /// Trimmed answer of `GET /anime/schedule/now`: one entry per bucket, with one published
+    /// episode, one entry for an upcoming day and one finished season.
+    static func scheduleNow() throws -> Data {
+        try data(named: "schedule_now")
+    }
+
     /// Trimmed fragment of the latest-releases feed carrying the 2026-11 metadata fields:
     /// external ratings, publish day, production flag, duration, comment count, distribution.
     static func releaseMetadata() throws -> Data {

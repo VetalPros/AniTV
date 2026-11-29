@@ -192,6 +192,12 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **The package reads the airing schedule, 2026-11-29.** `scheduleNow()` on `AniLibertyClient` plus
+      `ScheduleSnapshot` / `ScheduleEntry`, behind seven tests on a real captured fixture (the live answer is
+      185 KB, trimmed to one complete entry per bucket). `Episode` now decodes `published_at`, which only the
+      schedule carries. Verified while writing it: `next_release_episode_number` is **nullable** for a finished
+      season, and the schedule is not "everything with `is_ongoing`" — see `docs/api-notes.md`. The home rail
+      that consumes it is a separate change.
 - [x] **A rating survives leaving the screen, 2026-11-29 (ADR 0039).** The owner reported that a score
       disappeared on reopening the release. The `POST` was fine — the service's `GET` lags its own write and
       still answered the previous score 4.9 s later (`cf-cache-status: DYNAMIC`, so the origin, not a cache),
