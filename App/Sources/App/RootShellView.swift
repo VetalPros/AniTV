@@ -12,6 +12,7 @@ struct RootShellView: View {
         case search
         case home
         case catalog
+        case schedule
         case settings
     }
 
@@ -22,18 +23,21 @@ struct RootShellView: View {
     /// The «Главная» rails live above the tabs, so a section switch repaints what was already loaded
     /// instead of refetching behind a spinner (ADR 0028 §7, `HomeStore`).
     @State private var home = HomeStore()
+    /// «Расписание»'s week lives here for the same reason, and its own episode-range cache with it.
+    @State private var schedule = ScheduleViewModel()
     @State private var account = SidebarProfileModel()
     /// The profile is a cover, not a section: the reference keeps it in the panel header, and a section
     /// that is also reachable from the header would put the same screen in two places.
     @State private var showsProfile = RootShellView.startsOnProfile
 
     /// Section to open on launch. Production always starts on «Главная»; a UI test may ask for another
-    /// one with `-uiTestingSection <search|home|catalog|profile|settings>` so it can capture every screen
-    /// without walking the focus engine into the panel. `profile` opens the cover instead of a tab.
+    /// one with `-uiTestingSection <search|home|catalog|schedule|profile|settings>` so it can capture every
+    /// screen without walking the focus engine into the panel. `profile` opens the cover instead of a tab.
     private static var initialSection: Section {
         switch requestedSection {
         case "search": .search
         case "catalog": .catalog
+        case "schedule": .schedule
         case "settings": .settings
         default: .home
         }
@@ -61,11 +65,21 @@ struct RootShellView: View {
             }
 
             Tab("nav.home", systemImage: "house", value: Section.home) {
-                HomeView(store: home, path: $navigation.home)
+                HomeView(
+                    store: home,
+                    path: $navigation.home,
+                    // The arrow tile at the end of «Ожидается сегодня» is a door to the week, not a route on
+                    // this stack: the shell owns the selection, so the intent travels up to it.
+                    openSchedule: { selection = .schedule }
+                )
             }
 
             Tab("nav.catalog", systemImage: "square.grid.2x2", value: Section.catalog) {
                 CatalogView(mode: .browse, path: $navigation.catalog)
+            }
+
+            Tab("nav.schedule", systemImage: "calendar", value: Section.schedule) {
+                ScheduleView(store: schedule, path: $navigation.schedule)
             }
 
             Tab("nav.settings", systemImage: "gearshape", value: Section.settings) {

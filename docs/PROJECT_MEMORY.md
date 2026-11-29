@@ -192,6 +192,13 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **«Расписание» is a section, 2026-11-29 (ADR 0044).** A week of rails, one per weekday, reachable from a new
+      sidebar row and from the arrow tile at the end of «Ожидается сегодня» (which switches the section rather
+      than pushing a screen). Each day reuses `HomeRail`, so the caption panel and the focus behaviour come for
+      free; an empty day draws nothing; weekday names come from our catalogue rather than the service's Russian
+      `publish_day.description`. Three UI tests cover the sidebar entry, a card opening a release and coming back,
+      and the arrow. Not covered: the one-minute staleness reload (no UI test shortens it), and whether the
+      arrow's caption reads well to VoiceOver.
 - [x] **Rails get one caption panel, and the first one never ends, 2026-11-29 (ADR 0043).** Posters in the
       rails lost their captions; `RailInfoPanel` under each rail shows the focused card — title on one line, then
       «2026 · Осень · Экшен, Фэнтези · ★ 8,3 · Серии: 1-9 · Обновлено 2 часа назад, 19:59». The episode range

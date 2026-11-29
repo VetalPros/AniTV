@@ -1495,3 +1495,40 @@ ended after fourteen releases.
 thing. *Use `episodes_total`* — it describes the announcement, not what is playable. *Fetch all pages up front*
 — 98 requests for a rail the viewer may never scroll. *A "load more" button* — the remote has no room for it
 and the reference does not have one.
+
+---
+
+## 0044 — The week is a section, and the home rail points at it (2026-11-29)
+
+**Context.** The AndroidTV client ends «Ожидается сегодня» with an arrow that opens the full week of airings.
+`scheduleWeek()` already existed in the package (ADR 0043's work), and the rails had just grown the caption
+panel — the two pieces the screen needs.
+
+**Decision.**
+
+- «Расписание» is a **section** of the sidebar (tab between «Каталог» and «Настройки»), with its own
+  navigation stack, because a schedule card opens a release and that push has to survive a section switch like
+  every other one (ADR 0028 §7).
+- The arrow at the end of «Ожидается сегодня» is a **trailing tile inside `HomeRail`**, not a second rail type.
+  It switches the shell's section rather than pushing a screen onto the home stack: one entrance, one back path,
+  and no duplicated screen in two navigation histories.
+- One `HomeRail` per weekday, so the schedule inherits the panel, the focus behaviour and the paging rules by
+  construction. The first day's rail takes the default focus.
+- Grouping is by `release.publish_day.value`. An empty day draws nothing; an entry with no weekday is dropped
+  rather than guessed into one.
+- Weekday names come from our catalogue (`weekday.1`…`weekday.7`), not from the service's Russian
+  `publish_day.description`, because the app is localised into English too.
+
+**Consequences.**
+
+- Two screens now share one rail component; a change to the panel or to the focus treatment lands on both, which
+  is the point.
+- The schedule keeps its own `EpisodeRangeStore`. Sharing the home one would couple two sections' lifetimes to
+  save one detail request per title opened in both.
+- The week is fetched once per visit and refreshed in place after a minute — no timer, because a week does not
+  change between two glances and the answer is 325 KB.
+
+**Alternatives rejected.** *Pushing the schedule onto «Главная»'s stack* — two histories for one screen, and a
+back button that returns to a rail the viewer never left. *A separate rail type for the arrow* — a second
+component to keep in sync for one tile. *`publish_day.description` as the day title* — correct in Russian and
+wrong in English.

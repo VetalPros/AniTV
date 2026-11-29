@@ -14,6 +14,7 @@ final class NavigationSectionsUITests: XCTestCase {
             ("home", ["latest.posterCard"]),
             ("search", ["catalog.searchField"]),
             ("catalog", ["catalog.genreChip"]),
+            ("schedule", ["schedule.screen"]),
             ("settings", ["settings.screen"]),
         ]
 

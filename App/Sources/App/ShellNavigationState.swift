@@ -16,5 +16,8 @@ final class ShellNavigationState {
     var home: [ReleaseRoute] = []
     var search: [ReleaseRoute] = []
     var catalog: [ReleaseRoute] = []
+    /// «Расписание» has its own stack because a schedule card opens the release detail: the week stays behind
+    /// it and Back returns to the rail the viewer came from, not to whatever «Главная» last pushed.
+    var schedule: [ReleaseRoute] = []
     var profile: [ReleaseRoute] = []
 }

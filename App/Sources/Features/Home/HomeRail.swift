@@ -1,8 +1,8 @@
 import AniLibertyKit
 import SwiftUI
 
-/// One horizontal rail on «Главная»: a single-line title, captionless posters the remote walks left to right
-/// (ADR 0031), and one caption panel below the rail that follows that focus.
+/// One horizontal rail on «Главная» or «Расписание»: a single-line title, captionless posters the remote walks
+/// left to right (ADR 0031), and one caption panel below the rail that follows that focus.
 ///
 /// A tile is as wide as the viewer chose in «Настройки» (``PosterScale``: 244 pt at 100 %, 366 pt at the
 /// 150 % default) with the 28 pt rail gap. At the default scale four full posters and a bit over half of
@@ -34,10 +34,14 @@ struct HomeRail: View {
     let onSelect: (Release) -> Void
     /// Tells a paging rail which card just took focus. Rails that load in one go ignore it.
     var onFocusIndexChange: ((Int) -> Void)?
+    /// A door after the last card, when the rail's end is a way into another screen (see ``HomeRailTrailingTile``).
+    var trailingTile: HomeRailTrailingTile?
 
     /// The card whose caption is on display. `nil` until the first card appears, and again if the list is
     /// replaced without it; the panel then falls back to the first card.
     @State private var focusedID: Int?
+    /// Whether the trailing tile, not a poster, holds focus. The panel then shows the tile's own words.
+    @State private var trailingIsFocused = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -53,6 +57,7 @@ struct HomeRail: View {
                             showsCaption: false,
                             onFocusChange: { focused in
                                 guard focused else { return }
+                                trailingIsFocused = false
                                 focusedID = release.id
                                 onFocusIndexChange?(index)
                             },
@@ -62,17 +67,23 @@ struct HomeRail: View {
                         )
                         .frame(width: scale.metrics.width)
                     }
+
+                    if let trailingTile {
+                        HomeRailTrailingTileView(
+                            scale: scale,
+                            identifier: trailingTile.identifier,
+                            label: trailingTile.caption,
+                            onFocusChange: { focused in trailingIsFocused = focused },
+                            action: trailingTile.action
+                        )
+                    }
                 }
                 .padding(.horizontal, DesignTokens.screenInset)
                 .padding(.vertical, 8)
             }
             .scrollClipDisabled()
             .accessibilityIdentifier(railIdentifier)
-            RailInfoPanel(
-                release: infoRelease,
-                episodeRanges: episodeRanges,
-                probeIdentifier: infoProbeIdentifier
-            )
+            infoArea
         }
         .onChange(of: releases) { _, releases in
             // A refreshed list that no longer holds the focused release must not leave a stranger's caption
@@ -91,6 +102,30 @@ struct HomeRail: View {
         }
     }
 
+    /// The caption under the rail: the focused card's panel, or the trailing tile's own line while that tile
+    /// holds focus. Both are inert and both sit where the viewer already looks.
+    @ViewBuilder
+    private var infoArea: some View {
+        if let trailingTile, trailingIsFocused {
+            Text(trailingTile.caption)
+                .font(RailInfoPanel.titleFont)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, DesignTokens.screenInset)
+                .padding(.top, RailInfoPanel.topPadding)
+                .allowsHitTesting(false)
+                // The tile carries the same words in its own accessibility label.
+                .accessibilityHidden(true)
+        } else {
+            RailInfoPanel(
+                release: infoRelease,
+                episodeRanges: episodeRanges,
+                probeIdentifier: infoProbeIdentifier
+            )
+        }
+    }
+
     private var infoRelease: Release? {
         if let focusedID, let release = releases.first(where: { $0.id == focusedID }) {
             return release
@@ -103,5 +138,69 @@ struct HomeRail: View {
             .font(DesignTokens.Typography.railTitle)
             .foregroundStyle(.white)
             .padding(.horizontal, DesignTokens.screenInset)
+            .accessibilityIdentifier("\(railIdentifier).title")
+    }
+}
+
+/// What the tile at the end of a rail does and what it says while focused.
+struct HomeRailTrailingTile {
+    /// Line the caption panel shows while the tile holds focus.
+    let caption: LocalizedStringKey
+    /// Accessibility identifier of the tile.
+    let identifier: String
+    let action: () -> Void
+}
+
+/// The tile that ends a rail and leaves it: an arrow in the slot of a poster, so the rail keeps its rhythm.
+///
+/// The words are not on the tile: the rail's caption panel says them while the tile holds focus, exactly as it
+/// does for a poster (``HomeRail/infoArea``), and the tile's accessibility label carries them for VoiceOver.
+private struct HomeRailTrailingTileView: View {
+    let scale: PosterScale
+    let identifier: String
+    let label: LocalizedStringKey
+    var onFocusChange: (Bool) -> Void
+    let action: () -> Void
+
+    @FocusState private var isFocused: Bool
+    /// The platform's lift is a scale animation; Reduce Motion switches it off, so focus needs a static cue.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
+                .fill(Color.white.opacity(0.09))
+                .overlay {
+                    RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                }
+                .overlay {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 52, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+                .overlay {
+                    focusRing
+                }
+                .aspectRatio(DesignTokens.posterAspectRatio, contentMode: .fit)
+                .shadow(color: .black.opacity(0.55), radius: 12, y: 12)
+                .hoverEffect(.lift, isEnabled: !reduceMotion)
+        }
+        .buttonStyle(PosterCardButtonStyle())
+        .focused($isFocused)
+        .frame(width: scale.metrics.width)
+        .accessibilityLabel(Text(label))
+        .accessibilityIdentifier(identifier)
+        .onChange(of: isFocused) { _, focused in
+            onFocusChange(focused)
+        }
+    }
+
+    @ViewBuilder
+    private var focusRing: some View {
+        if reduceMotion, isFocused {
+            RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.9), lineWidth: 3)
+        }
     }
 }

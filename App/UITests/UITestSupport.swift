@@ -83,6 +83,7 @@ enum ShellSection: String, CaseIterable {
     case search
     case home
     case catalog
+    case schedule
     case settings
 
     /// What proves the section is on display once Select has been pressed.
@@ -91,6 +92,7 @@ enum ShellSection: String, CaseIterable {
         case .search: ["catalog.searchField"]
         case .home: ["latest.posterCard"]
         case .catalog: ["catalog.genreChip"]
+        case .schedule: ["schedule.screen"]
         case .settings: ["settings.screen"]
         }
     }

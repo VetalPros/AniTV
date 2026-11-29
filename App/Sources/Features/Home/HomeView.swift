@@ -13,10 +13,17 @@ struct HomeView: View {
     let store: HomeStore
     /// Owned by the shell, so the section survives its own view being recreated (ADR 0028 §7).
     @Binding var path: [ReleaseRoute]
+    /// Switches the shell to «Расписание». The arrow tile at the end of «Ожидается сегодня» is a door to
+    /// that section, so the intent travels up to the shell that owns the selection: it is not a route on
+    /// this stack, because a pushed schedule would sit inside «Главная»'s back path.
+    var openSchedule: () -> Void = {}
     /// How large the viewer wants the posters. Read when the section appears: the setting can change in
     /// «Настройки» while this section is unloaded.
     @State private var posterScale = PosterScale.default
     @Environment(\.scenePhase) private var scenePhase
+
+    /// Accessibility identifier of the arrow tile that ends «Ожидается сегодня».
+    static let openScheduleTileIdentifier = "home.openScheduleTile"
 
     private var latestModel: LatestReleasesViewModel {
         store.latest
@@ -152,7 +159,13 @@ struct HomeView: View {
                 railIdentifier: "home.rail.expected",
                 episodeRanges: store.episodeRanges,
                 infoProbeIdentifier: HomeProbe.expectedInfoIdentifier,
-                onSelect: open
+                onSelect: open,
+                // The week is one arrow away: the section, not a route on this stack.
+                trailingTile: HomeRailTrailingTile(
+                    caption: "home.expected.openSchedule",
+                    identifier: HomeView.openScheduleTileIdentifier,
+                    action: openSchedule
+                )
             )
         case let .failed(error):
             ErrorStateView(

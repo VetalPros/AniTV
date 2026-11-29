@@ -33,7 +33,10 @@ struct RailInfoPanel: View {
     /// The panel is the only caption a rail has, so it reads at heading size rather than at the size the
     /// per-card captions used: 40 pt for the title, 30 pt for the metadata, which is bigger than the rail's own
     /// 29 pt header on purpose — the eye should land on the release, not on the section name.
-    private static let titleFont = Font.system(size: 40, weight: .semibold)
+    static let titleFont = Font.system(size: 40, weight: .semibold)
+    /// Clearance between the rail and the panel, shared with the trailing tile's caption so both sit in the
+    /// same place.
+    static let topPadding: CGFloat = 26
     private static let metaFont = Font.system(size: 30, weight: .regular)
     private static let starSize: CGFloat = 26
 
@@ -49,7 +52,7 @@ struct RailInfoPanel: View {
         .padding(.horizontal, DesignTokens.screenInset)
         // The focused poster grows by about 7.7 % and its lift overhangs the rail's bottom edge; the panel
         // starts below that overhang so a card can never cover its own caption.
-        .padding(.top, 26)
+        .padding(.top, Self.topPadding)
         // The remote must never stop on the caption: the panel follows focus, it does not take it.
         .allowsHitTesting(false)
         // A new card cancels the wait of the previous one, so passing over a poster never spends its request.
