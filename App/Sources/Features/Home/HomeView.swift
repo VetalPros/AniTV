@@ -1,21 +1,34 @@
 import AniLibertyKit
 import SwiftUI
 
-/// «Главная»: two rails instead of a grid — fresh releases, and what changed in the viewer's favourites
-/// (ADR 0031).
+/// «Главная»: rails instead of a grid — the most recent releases, what changed in the viewer's favourites,
+/// and what the service still expects to publish today (ADR 0031).
 ///
-/// The rails load independently: a dead favourites request must not take the fresh-release rail with it,
-/// and a signed-out viewer simply has no second rail. The section keeps its own `NavigationStack`, whose
-/// path is owned by the shell (`ShellNavigationState`).
+/// The rails and their models live in ``HomeStore``, owned by the shell above the tabs: `TabView` destroys
+/// an unselected section, and with the models held here a return to «Главная» refetched behind a spinner.
+/// Now the section repaints the last loaded state and refreshes it in the background. The rails load
+/// concurrently, and a dead favourites request must not take the fresh-release rail with it.
 struct HomeView: View {
-    @State private var latestModel = LatestReleasesViewModel()
-    @State private var favoritesModel = FavoritesUpdatesViewModel()
-    /// How large the viewer wants the posters. Read when the section appears: `TabView` unloads an
-    /// unselected section, so coming back from «Настройки» re-runs the task and picks up the new value.
-    @State private var posterScale = PosterScale.default
+    /// Owned by the shell, so the rails survive the section being unloaded (ADR 0028 §7).
+    let store: HomeStore
     /// Owned by the shell, so the section survives its own view being recreated (ADR 0028 §7).
     @Binding var path: [ReleaseRoute]
+    /// How large the viewer wants the posters. Read when the section appears: the setting can change in
+    /// «Настройки» while this section is unloaded.
+    @State private var posterScale = PosterScale.default
     @Environment(\.scenePhase) private var scenePhase
+
+    private var latestModel: LatestReleasesViewModel {
+        store.latest
+    }
+
+    private var favoritesModel: FavoritesUpdatesViewModel {
+        store.favorites
+    }
+
+    private var expectedModel: ExpectedTodayViewModel {
+        store.expected
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -29,13 +42,17 @@ struct HomeView: View {
         }
         .task {
             posterScale = await PosterScaleStore().load()
-            await latestModel.loadIfNeeded()
-            await favoritesModel.loadIfNeeded()
         }
-        .onAppear { Task { await latestModel.setVisible(scenePhase == .active) } }
-        .onDisappear { Task { await latestModel.setVisible(false) } }
+        .onAppear {
+            // The rails start before anything else, all at once; a rail that already has content is left
+            // alone. Starting them here, not in `.task`, keeps the requests independent of the section being
+            // unloaded — that cancellation is what stalled the 2026-11-27 attempt.
+            store.activate()
+            Task { await store.setVisible(scenePhase == .active) }
+        }
+        .onDisappear { Task { await store.setVisible(false) } }
         .onChange(of: scenePhase) { _, phase in
-            Task { await latestModel.setVisible(phase == .active) }
+            Task { await store.setVisible(phase == .active) }
         }
     }
 
@@ -44,6 +61,8 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: DesignTokens.sectionSpacing) {
                 latestRail
                 favoritesRail
+                // Third by the owner's decision: what the service still expects to publish today.
+                expectedTodayRail
             }
             .padding(.top, DesignTokens.screenTopInset)
             .padding(.bottom, 64)
@@ -58,6 +77,8 @@ struct HomeView: View {
         switch latestModel.state {
         case .idle, .loading:
             LoadingStateView(message: "latest.loading")
+                // A test that returns to «Главная» proves the rails did not come back behind this spinner.
+                .accessibilityIdentifier("home.loading")
         case let .loaded(releases):
             HomeRail(
                 title: "home.latest.title",
@@ -86,7 +107,7 @@ struct HomeView: View {
     private var favoritesRail: some View {
         switch favoritesModel.state {
         case .idle, .loading, .signedOut, .empty:
-            // No account, no rail: an empty strip under «Новинки» would read as a bug.
+            // No account, no rail: an empty strip under «Самое актуальное» would read as a bug.
             EmptyView()
         case let .loaded(releases):
             HomeRail(
@@ -95,11 +116,38 @@ struct HomeView: View {
                 scale: posterScale,
                 cardIdentifier: "home.favoriteCard",
                 railIdentifier: "home.rail.favorites",
+                refreshProbe: RefreshProbe.stamp(RefreshProbe.favoritesIdentifier, date: favoritesModel.updatedAt),
                 onSelect: open
             )
         case let .failed(error):
             EmptyStateView(title: "home.favorites.failed", message: error.userMessageKey)
                 .padding(.horizontal, DesignTokens.screenInset)
+        }
+    }
+
+    /// The rail hides itself on an empty list: the service legitimately has nothing left to publish today, and
+    /// an empty strip would read as a bug.
+    @ViewBuilder
+    private var expectedTodayRail: some View {
+        switch expectedModel.state {
+        case .idle, .loading, .empty:
+            EmptyView()
+        case let .loaded(releases):
+            HomeRail(
+                title: "home.expected.title",
+                releases: releases,
+                scale: posterScale,
+                cardIdentifier: "home.expectedCard",
+                railIdentifier: "home.rail.expected",
+                onSelect: open
+            )
+        case let .failed(error):
+            ErrorStateView(
+                title: "home.expected.failed",
+                message: error.userMessageKey,
+                retry: { expectedModel.reload() }
+            )
+            .padding(.horizontal, DesignTokens.screenInset)
         }
     }
 

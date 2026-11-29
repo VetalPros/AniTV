@@ -192,6 +192,15 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **«Главная» keeps its rails and gains a third, 2026-11-29 (ADR 0041).** The three rail models live in
+      `HomeStore` above the tabs, so a section switch repaints what was loaded instead of showing «Загружаем
+      новинки…» for one to two seconds; they start together rather than the favourites rail waiting for the
+      117 KB feed. `RailContentMerge` updates a card in place while keeping the on-screen order, which finally
+      fixes «Новинки» not changing until a relaunch — `refreshInPlace` used to discard an answer whose id set
+      matched. «Новинки» is now «Самое актуальное», and «Ожидается сегодня» joins as the third rail from
+      `scheduleNow()`'s `today` bucket. The 2026-11-27 stall is explained: a cancelled `.task` left the model
+      on `.loading` forever, which no longer happens because each model owns its request. UI suites for both
+      new behaviours are written; they run at the next pass with the simulator free.
 - [x] **The package reads the airing schedule, 2026-11-29.** `scheduleNow()` on `AniLibertyClient` plus
       `ScheduleSnapshot` / `ScheduleEntry`, behind seven tests on a real captured fixture (the live answer is
       185 KB, trimmed to one complete entry per bucket). `Episode` now decodes `published_at`, which only the

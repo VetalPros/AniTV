@@ -198,16 +198,22 @@ to the open release, which `NavigationStateUITests` now asserts.
 | Navigation path (pushed release) | **yes** | lives in `ShellNavigationState` |
 | Selected section | yes | the shell's own state |
 | Grid focus and scroll position | **no** | the section's view is unloaded; it comes back at the top |
-| Loaded data | **no** | the view model is `@State` inside the section, so it refetches: the freshness caption moved 13:38:35 → 13:38:56 across one switch (the caption has since left the UI, ADR 0035 — the test probe carries the same instant) |
+| Loaded data, «Главная» only | **yes** since ADR 0041 | its three rails are models in `HomeStore`, owned by the shell, so a return paints what was loaded and refreshes behind it |
+| Loaded data, every other section | **no** | the view model is `@State` inside the section, so it refetches: the freshness caption moved 13:38:35 → 13:38:56 across one switch (the caption has since left the UI, ADR 0035 — the test probe carries the same instant) |
 | Catalogue filters (ADR 0020) | **no** | same reason — the filter state lives in the section's view model |
 
 Restoring focus and scroll is a known limitation, encoded as an expected failure in
 `NavigationStateUITests.testGridFocusIsNotPreservedBecauseTheSectionIsUnloaded`. The fix is not a
 one-liner: it needs the grid to take an external `FocusState` (the pattern `EpisodeGrid` already uses for
 episodes), a `ScrollViewReader` to bring the remembered card back, and the view models lifted above the
-tabs so the list does not re-order underneath the remembered id. Lifting the models alone was tried and
-**reverted**: with the models owned by the shell the feed never left its loading state, so that path needs
-its own investigation before it is attempted again.
+tabs so the list does not re-order underneath the remembered id.
+
+Lifting the models alone was tried on 2026-11-27 and **reverted**: with the models owned by the shell the feed
+never left its loading state. The cause was found on 2026-11-29 and is fixed for «Главная» (ADR 0041): the
+section's `.task` is cancelled when the section is unloaded, `load()` had already set `.loading`, and the
+cancellation guard returned without touching the state — so a model that outlived the view stayed on the
+spinner forever. Each rail model now runs its request in a task it owns and drops a cancelled load back to
+`.idle`. The remaining work for the grids is the focus and scroll half, which is still open.
 
 The shell owns: the selection, the section list, the section paths, and nothing else. No networking, no
 view models.

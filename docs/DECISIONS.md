@@ -1359,3 +1359,48 @@ made the branch a permanent fork in practice.
 **Alternatives rejected.** *Squashing the 39 commits into one* — the history is the only record of why each
 change exists, and the memory protocol expects it. *Merging against the red required check* — the failure
 was environmental, but merging a red branch teaches everyone to ignore it.
+
+---
+
+## 0041 — The «Главная» rails live above the tabs (2026-11-29)
+
+**Context.** Switching to another section and back showed an empty screen with «Загружаем новинки…» for one
+to two seconds: `TabView` destroys an unselected section, and the rails' `@State` models died with it, so
+both were fetched again — the favourites rail only after the 117 KB feed request finished. «Новинки» had a
+second, unrelated defect: `refreshInPlace` threw the answer away when the id set had not changed, so a new
+episode, rating or `fresh_at` never reached the cards until the app restarted.
+
+Lifting the models into the shell had already been tried on 2026-11-27 and reverted: the feed never left its
+loading state. The mechanism, found now: the section's `.task` is cancelled when the section is unloaded,
+`load()` had already set `.loading`, and the cancellation guard returned without touching the state. A model
+owned by the view was recreated `.idle` on the next visit, which hid the bug; a model owned by the shell
+stayed on the spinner forever, and `loadIfNeeded()` only ever started from `.idle`.
+
+**Decision.**
+
+- The three rail models are created in `HomeStore`, owned by `RootShellView` and passed into the section, so
+  they outlive it. A return to «Главная» paints the loaded rails and refreshes them in the background.
+- Each model runs its request in a `Task` it owns, never in the section's `.task`, and a cancelled load
+  returns to `.idle` so the next visit can try again.
+- The rails start together, not one after another.
+- `RailContentMerge` keeps the ids already on screen in their order and replaces only the elements, so a
+  refreshed card updates without moving focus. A genuinely different id set is taken as the service ordered
+  it.
+- «Ожидается сегодня» reads `scheduleNow()`'s `today` bucket and keeps entries with no published episode and
+  an unfinished season. `release.isOngoing` is not consulted — the bucket is the service's calendar, and two
+  of seven live entries were not ongoing. The rail hides itself when nothing is left, and the answer (185 KB,
+  `no-cache`, no validator) is fetched once per activation plus a fifteen-minute timer.
+
+**Consequences.**
+
+- «Главная» is the first section whose data survives a tab switch; the grids still lose focus, scroll and
+  data, and that half of `docs/NAVIGATION.md` §7 remains open.
+- The models now outlive sign-in and sign-out, which happens in the profile cover: signing in or out
+  explicitly re-reads the favourites, or the previous account's rail would stay on screen.
+- Renaming «Новинки» → «Самое актуальное» is part of the same change; `screen.latest.*` were orphaned and
+  are gone.
+
+**Alternatives rejected.** *A snapshot cache under each section instead of moving the models* — it keeps two
+sources of truth for the same rail and pays a copy per visit; it stays the fallback if a model ever needs to
+be owned by a section again. *Polling the schedule like the feed* — the answer is 185 KB without a validator,
+so a short cadence would be a request storm for data that changes once per release.

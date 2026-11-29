@@ -1229,6 +1229,40 @@
         }
       }
     },
+    "home.expected.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load the schedule"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось загрузить расписание"
+          }
+        }
+      }
+    },
+    "home.expected.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected today"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ожидается сегодня"
+          }
+        }
+      }
+    },
     "home.favorites.title": {
       "extractionState": "manual",
       "localizations": {
@@ -1252,13 +1286,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New Releases"
+            "value": "Most recent"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Новинки"
+            "value": "Самое актуальное"
           }
         }
       }
@@ -1803,40 +1837,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Каталог"
-          }
-        }
-      }
-    },
-    "screen.latest.subtitle": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fresh AniLiberty episodes, refreshed on every launch"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Свежие серии AniLiberty — лента обновляется при каждом запуске"
-          }
-        }
-      }
-    },
-    "screen.latest.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New Releases"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Новинки"
           }
         }
       }

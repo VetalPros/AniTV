@@ -12,8 +12,10 @@ enum RefreshProbe {
     /// Launch argument that exposes the freshness instants to the UI tests.
     static let argument = "-uiTestingRefreshProbe"
 
-    /// Identifier carried by the «Главная» probe.
+    /// Identifier carried by the «Самое актуальное» probe.
     static let latestIdentifier = "latest.updatedAt"
+    /// Identifier carried by the «Обновления в избранном» rail probe.
+    static let favoritesIdentifier = "home.favorites.updatedAt"
     /// Identifier carried by the «Профиль» probe.
     static let profileIdentifier = "profile.updatedAt"
 

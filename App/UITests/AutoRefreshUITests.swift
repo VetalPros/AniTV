@@ -145,6 +145,37 @@ final class AutoRefreshUITests: XCTestCase {
         )
     }
 
+    /// The favourites rail on «Главная» has its own loop now, with the favourites cadence: it must keep
+    /// itself current while the section is open, not only when the profile cover re-reads the account.
+    @MainActor
+    func testFavoritesRailOnHomeRefreshesItself() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = launchArguments
+        app.launch()
+
+        let rail = element(identifier: "home.rail.favorites", in: app)
+        guard rail.waitForExistence(timeout: screenTimeout) else {
+            throw XCTSkip("The stored session is gone; a signed-out launch has no favourites rail to refresh")
+        }
+        let probe = element(identifier: "home.favorites.updatedAt", in: app)
+        XCTAssertTrue(
+            probe.waitForExistence(timeout: screenTimeout),
+            "The favourites rail exposes no freshness probe"
+        )
+        let firstStamp = probe.value as? String
+        XCTAssertNotNil(firstStamp, "The favourites rail probe carries no timestamp")
+
+        Thread.sleep(forTimeInterval: observationWindow)
+        let secondStamp = probe.value as? String
+        XCTAssertNotEqual(
+            secondStamp,
+            firstStamp,
+            "The favourites rail did not refresh by itself: the probe stayed at \(secondStamp ?? "nil")"
+        )
+        XCTAssertTrue(rail.exists, "The favourites rail disappeared during its own refresh")
+    }
+
     // MARK: Steps
 
     /// Walks focus into the sidebar and opens «Главная» (ADR 0028: there is no tab bar any more).

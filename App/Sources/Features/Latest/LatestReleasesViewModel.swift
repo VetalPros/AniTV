@@ -3,8 +3,14 @@ import Foundation
 import Observation
 import os
 
-/// Drives the "Новинки" screen: one request per activation, background refreshes while the tab is on
-/// display, explicit reload on failure.
+/// Drives the «Самое актуальное» rail: one request per app run, background refreshes while the section is
+/// on display, explicit reload on failure.
+///
+/// The model is owned by ``HomeStore`` above the tabs (ADR 0028 §7), so its request cannot be run from the
+/// section's `.task`: `TabView` cancels that when the section is unloaded, and the 2026-11-27 attempt showed
+/// what a cancelled load does to a model that survives the view — it stayed on `.loading` and the rail never
+/// came back. The request therefore runs in a task this type owns, and a cancelled one returns to `.idle` so
+/// the next visit can try again.
 @MainActor
 @Observable
 final class LatestReleasesViewModel {
@@ -21,11 +27,12 @@ final class LatestReleasesViewModel {
     private static let logger = Logger(subsystem: "tv.anitv.client", category: "Latest")
 
     private(set) var state: State = .idle
-    /// When the grid was last brought up to date; drives the «Обновлено 15:42» caption.
+    /// When the rail was last brought up to date; feeds the hidden UI-test probe.
     private(set) var updatedAt: Date?
 
     @ObservationIgnored private let client: AniLibertyClient
-    @ObservationIgnored private var reloadTask: Task<Void, Never>?
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var loadGeneration = 0
     @ObservationIgnored private lazy var refreshLoop = RefreshLoop(
         policy: AutoRefreshPolicy.make(kind: .latest)
     ) { [weak self] in
@@ -51,8 +58,8 @@ final class LatestReleasesViewModel {
 
     /// Reloads without disturbing what the viewer is looking at.
     ///
-    /// The loading state is only entered when there is nothing on screen yet; an already filled grid is
-    /// updated in place, and an unchanged list keeps its identity so focus and scroll survive.
+    /// The loading state is only entered when there is nothing on screen yet; an already filled rail is
+    /// updated in place, and an unchanged id set keeps its order so focus and scroll survive.
     private func refreshIfVisible() async {
         guard case let .loaded(current) = state else {
             if case .empty = state {
@@ -68,33 +75,53 @@ final class LatestReleasesViewModel {
             let releases = try await client.latestReleases()
             guard !Task.isCancelled else { return }
             updatedAt = .now
-            if releases.map(\.id) == current.map(\.id), case .loaded = state {
-                // Same list: keep the exact value that is on screen, so nothing re-renders and focus
-                // stays where the viewer left it.
-                Self.logger.info("Latest releases unchanged (\(releases.count, privacy: .public))")
-                return
-            }
-            state = releases.isEmpty ? .empty : .loaded(releases)
-            Self.logger.info("Refreshed \(releases.count, privacy: .public) latest releases")
+            // The ids that are already on screen keep their order and only the elements are replaced, so a
+            // refreshed episode count or rating lands on the card without moving focus. A genuinely
+            // different list is taken as the service ordered it.
+            let merged = RailContentMerge.merging(releases, into: current)
+            state = merged.isEmpty ? .empty : .loaded(merged)
+            Self.logger.info("Refreshed \(merged.count, privacy: .public) latest releases")
         } catch {
             guard !Task.isCancelled else { return }
-            // A background refresh never replaces a working grid with an error screen: the viewer did
+            // A background refresh never replaces a working rail with an error screen: the viewer did
             // not ask for anything, so the old list simply stays.
             Self.logger
                 .error("Latest refresh failed: \(String(describing: AniLibertyError.mapped(error)), privacy: .public)")
         }
     }
 
-    /// Loads once per app run; subsequent tab visits reuse the loaded grid instead of refetching.
-    func loadIfNeeded() async {
-        guard case .idle = state else { return }
-        await load()
+    /// Loads once per app run; a loaded rail is repainted as it is instead of being fetched again.
+    func loadIfNeeded() {
+        guard case .idle = state, loadTask == nil else { return }
+        startLoad()
     }
 
     /// Cancels any in-flight request and starts a fresh one (the retry action).
     func reload() {
-        reloadTask?.cancel()
-        reloadTask = Task { await load() }
+        startLoad()
+    }
+
+    private func startLoad() {
+        loadGeneration += 1
+        let generation = loadGeneration
+        loadTask?.cancel()
+        loadTask = Task { [weak self] in
+            guard let self else { return }
+            await load()
+            finishLoad(generation)
+        }
+    }
+
+    /// Clears the bookkeeping of a finished load, and rescues a load that never produced a result.
+    ///
+    /// A cancelled request must not leave the rail on the spinner: an `.idle` state lets the next visit
+    /// start over. The generation check keeps a replaced load from clearing its successor's task.
+    private func finishLoad(_ generation: Int) {
+        guard loadGeneration == generation else { return }
+        loadTask = nil
+        if case .loading = state {
+            state = .idle
+        }
     }
 
     private func load() async {

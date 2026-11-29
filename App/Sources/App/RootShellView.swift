@@ -19,6 +19,9 @@ struct RootShellView: View {
     /// Section paths live here, above the tabs, so a section keeps its stack when the tab is unloaded
     /// and reloaded (`ShellNavigationState`, ADR 0028 §7).
     @State private var navigation = ShellNavigationState()
+    /// The «Главная» rails live above the tabs, so a section switch repaints what was already loaded
+    /// instead of refetching behind a spinner (ADR 0028 §7, `HomeStore`).
+    @State private var home = HomeStore()
     @State private var account = SidebarProfileModel()
     /// The profile is a cover, not a section: the reference keeps it in the panel header, and a section
     /// that is also reachable from the header would put the same screen in two places.
@@ -58,7 +61,7 @@ struct RootShellView: View {
             }
 
             Tab("nav.home", systemImage: "house", value: Section.home) {
-                HomeView(path: $navigation.home)
+                HomeView(store: home, path: $navigation.home)
             }
 
             Tab("nav.catalog", systemImage: "square.grid.2x2", value: Section.catalog) {
@@ -76,8 +79,14 @@ struct RootShellView: View {
         .fullScreenCover(isPresented: $showsProfile) {
             ProfileView(path: $navigation.profile)
                 // Signing in or out happens inside the cover, and the header is the only place that shows
-                // the result, so the account is re-read when the cover goes away.
-                .onDisappear { Task { await account.reload() } }
+                // the result, so the account is re-read when the cover goes away. The home rails are asked
+                // again too: the cover does not unload «Главная», but the favourites belong to that account.
+                .onDisappear {
+                    Task {
+                        await account.reload()
+                        home.sessionMayHaveChanged()
+                    }
+                }
         }
         .task {
             await account.reload()
