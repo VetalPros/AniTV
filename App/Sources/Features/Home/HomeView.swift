@@ -86,9 +86,18 @@ struct HomeView: View {
                 scale: posterScale,
                 cardIdentifier: "latest.posterCard",
                 railIdentifier: "home.rail.latest",
+                episodeRanges: store.episodeRanges,
+                infoProbeIdentifier: HomeProbe.latestInfoIdentifier,
                 refreshProbe: RefreshProbe.stamp(RefreshProbe.latestIdentifier, date: latestModel.updatedAt),
+                loadedCountProbe: HomeProbe.count(
+                    HomeProbe.latestLoadedCountIdentifier,
+                    count: latestModel.loadedCount
+                ),
                 takesDefaultFocus: true,
-                onSelect: open
+                onSelect: open,
+                onFocusIndexChange: { index in
+                    latestModel.focusMoved(to: index)
+                }
             )
         case .empty:
             EmptyStateView(title: "latest.empty.title", message: "latest.empty.message")
@@ -116,6 +125,8 @@ struct HomeView: View {
                 scale: posterScale,
                 cardIdentifier: "home.favoriteCard",
                 railIdentifier: "home.rail.favorites",
+                episodeRanges: store.episodeRanges,
+                infoProbeIdentifier: HomeProbe.favoritesInfoIdentifier,
                 refreshProbe: RefreshProbe.stamp(RefreshProbe.favoritesIdentifier, date: favoritesModel.updatedAt),
                 onSelect: open
             )
@@ -139,6 +150,8 @@ struct HomeView: View {
                 scale: posterScale,
                 cardIdentifier: "home.expectedCard",
                 railIdentifier: "home.rail.expected",
+                episodeRanges: store.episodeRanges,
+                infoProbeIdentifier: HomeProbe.expectedInfoIdentifier,
                 onSelect: open
             )
         case let .failed(error):

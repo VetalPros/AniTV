@@ -21,6 +21,9 @@ final class HomeStore {
     let latest = LatestReleasesViewModel()
     let favorites = FavoritesUpdatesViewModel()
     let expected = ExpectedTodayViewModel()
+    /// Session cache of release detail episode ranges used by the rail caption panels. Shared by every rail so
+    /// a title seen in two of them costs one detail request (see ``EpisodeRangeStore``).
+    let episodeRanges = EpisodeRangeStore()
 
     /// Starts whatever has not loaded yet. All three rails go out at once: a later rail must not wait for an
     /// earlier one's request to finish.

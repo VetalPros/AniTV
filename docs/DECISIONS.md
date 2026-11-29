@@ -1452,3 +1452,46 @@ ways and comparing pixels:
 *A hand-built tilt and sheen* — tvOS has no phase or geometry-driven hover in SwiftUI (that API is visionOS
 only), and `AGENTS.md` §7 asks for the system's own effect rather than an imitation. *Leaving the ring as
 well* — next to the platform's plate it read as two effects fighting.
+
+---
+
+## 0043 — Rails get one caption panel, and «Самое актуальное» pages the catalogue (2026-11-29)
+
+**Context.** The owner compared the home screen with the official AndroidTV client. There a rail is bare
+posters with a single caption block underneath that follows the focus —
+«2026 осень · Фэнтези · Серии: 1-9 · Обновлен 2 минуты назад, 19:59» — and walking right keeps producing
+older releases until the viewer gives up. Our rails repeated a title and a rating under every poster and
+ended after fourteen releases.
+
+**Decision.**
+
+- The per-card caption leaves the rails; the grid keeps it. `RailInfoPanel` shows the focused card's title on
+  one line and one metadata line: year and season, genres, the rating star, the episode range, the update
+  time. Pieces are optional and take their separator with them, so a release without genres has no empty dot.
+  The panel is not focusable, lets presses through and is hidden from VoiceOver, because every card already
+  carries the same title in its own label.
+- The episode range comes from the release detail, once the card has held focus for 400 ms, cached for the
+  run and shared by all rails. `episodes_total` is never used: it is the announced count, not the published
+  one — Bleach announces 366 and holds 359.
+- «Самое актуальное» reads `POST /anime/catalog/releases` sorted `FRESH_AT_DESC`, twenty per page, instead of
+  the fixed latest feed. Verified live: 1945 releases over 98 pages, pages do not overlap, page 1 begins with
+  the same ids the feed returns. The next page is requested when focus is within five cards of the end, never
+  two at once, and paging stops when the service reports no next page.
+- A background refresh replaces page 1 only, keeps the pages already appended behind it, and keeps the
+  on-screen order of the ids it already has, so a tick neither shortens the rail nor moves focus.
+
+**Consequences.**
+
+- A focused card now costs one detail request. That is the price of the «Серии» piece; it is debounced, cached
+  per release and never spent on cards the viewer merely passes over. If the budget ever matters, the piece
+  can be dropped without touching the rest.
+- «Самое актуальное» is unbounded rather than fourteen items. The catalogue's ordering is the feed's ordering
+  at the head, so the rail means the same thing; it is simply longer.
+- VoiceOver loses the per-card visible caption but keeps the label, and the panel is deliberately silent.
+- The AndroidTV rail also mixes YouTube trailers between releases. Ours will not: YouTube is postponed and the
+  public API exposes no such feed. That is the one visible difference from the reference.
+
+**Alternatives rejected.** *Keep the caption under every card and add the panel* — two captions for the same
+thing. *Use `episodes_total`* — it describes the announcement, not what is playable. *Fetch all pages up front*
+— 98 requests for a rail the viewer may never scroll. *A "load more" button* — the remote has no room for it
+and the reference does not have one.

@@ -70,6 +70,13 @@ struct PosterCard: View {
     var takesDefaultFocus: Bool = false
     /// Accessibility identifier this card publishes; a rail passes its own so tests can tell rails apart.
     var identifier = "latest.posterCard"
+    /// Whether the title and rating block is drawn under the artwork.
+    ///
+    /// «Главная» hides it: a rail there has one caption panel for the focused card (``RailInfoPanel``), and a
+    /// caption under every poster would repeat it dozens of times. The catalogue grid keeps it.
+    var showsCaption = true
+    /// Called when focus enters or leaves the card, so a rail can follow the viewer's attention.
+    var onFocusChange: (Bool) -> Void = { _ in }
     let action: () -> Void
 
     @FocusState private var isFocused: Bool
@@ -85,11 +92,16 @@ struct PosterCard: View {
             .buttonStyle(PosterCardButtonStyle())
             .focused($isFocused)
             .defaultFocus($isFocused, takesDefaultFocus)
-            details
+            if showsCaption {
+                details
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(release.title). \(release.subtitle)"))
         .accessibilityIdentifier(identifier)
+        .onChange(of: isFocused) { _, focused in
+            onFocusChange(focused)
+        }
     }
 
     private var artwork: some View {

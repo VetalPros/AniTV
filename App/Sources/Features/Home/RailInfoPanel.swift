@@ -1,0 +1,226 @@
+import AniLibertyKit
+import SwiftUI
+
+/// The single caption block under a «Главная» rail: one title line and one metadata line for the card the rail's
+/// focus is on (the first card until the rail is ever focused).
+///
+/// Rails used to repeat the same caption under every poster. That cost a title and a rating line per card and
+/// made a rail of posters read as a wall of text; the owner asked for the AndroidTV shape instead — captionless
+/// posters with one panel below the rail that follows focus.
+///
+/// The panel is deliberately inert: it is not focusable, it lets hits through (the remote must never stop here)
+/// and it is `accessibilityHidden`, because every card already carries the same title and subtitle in its own
+/// accessibility label and VoiceOver would otherwise read the rail twice. Under a UI-test launch argument a
+/// hidden ``HomeProbe`` element carries the same text for the tests, outside the hidden subtree.
+///
+/// The «Серии» piece needs the release detail, because neither the feed nor the catalogue returns episodes.
+/// ``EpisodeRangeStore`` is asked once per release after a short dwell; if the answer is missing the piece is
+/// simply absent.
+struct RailInfoPanel: View {
+    /// Card the rail's focus is on, or `nil` while the rail has no cards.
+    let release: Release?
+    /// Session cache of the episode ranges; shared by all three rails.
+    let episodeRanges: EpisodeRangeStore
+    /// Accessibility identifier of the hidden text probe, or `nil` for no probe.
+    var probeIdentifier: String?
+
+    /// Published episodes of `release`, once the store has answered.
+    @State private var episodes: ClosedRange<Int>?
+
+    /// How long a card has to hold focus before its detail is worth a request. Short enough to feel immediate
+    /// when the viewer stops on a poster, long enough that walking a rail does not request every card it passes.
+    private static let dwell = Duration.milliseconds(400)
+    private static let titleFont = Font.system(size: 21, weight: .semibold)
+    private static let metaFont = Font.system(size: 17, weight: .regular)
+    private static let starSize: CGFloat = 15
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            content
+                // Every card repeats these two lines in its own label; reading them again here would make
+                // VoiceOver walk the rail twice.
+                .accessibilityHidden(true)
+            probe
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, DesignTokens.screenInset)
+        .padding(.top, 2)
+        // The remote must never stop on the caption: the panel follows focus, it does not take it.
+        .allowsHitTesting(false)
+        // A new card cancels the wait of the previous one, so passing over a poster never spends its request.
+        .task(id: release?.id) { await loadEpisodes() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let release {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: release.title)
+                    .font(Self.titleFont)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !pieces(of: release).isEmpty {
+                    metadataLine(for: release)
+                }
+            }
+        }
+    }
+
+    /// One line of pieces joined by «·». The separator is drawn between the pieces that exist, so a release
+    /// without genres, rating or episodes simply has fewer of them — never an empty dot.
+    private func metadataLine(for release: Release) -> some View {
+        HStack(spacing: 10) {
+            ForEach(Array(pieces(of: release).enumerated()), id: \.offset) { index, piece in
+                if index > 0 {
+                    Text(verbatim: "·")
+                        .foregroundStyle(.tertiary)
+                }
+                view(for: piece)
+            }
+        }
+        .font(Self.metaFont)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private func view(for piece: Piece) -> some View {
+        switch piece {
+        case let .text(text):
+            Text(verbatim: text)
+        case let .rating(text):
+            HStack(spacing: 4) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: Self.starSize, weight: .bold))
+                    .foregroundStyle(Palette.accent)
+                Text(verbatim: text)
+                    .monospacedDigit()
+            }
+        case let .episodes(range):
+            Text("home.info.episodes \(range)")
+        case let .updated(phrase):
+            Text("home.info.updated \(phrase)")
+        }
+    }
+
+    // MARK: Pieces
+
+    private enum Piece {
+        case text(String)
+        case rating(String)
+        case episodes(String)
+        case updated(String)
+    }
+
+    private func pieces(of release: Release) -> [Piece] {
+        var pieces: [Piece] = []
+
+        let season = [release.year.map(String.init), release.season?.description]
+            .compactMap(\.self)
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+        if !season.isEmpty {
+            pieces.append(.text(season))
+        }
+
+        let genres = release.genres.compactMap(\.name).filter { !$0.isEmpty }
+        if !genres.isEmpty {
+            pieces.append(.text(genres.joined(separator: ", ")))
+        }
+
+        // The same star the grid cards draw, and the same locale-aware number: «8,2» in Russian, «8.2» in English.
+        if let rating = release.averageRating, rating > 0 {
+            pieces.append(.rating(rating.formatted(.number.precision(.fractionLength(1)))))
+        }
+
+        // Announced episodes are not published episodes: only the detail endpoint can say «1-9», so until it
+        // answers there is no piece at all rather than a guess.
+        if let episodes {
+            pieces.append(.episodes(episodeText(episodes)))
+        }
+
+        if let freshAt = release.freshAt {
+            pieces.append(.updated(updatedText(freshAt)))
+        }
+
+        return pieces
+    }
+
+    private func episodeText(_ range: ClosedRange<Int>) -> String {
+        range.lowerBound == range.upperBound
+            ? String(range.lowerBound)
+            : "\(range.lowerBound)-\(range.upperBound)"
+    }
+
+    private func updatedText(_ date: Date) -> String {
+        let relative = Formatters.relative.localizedString(for: date, relativeTo: .now)
+        let clock = date.formatted(Formatters.clock)
+        return "\(relative), \(clock)"
+    }
+
+    /// Time formatting is a system formatter, not a hand-built phrase: `RelativeDateTimeFormatter` gives
+    /// «2 минуты назад» in the device language, and the clock is 24-hour HH:mm in the device locale.
+    @MainActor
+    private enum Formatters {
+        static let relative: RelativeDateTimeFormatter = {
+            let formatter = RelativeDateTimeFormatter()
+            formatter.locale = .current
+            formatter.unitsStyle = .full
+            return formatter
+        }()
+
+        static let clock: Date.FormatStyle = .init(date: .omitted, time: .shortened)
+            .hour(.twoDigits(amPM: .omitted))
+            .minute(.twoDigits)
+    }
+
+    // MARK: Episodes
+
+    private func loadEpisodes() async {
+        episodes = nil
+        guard let release else { return }
+        do {
+            try await Task.sleep(for: Self.dwell)
+        } catch {
+            return
+        }
+        let range = await episodeRanges.range(for: release)
+        guard !Task.isCancelled else { return }
+        episodes = range
+    }
+
+    // MARK: Probe
+
+    /// Mirrors the visible panel as plain text for the UI tests, outside the `accessibilityHidden` subtree.
+    @ViewBuilder
+    private var probe: some View {
+        if let release, let stamp = probeStamp(for: release) {
+            stamp
+        }
+    }
+
+    private func probeStamp(for release: Release) -> HomeProbeStamp? {
+        guard let probeIdentifier else { return nil }
+        return HomeProbe.text(probeIdentifier, value: plainText(of: release))
+    }
+
+    private func plainText(of release: Release) -> String {
+        let metadata = pieces(of: release).map { piece in
+            switch piece {
+            case let .text(text):
+                text
+            case let .rating(text):
+                // The visible panel draws the system star; the probe says the same thing in text.
+                "★ \(text)"
+            case let .episodes(range):
+                String(localized: "home.info.episodes \(range)")
+            case let .updated(phrase):
+                String(localized: "home.info.updated \(phrase)")
+            }
+        }
+        .joined(separator: " · ")
+        return metadata.isEmpty ? release.title : "\(release.title) | \(metadata)"
+    }
+}

@@ -192,6 +192,16 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **Rails get one caption panel, and the first one never ends, 2026-11-29 (ADR 0043).** Posters in the
+      rails lost their captions; `RailInfoPanel` under each rail shows the focused card — title on one line, then
+      «2026 · Осень · Экшен, Фэнтези · ★ 8,3 · Серии: 1-9 · Обновлено 2 часа назад, 19:59». The episode range
+      costs one debounced detail request per focused card with a session cache, because the catalogue carries no
+      episodes at all and `episodes_total` is the announced count (Bleach: 366 announced, 359 published).
+      «Самое актуальное» now pages the catalogue sorted `FRESH_AT_DESC`, twenty at a time — 1945 releases over 98
+      pages, verified non-overlapping — loading the next page five cards before the end and stopping when the
+      service says so. A refresh replaces page 1 only and keeps the tail. Two UI tests cover the case that
+      historically broke remote navigation (`LazyHStack` + `scrollClipDisabled` + appended pages, ADR 0015).
+      The catalogue grid keeps its captions: there is no panel there.
 - [x] **The package reads the weekly schedule, 2026-11-29.** `scheduleWeek()` on `AniLibertyClient`, behind five
       tests on a real fixture trimmed to one entry per weekday (the live answer is 39 entries, 325 KB, all seven
       days present, Thursday the thinnest with one). The embedded release carries year, season and genres — the

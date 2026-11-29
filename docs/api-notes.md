@@ -303,3 +303,18 @@ own: the weekday lives in `release.publish_day.value` (1…7).
   cannot be derived from this endpoint; only the release detail's `episodes[]` can give it.
 - The order is the service's, not sorted by weekday; group by `publish_day` and keep the service's order
   inside a day.
+
+## Catalogue paging is the way to an endless rail (2026-11-29, verified)
+
+`POST /anime/catalog/releases` with `{"page": N, "limit": 20, "f": {"sorting": "FRESH_AT_DESC"}}`:
+
+- the sorting reference offers `FRESH_AT_DESC` / `FRESH_AT_ASC` / `RATING_DESC` / `RATING_ASC` / `YEAR_DESC` /
+  `YEAR_ASC`; only the first means "the ones updated recently", which is what a «Самое актуальное» rail wants;
+- 2026-11-29: `total 1945`, `total_pages 98`, twenty per page. Page 1 spans 29 → 25 November and page 2
+  continues 25 November → 24 October, so the ordering is monotone across the boundary and the 40 ids of the
+  two pages do not intersect; page 1 starts with the same three ids as `/anime/releases/latest`;
+- `GET /anime/releases/latest` accepts `limit` but **ignores `offset`** (asked for `offset=5`, got the head of
+  the feed again), so it cannot be paged — the catalogue is the only way to walk past the first handful;
+- the catalogue item carries `year`, `season`, `genres`, `rating`, `fresh_at`, `updated_at`, `notification`
+  and `publish_day`, but **no `latest_episode`** (the feed has it) and no `episodes`, so an episode range is
+  only ever available from `GET /anime/releases/{id}`.

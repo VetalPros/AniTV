@@ -4,6 +4,11 @@ import XCTest
 /// signed-in viewer (ADR 0031).
 final class HomeUITests: XCTestCase {
     private let loadTimeout: TimeInterval = 60
+    /// Launch argument that exposes the rail probes (`HomeProbe.argument`): how many cards the endless rail
+    /// holds and what its caption panel says.
+    private let homeProbe = "-uiTestingHomeProbe"
+    /// Releases per catalogue page; the endless rail's first page.
+    private let firstPageSize = 20
 
     @MainActor
     func testLatestRailShowsReleaseCards() {
@@ -170,5 +175,136 @@ final class HomeUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    // MARK: Endless rail and caption panel
+
+    /// «Самое актуальное» is endless: walking right far enough must append older releases, and the focus engine
+    /// must keep moving afterwards.
+    ///
+    /// That second half is the real assertion. `LazyHStack` inside a `ScrollView` with `scrollClipDisabled`
+    /// plus appended pages is the exact combination ADR 0015 documents as silently killing remote navigation:
+    /// the scroll view reports all content as visible and the focus engine stops scrolling. The counter alone
+    /// would still pass in that failure mode, so the test also proves that a later Right press moves focus.
+    @MainActor
+    func testLatestRailKeepsPagingAndFocusKeepsMoving() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [homeProbe]
+        app.launch()
+
+        let rail = app.descendants(matching: .any)["home.rail.latest"].firstMatch
+        XCTAssertTrue(rail.waitForExistence(timeout: loadTimeout), "The «Самое актуальное» rail never appeared")
+
+        let counter = app.descendants(matching: .any)["home.latest.loadedCount"].firstMatch
+        XCTAssertTrue(counter.waitForExistence(timeout: loadTimeout), "The rail exposes no loaded-card counter")
+        XCTAssertEqual(
+            counter.value as? String,
+            String(firstPageSize),
+            "The rail should start with exactly one catalogue page"
+        )
+        XCTAssertTrue(focusLatestCard(in: app), "Focus never reached a card of «Самое актуальное»")
+
+        // The model asks for the next page when focus is five cards from the end, so the counter passes 20
+        // before the remote has run out of cards to walk.
+        var loaded = loadedCount(in: counter)
+        for _ in 0 ..< 30 where loaded <= firstPageSize {
+            XCUIRemote.shared.press(.right)
+            Thread.sleep(forTimeInterval: 0.4)
+            loaded = loadedCount(in: counter)
+        }
+        XCTAssertGreaterThan(
+            loaded,
+            firstPageSize,
+            "Walking right never loaded a second page: the rail stopped at \(loaded) cards"
+        )
+        XCTAssertTrue(rail.exists, "The rail disappeared while it was paging")
+
+        // The regression ADR 0015 warns about: paging must not leave the focus engine with nowhere to go.
+        let before = focusedCard(in: app).label
+        var moved = false
+        for _ in 0 ..< 5 where !moved {
+            XCUIRemote.shared.press(.right)
+            Thread.sleep(forTimeInterval: 0.45)
+            let focused = focusedCard(in: app)
+            moved = focused.exists && focused.label != before
+        }
+        XCTAssertTrue(
+            moved,
+            "Focus stopped moving after the rail appended a page: lazy content plus scrollClipDisabled"
+                + " swallowed the remote (ADR 0015)"
+        )
+        attach(app, named: "home-endless-rail")
+    }
+
+    /// One caption panel follows the rail's focus: moving to the second card must replace the title line.
+    @MainActor
+    func testRailInfoPanelFollowsFocus() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [homeProbe]
+        app.launch()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),
+            "The «Самое актуальное» rail never appeared"
+        )
+        let panel = app.descendants(matching: .any)["home.rail.latest.infoText"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: loadTimeout), "The rail exposes no caption panel")
+        XCTAssertTrue(focusLatestCard(in: app), "Focus never reached a card of «Самое актуальное»")
+
+        // Let the panel's 400 ms detail dwell settle, so the value read here is the panel of the focused card
+        // rather than a half-filled first render.
+        Thread.sleep(forTimeInterval: 2)
+        let firstTitle = panelTitle(in: panel)
+        XCTAssertFalse(firstTitle.isEmpty, "The caption panel starts with an empty title")
+
+        let cards = app.descendants(matching: .any).matching(identifier: "latest.posterCard")
+        XCTAssertGreaterThan(cards.count, 1, "A rail with one card cannot prove the panel follows focus")
+
+        XCUIRemote.shared.press(.right)
+        let changed = UITestWait.until(5) { panelTitle(in: panel) != firstTitle }
+        let secondTitle = panelTitle(in: panel)
+        XCTAssertTrue(changed, "The caption panel still says «\(firstTitle)» after focus moved")
+        // The panel follows the focus state immediately; the accessibility snapshot that reports `hasFocus`
+        // catches up a beat later, so the card is waited for instead of read once.
+        let focusFollowed = UITestWait.until(5) { focusedCard(in: app).label.hasPrefix(secondTitle) }
+        XCTAssertTrue(
+            focusFollowed,
+            "The panel shows «\(secondTitle)» while the focused card is «\(focusedCard(in: app).label)»"
+        )
+        attach(app, named: "home-caption-panel")
+    }
+
+    /// Presses the remote until a «Самое актуальное» card holds focus, without assuming where focus started.
+    @MainActor
+    private func focusLatestCard(in app: XCUIApplication) -> Bool {
+        for step in 0 ..< 16 {
+            if focusedCard(in: app).exists {
+                return true
+            }
+            // Right leaves the sidebar for the rail; Down covers a focus already inside the section.
+            XCUIRemote.shared.press(step.isMultiple(of: 2) ? .right : .down)
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        return focusedCard(in: app).exists
+    }
+
+    @MainActor
+    private func focusedCard(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", "latest.posterCard"))
+            .firstMatch
+    }
+
+    @MainActor
+    private func loadedCount(in probe: XCUIElement) -> Int {
+        Int((probe.value as? String) ?? "") ?? 0
+    }
+
+    /// The title line of the panel probe; the probe reports `"title | metadata"`.
+    @MainActor
+    private func panelTitle(in probe: XCUIElement) -> String {
+        ((probe.value as? String) ?? "").components(separatedBy: " | ").first ?? ""
     }
 }
