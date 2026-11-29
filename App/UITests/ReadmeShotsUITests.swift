@@ -12,9 +12,16 @@ final class ReadmeShotsUITests: XCTestCase {
     private let loadTimeout: TimeInterval = 60
     private let screenTimeout: TimeInterval = 30
     private let settle: TimeInterval = 0.8
+    /// Times one collected menu row may be pressed for, since the remote channel drops presses.
+    let pressAttempts = 3
+    /// Seconds of playback the Kit needs before it stores a position worth resuming; a little past its
+    /// 15-second threshold, and long enough for the episode bar to be a visible sliver in the shot.
+    private let resumeThreshold = 20
 
     /// The five statuses a collection menu offers, in the order it draws them, and the destructive row.
-    private let collectionRows = ["PLANNED", "WATCHED", "WATCHING", "POSTPONED", "ABANDONED"]
+    let collectionRows = ["PLANNED", "WATCHED", "WATCHING", "POSTPONED", "ABANDONED"]
+    /// How the «Смотрю» status can be printed, so the applied value is checked without pinning a locale.
+    private let watchingLabels = ["Смотрю", "Watching"]
 
     @MainActor
     func testCaptureHomeDetailAndPlayer() throws {
@@ -73,11 +80,17 @@ final class ReadmeShotsUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         let player = element("player.screen", in: app)
         XCTAssertTrue(player.waitForExistence(timeout: screenTimeout), "Picking an episode did not open the player")
-        // Let the episode play untouched: a Select while the controls are hidden toggles play/pause, and
-        // the position only passes the Kit's 15-second resume threshold while the stream is running.
-        Thread.sleep(forTimeInterval: 20)
-        XCUIRemote.shared.press(.select)
-        Thread.sleep(forTimeInterval: 2)
+        // Let the episode play until the stream itself has moved past the Kit's resume threshold. A
+        // fixed sleep measures wall time, but the simulator advances the stream slower than that, so a
+        // twenty-second wait could leave the position short of the threshold — and the detail would then
+        // have nothing to resume after the player closes.
+        XCTAssertTrue(
+            waitForPlayhead(in: app, past: resumeThreshold),
+            "The stream never played past \(resumeThreshold)s, so the detail has nothing to resume; "
+                + "the transport bar last showed "
+                + (playheadSeconds(in: app).map { "\($0)s" } ?? "no position")
+        )
+        Thread.sleep(forTimeInterval: 1)
         capture(app, named: "player")
 
         captureQuality(in: app)
@@ -119,6 +132,16 @@ final class ReadmeShotsUITests: XCTestCase {
                 XCTFail("The menu did not accept «Смотрю»")
                 return
             }
+            // The menu closing is not the proof: the button has to name the status the row offered,
+            // which is what a viewer sees once the popup is gone.
+            let applied = UITestWait.until(12) { watchingLabels.contains(collectionValue(in: app) ?? "") }
+            guard applied else {
+                XCTFail(
+                    "The collection menu closed but the button shows "
+                        + "«\(collectionValue(in: app) ?? "nothing")», not «Смотрю»"
+                )
+                return
+            }
             guard focusCollectionButton(in: app), openCollectionMenu(in: app) else {
                 XCTFail("The collection menu did not reopen")
                 return
@@ -135,6 +158,10 @@ final class ReadmeShotsUITests: XCTestCase {
             XCTFail("«Убрать из коллекций» did not clear the release")
             return
         }
+        XCTAssertTrue(
+            (collectionValue(in: app) ?? "").isEmpty,
+            "The menu closed but the button still names «\(collectionValue(in: app) ?? "")» after removal"
+        )
     }
 
     /// The ten stars with the fourth under focus: stars 1–4 are filled as the preview the design uses.
@@ -295,51 +322,6 @@ final class ReadmeShotsUITests: XCTestCase {
         return focused.exists && focused.frame.intersects(button.frame)
     }
 
-    // MARK: Collection menu
-
-    @MainActor
-    private func openCollectionMenu(in app: XCUIApplication) -> Bool {
-        XCUIRemote.shared.press(.select)
-        return UITestWait.until(12) { menuIsOpen(in: app) }
-    }
-
-    @MainActor
-    private func menuIsOpen(in app: XCUIApplication) -> Bool {
-        app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier IN %@", collectionRows.map { "collectionMenu.option.\($0)" }))
-            .firstMatch.exists
-    }
-
-    /// Focuses a menu cell by walking the popup from its top, then selects it and waits for it to close.
-    @MainActor
-    private func choose(row identifier: String, in app: XCUIApplication) -> Bool {
-        let cell = app.collectionViews
-            .containing(.any, identifier: identifier).firstMatch
-            .cells.containing(.any, identifier: identifier).firstMatch
-        guard cell.waitForExistence(timeout: 12) else { return false }
-        for _ in 0 ..< 8 {
-            XCUIRemote.shared.press(.up)
-            Thread.sleep(forTimeInterval: 0.3)
-        }
-        let index = collectionRows.firstIndex(of: identifier) ?? collectionRows.count
-        for _ in 0 ..< index {
-            XCUIRemote.shared.press(.down)
-            Thread.sleep(forTimeInterval: 0.3)
-        }
-        guard cell.hasFocus else { return false }
-        XCUIRemote.shared.press(.select)
-        Thread.sleep(forTimeInterval: 0.5)
-        return UITestWait.until(12) { !menuIsOpen(in: app) }
-    }
-
-    @MainActor
-    private func collectionValue(in app: XCUIApplication) -> String? {
-        guard let value = element("detail.collectionButton", in: app).value as? String, !value.isEmpty else {
-            return nil
-        }
-        return value
-    }
-
     // MARK: Queries
 
     @MainActor
@@ -352,7 +334,7 @@ final class ReadmeShotsUITests: XCTestCase {
     }
 
     @MainActor
-    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+    func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
