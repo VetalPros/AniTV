@@ -30,9 +30,12 @@ struct RailInfoPanel: View {
     /// How long a card has to hold focus before its detail is worth a request. Short enough to feel immediate
     /// when the viewer stops on a poster, long enough that walking a rail does not request every card it passes.
     private static let dwell = Duration.milliseconds(400)
-    private static let titleFont = Font.system(size: 21, weight: .semibold)
-    private static let metaFont = Font.system(size: 17, weight: .regular)
-    private static let starSize: CGFloat = 15
+    /// The panel is the only caption a rail has, so it reads at heading size rather than at the size the
+    /// per-card captions used: 40 pt for the title, 30 pt for the metadata, which is bigger than the rail's own
+    /// 29 pt header on purpose — the eye should land on the release, not on the section name.
+    private static let titleFont = Font.system(size: 40, weight: .semibold)
+    private static let metaFont = Font.system(size: 30, weight: .regular)
+    private static let starSize: CGFloat = 26
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -44,7 +47,9 @@ struct RailInfoPanel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, DesignTokens.screenInset)
-        .padding(.top, 2)
+        // The focused poster grows by about 7.7 % and its lift overhangs the rail's bottom edge; the panel
+        // starts below that overhang so a card can never cover its own caption.
+        .padding(.top, 26)
         // The remote must never stop on the caption: the panel follows focus, it does not take it.
         .allowsHitTesting(false)
         // A new card cancels the wait of the previous one, so passing over a poster never spends its request.
@@ -82,7 +87,8 @@ struct RailInfoPanel: View {
         }
         .font(Self.metaFont)
         .foregroundStyle(.secondary)
-        .lineLimit(1)
+        // One line where it fits; the tail (genres, time) wraps rather than disappearing when it does not.
+        .lineLimit(2)
     }
 
     @ViewBuilder
