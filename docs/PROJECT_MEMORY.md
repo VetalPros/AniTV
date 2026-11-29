@@ -180,6 +180,12 @@
       favourite counter behave as on the simulator. A TestFlight upload appeared late — the app kept
       offering the previous build until it updated itself, which briefly looked like an upload of `main`; the
       archive was verified to contain the current sources.
+- [x] **CI runs on the `xcode-27` image, 2026-11-29.** `macos-26` stops at the tvOS 26.5 SDK, so after the
+      minimum target became tvOS 27 (ADR 0029) the required job could not compile the app at all: it failed on
+      `'tabViewSidebarHeader(content:)' is unavailable in tvOS`, which is exactly the API that required 27.
+      Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
+      simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
+      changes.
 - [x] **A rating survives leaving the screen, 2026-11-29 (ADR 0039).** The owner reported that a score
       disappeared on reopening the release. The `POST` was fine — the service's `GET` lags its own write and
       still answered the previous score 4.9 s later (`cf-cache-status: DYNAMIC`, so the origin, not a cache),
