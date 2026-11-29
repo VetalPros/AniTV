@@ -57,7 +57,8 @@ AniTV — клиент для просмотра аниме с AniLiberty на A
 | HTTP-клиент: эндпоинты, кэш ответов, типизированные ошибки | ✅ | `AniLibertyKit/Sources/AniLibertyKit/API/` |
 | Кэш постеров (`ImageCache`, actor; память и диск) | ✅ | `AniLibertyKit/Sources/AniLibertyKit/Cache/` |
 | Резолвер HLS-потоков и таймкодов опенинга/эндинга | ✅ | `AniLibertyKit/Sources/AniLibertyKit/Player/` |
-| «Главная»: рейлы «Новинки» и «Обновления в избранном», состояния загрузки | ✅ | `App/Sources/Features/Home/` |
+| «Главная»: бесконечные рейлы с общей подписью под лентой, состояния загрузки | ✅ | `App/Sources/Features/Home/` |
+| «Расписание» на неделю: ленты по дням, вход из бокового меню и из ленты «Ожидается сегодня» | ✅ | `App/Sources/Features/Schedule/` |
 | Карточка релиза: чипы, рейтинги AniLiberty/Shikimori/MAL, описание, жанры, список серий, выбор серии за «Смотреть» | ✅ | `App/Sources/Features/Detail/` |
 | Плеер: `AVPlayerViewController`, `externalMetadata`, переключение качества | ✅ | `App/Sources/Features/Player/` |
 | Память позиции просмотра и кнопка «Продолжить» на карточке | ✅ | `App/Sources/Features/Player/`, `AniLibertyKit/Sources/AniLibertyKit/Persistence/` |
@@ -103,28 +104,29 @@ App Groups, Push и CloudKit в принципе доступны, но **не �
 Кадры сняты с работающего приложения на симуляторе tvOS 27.2 **съёмочными UI-тестами**
 (`ReadmeShotsUITests`, `ReadmeShellShotsUITests`) на текущем билде; данные — настоящий ответ API
 AniLiberty. Исходники — PNG 3840×2160 из `.build/shots`, в репозитории лежат JPEG 1920×1080.
-Домашний экран tvOS снят вне теста — через `xcrun simctl io booted screenshot` после запуска и
-закрытия приложения: прогон XCUITest ставит на домашний экран свою иконку раннера.
+Домашний экран tvOS и «Расписание» сняты вне теста — через `xcrun simctl io booted screenshot`: прогон
+XCUITest ставит на домашний экран свою иконку раннера, а расписание в тесте открывается быстрее, чем
+сайдбар успевает свернуться.
 
-| «Главная»: рейлы «Новинки» и «Обновления в избранном» | Карточка релиза | Меню коллекций |
+| «Главная»: рейлы и общая подпись под лентой | Расписание на неделю | Карточка релиза |
 | --- | --- | --- |
-| ![Главная](docs/screenshots/feed.jpg) | ![Карточка релиза](docs/screenshots/detail.jpg) | ![Коллекции](docs/screenshots/detail-collections.jpg) |
+| ![Главная](docs/screenshots/feed.jpg) | ![Расписание](docs/screenshots/schedule.jpg) | ![Карточка релиза](docs/screenshots/detail.jpg) |
 
-| Оценка десятью звёздами | Избранное и счётчик сообщества | Прогресс серии |
+| Меню коллекций | Оценка десятью звёздами | Избранное и счётчик сообщества |
 | --- | --- | --- |
-| ![Рейтинг звёздами](docs/screenshots/detail-rating.jpg) | ![Избранное](docs/screenshots/detail-favorite.jpg) | ![Прогресс серии](docs/screenshots/detail-progress.jpg) |
+| ![Коллекции](docs/screenshots/detail-collections.jpg) | ![Рейтинг звёздами](docs/screenshots/detail-rating.jpg) | ![Избранное](docs/screenshots/detail-favorite.jpg) |
 
-| Сетка серий | Выбор серии за «Смотреть» | Каталог: сетка и фильтры |
+| Прогресс серии | Сетка серий | Выбор серии за «Смотреть» |
 | --- | --- | --- |
-| ![Серии](docs/screenshots/episodes.jpg) | ![Выбор серии](docs/screenshots/episode-picker.jpg) | ![Каталог](docs/screenshots/catalog.jpg) |
+| ![Прогресс серии](docs/screenshots/detail-progress.jpg) | ![Серии](docs/screenshots/episodes.jpg) | ![Выбор серии](docs/screenshots/episode-picker.jpg) |
 
-| Фильтр по жанру | Плеер (транспорт-бар) | Качество в транспорт-баре |
+| Каталог: сетка и фильтры | Фильтр по жанру | Плеер (транспорт-бар) |
 | --- | --- | --- |
-| ![Фильтр по жанру](docs/screenshots/catalog-filter.jpg) | ![Плеер](docs/screenshots/player.jpg) | ![Выбор качества](docs/screenshots/quality.jpg) |
+| ![Каталог](docs/screenshots/catalog.jpg) | ![Фильтр по жанру](docs/screenshots/catalog-filter.jpg) | ![Плеер](docs/screenshots/player.jpg) |
 
-| Профиль: привязка телевизора по коду | Домашний экран tvOS: иконка и Top Shelf при фокусе |
-| --- | --- |
-| ![Привязка телевизора](docs/screenshots/profile.jpg) | ![Иконка и Top Shelf](docs/screenshots/home.jpg) |
+| Качество в транспорт-баре | Профиль: привязка телевизора по коду | Домашний экран tvOS: иконка и Top Shelf при фокусе |
+| --- | --- | --- |
+| ![Выбор качества](docs/screenshots/quality.jpg) | ![Привязка телевизора](docs/screenshots/profile.jpg) | ![Иконка и Top Shelf](docs/screenshots/home.jpg) |
 
 ## Требования
 
