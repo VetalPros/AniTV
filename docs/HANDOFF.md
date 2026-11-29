@@ -97,9 +97,14 @@ swiftlint --strict && swiftformat .
   1280×768 App Store), plus `2x` top-shelf images. `actool` rejects a single-layer stack.
 - **Build numbers must be numeric**; `altool` rejects anything else. The release script generates
   `yyyymmddHHMM`.
-- **The UI suite is timing-fragile.** The player and catalogue suites poll for state (`UITestWait`); the
-  rest still sleep. A full run can fail one test that passes alone — check for a real bug first (the
-  "Menu at a section root sends the app Home" bug hid among those flakes for exactly that reason).
+- **The UI suite is timing-fragile.** The player, catalogue, detail-focus and capture suites poll for state
+  (`UITestWait`); the rest still sleep. A full run can fail one test that passes alone — check for a real bug
+  first (the "Menu at a section root sends the app Home" bug hid among those flakes for exactly that reason).
+- **The simulator's remote channel drops presses**, and a blind count of them lands wherever the drops leave
+  it. Verify what holds focus after each press and retry the ones that changed nothing — `ShellNavigator` does
+  it for the sidebar, `choose(row:)` for the collection popup. `hasFocus` is the reading; coordinates are not.
+- **The simulator advances a stream slower than real time** (measured ~7 s of position in 22 s of wall clock),
+  so a `sleep` is not a playback position. Read `AXElapsedTime` from the transport bar instead.
 - **The XCUITest runner sometimes fails to connect while the test itself passed.** Measured
   2026-11-28 on `NavigationShellUITests`: the first run exited 65 with *"AniTVUITests-Runner encountered
   an error (The test runner exited with code 0 before establishing connection.)"*, yet the same

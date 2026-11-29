@@ -192,6 +192,22 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **The UI suite is green, 2026-11-30.** Three tests failed for reasons of their own, not because of the
+      app. `DetailFocusUITests` re-implemented the detail screen's typography (20 pt, six lines, `lineSpacing` 5)
+      to decide whether a synopsis is clipped, while the screen draws 30 pt at three lines and measures with
+      `SynopsisFitting` — the copy had drifted from the original in both directions. It now asks the app: the
+      toggle is waited for with a 3 s timeout, a release that never publishes one is a release whose synopsis
+      fits, and every published toggle is exercised (expanding must raise the drawn height and change the label,
+      collapsing must restore the height exactly). The walk also learned that the ten rating stars are a focus
+      section inside the hero: the measured chain is hero action → `detail.ratingStar.N` → `detail.synopsisToggle`
+      → `detail.episodeCard`, and Up from the toggle returns to the hero in one press. `ReadmeShotsUITests` walked
+      the collection popup blind (eight Up, then N Down, one `hasFocus` read at the end); the simulator's remote
+      channel drops presses, so every press is now verified against the row that holds focus, a dropped one is
+      retried three times, and a failure names the row and what is focused instead. It also checks the applied
+      status in the button's value rather than treating the popup closing as proof. Its player wait read wall
+      time (`sleep 20`) while the simulator advances the stream slower than real time (~7 s of position in 22 s),
+      so the resume entry sometimes had nothing to resume: the position is read from the transport bar's
+      `AXElapsedTime` now. Full suite: 58 tests, 1 skipped (the API offers no ending), 0 failures.
 - [x] **Rail geometry from the television, 2026-11-29 (ADR 0045).** The owner read the shipped build on his Apple
       TV: rail titles 29 → 34 pt, the carousel's top padding 8 → 28 pt so the platform's lift (~20 pt up at
       150 %) no longer touches the title, and the rails got their own 48 pt gap while the catalogue grid keeps
