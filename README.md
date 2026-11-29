@@ -73,7 +73,7 @@ AniTV — клиент для просмотра аниме с AniLiberty на A
 | Прогресс по каждой серии, полоска на карточке эпизода | ✅ | `AniLibertyKit/Sources/AniLibertyKit/Persistence/` |
 | Кэш страниц каталога по запросу (5 минут, без ETag — его у сервиса нет) | ✅ | `AniLibertyKit/Sources/AniLibertyKit/Cache/CatalogCache.swift` |
 | «Настройки»: автопропуск опенингов и эндингов, масштаб постеров | ✅ | `App/Sources/Features/Settings/` |
-| Масштаб постеров на «Главной» (100–150 %, по умолчанию 150 %) | ✅ | `App/Sources/Features/Settings/PosterScaleControl.swift`, `AniLibertyKit/Sources/AniLibertyKit/Persistence/PosterScale.swift` |
+| Масштаб постеров на «Главной» (100–150 %, по умолчанию 130 %) | ✅ | `App/Sources/Features/Settings/PosterScaleControl.swift`, `AniLibertyKit/Sources/AniLibertyKit/Persistence/PosterScale.swift` |
 | Плеер: подсказка пропуска на 30 секунд, «Следующая серия» после титров | ✅ | `App/Sources/Features/Player/` |
 | Автообновление: лента каждые 5 минут и при возврате на вкладку, избранное — при входе и каждые 3 минуты | ✅ | `App/Sources/Support/AutoRefreshPolicy.swift` |
 | Иконка приложения и статичный Top Shelf | ✅ | `App/Resources/Assets.xcassets/` |

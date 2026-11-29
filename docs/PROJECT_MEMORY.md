@@ -192,6 +192,13 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **Rail geometry from the television, 2026-11-29 (ADR 0045).** The owner read the shipped build on his Apple
+      TV: rail titles 29 → 34 pt, the carousel's top padding 8 → 28 pt so the platform's lift (~20 pt up at
+      150 %) no longer touches the title, and the rails got their own 48 pt gap while the catalogue grid keeps
+      28 pt. `PosterScale.default` moved 150 % → 130 %: with the wider gap, 150 % leaves only three full posters
+      on screen and 130 % keeps four. A stored scale is untouched. `SettingsUITests` follows the new numbers, and
+      a new `RailGeometryUITests` proves on 100 / 130 / 150 % that the title is not covered and neighbours do not
+      overlap — measured clearance ~24 pt and pitches 292 / 365 / 414 pt.
 - [x] **«Расписание» is a section, 2026-11-29 (ADR 0044).** A week of rails, one per weekday, reachable from a new
       sidebar row and from the arrow tile at the end of «Ожидается сегодня» (which switches the section rather
       than pushing a screen). Each day reuses `HomeRail`, so the caption panel and the focus behaviour come for
@@ -255,7 +262,7 @@
       Kit tests 99 → **124**. The authenticated answer shapes come from the OpenAPI document and synthetic
       fixtures — no live authenticated call yet, so the first real rating or collection change is the thing
       to watch (`unverified`). `docs/api-notes.md` records the payload fields and both contracts.
-- [x] **Poster scale is a setting, 2026-11-28 (ADR 0037).** `PosterScale` (100…150 % in 10 % steps, default
+- [x] **Poster scale is a setting, 2026-11-28 (ADR 0037; the default later moved to 130 %, ADR 0045).** `PosterScale` (100…150 % in 10 % steps, default
       150) and `PosterMetrics` live in the Kit's `Persistence/`, with a `UserDefaults` store under
       `tv.anitv.home.posterScale`; the two edges are pinned to the pre-0036 and post-0036 rails and the steps
       between are linear. Six glass chips in «Настройки» replace a system `Picker`. Kit tests 91 → 99;

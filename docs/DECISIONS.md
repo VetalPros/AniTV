@@ -1532,3 +1532,39 @@ panel — the two pieces the screen needs.
 back button that returns to a rail the viewer never left. *A separate rail type for the arrow* — a second
 component to keep in sync for one tile. *`publish_day.description` as the day title* — correct in Russian and
 wrong in English.
+
+---
+
+## 0045 — Rail geometry read on the television: 34 pt titles, a 48 pt gap, 130 % default (2026-11-29)
+
+**Context.** ADR 0042–0044 shipped the caption panel, the endless rail and the week. On the owner's television
+three things were wrong at ten-foot distance: the rail titles read too small, the focused poster's platform lift
+almost touched the title above it, and the grown tile reached into its neighbours. The reference he compares
+with, the AndroidTV client, has none of the three.
+
+**Decision.**
+
+- Rail titles 29 → 34 pt. The panel below a rail is 40 pt, so the section name still reads as a label rather
+  than as a competing headline.
+- The carousel carries 28 pt of top padding instead of 8. The platform's lift grows a tile by ~7.7 % and moves
+  its top edge about 20 pt up at 150 %, which is the distance that was missing.
+- Rails get **their own** gap: `railSpacing` 48 pt. `gridSpacing` stays 28 for the six-column catalogue grid,
+  where a poster never lifts and 28 is what makes six columns fit. Sharing one token would have shrunk the grid
+  to fix the rails.
+- `PosterScale.default` 150 % → 130 % (partly superseding ADR 0036 and ADR 0037). With the wider gap, at 150 %
+  the fourth poster ends past the width the shell leaves and only three fit; at 130 % four do. A viewer who
+  already stored a scale keeps it — this changes a fresh install and the fallback for an unreadable value.
+
+**Consequences.**
+
+- Four full posters and most of the fifth at the default, measured: pitch 292 / 365 / 414 pt at 100 / 130 /
+  150 %, and the clearance between the title's last glyph row and the focused tile is ~24 pt at every scale
+  (`RailGeometryUITests` asserts both facts and keeps the frames).
+- `SettingsUITests` moved with the design: a fresh install shows 130 %, the pitch assertion is tile width + 48,
+  and the suite restores 130 % instead of 150 % so the other suites see the shipped default.
+- Existing screenshots and the App Store gallery were shot at 150 %; they show a rail that a fresh install no
+  longer draws, and were re-taken.
+
+**Alternatives rejected.** *Widening `gridSpacing` itself* — fixes the rails by shrinking the six-column grid.
+*Reducing the lift* — it is the platform's effect, and ADR 0042 chose to keep it. *Keeping 150 % with three
+posters visible* — the rail stops reading as a row of posters.
