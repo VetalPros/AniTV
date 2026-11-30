@@ -228,6 +228,14 @@
       strip is replaced rather than scrolled, so the duration cannot grow with the walk. Focus is assigned in the
       animation's completion so the incoming strip lands focused; `accessibilityReduceMotion` keeps the instant
       rebuild. `HomeRailBackUITests` 4/4, `HomeUITests` 9/9, `RailGeometryUITests` 3/3.
+      **Scrolled instead, 2026-11-30 (ADR 0055):** the jerks survived the fade because the rebuild itself costs
+      frames, so the rebuild is gone. The strip keeps its identity and `.scrollPosition(id:)` +
+      `.scrollTargetLayout()` move it to the first card, which — unlike `ScrollViewReader.scrollTo` — reaches a
+      card the lazy stack has torn down. Focus must be released first: a focused card vetoes the programmatic
+      scroll (measured). The scroll is one 0.25 s ease-out whatever the distance; focus is written after it lands
+      and repeated up to three short turns, because one run in eight otherwise settled on the second card. The
+      probe read 17 ms frames through the return; the earlier "0.4 s rebuild" was an aggregate — the worst single
+      gap was 0.085 s, so the gain is regular motion, not a smaller stall.
 - [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
       24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
       H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic

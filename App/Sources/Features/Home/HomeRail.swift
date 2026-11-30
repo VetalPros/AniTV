@@ -51,19 +51,15 @@ struct HomeRail: View {
     /// Which poster holds focus, at the rail's level rather than each card's own: this is what lets a Menu
     /// press put focus back on the first card, including on a card the lazy stack has not built yet.
     @FocusState private var focusedCard: Int?
-    /// Bumped by ``returnToStart()``. It identifies the horizontal strip, and a new identity is a strip whose
-    /// content starts at the leading edge again — the only way back to a poster the lazy stack has thrown away.
-    @State private var stripGeneration = 0
-    /// Reduce Motion turns the return into an instant rebuild, as it does everywhere else in the app.
+    /// The card the scroll view reports at its leading edge. ``returnToStart()`` sets it to 0 and lets the strip
+    /// scroll itself there, instead of replacing the strip's identity.
+    @State private var scrollPosition: Int?
+    /// Reduce Motion turns the return into an instant jump, as it does everywhere else in the app.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// How long the rebuilt strip takes to slide in and out. Deliberately **not** derived from the distance the
-    /// viewer walked: the strip is replaced rather than scrolled, so the return costs the same 0.24 s from the
-    /// second card as from the sixtieth, which is the owner's requirement (ADR 0052).
-    private static let returnTransitionDuration: Double = 0.24
-    /// Sideways travel of the transition, in points. The old strip leaves to the right and the new one arrives
-    /// from the left, so the movement reads as «back» without being a flight across dozens of posters.
-    private static let returnSlideOffset: CGFloat = 80
+    /// How long the return takes. Deliberately **not** derived from the distance the viewer walked, so the return
+    /// costs the same from the second card as from the sixtieth (ADR 0052, ADR 0054).
+    private static let returnDuration: Double = 0.25
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -105,15 +101,14 @@ struct HomeRail: View {
 
     // MARK: Rail
 
-    /// The horizontal strip. Its identity changes when Back has to bring the viewer home: `ScrollViewReader`
-    /// cannot scroll to a poster the lazy stack has already torn down, and a focus state can only name a view
-    /// that exists, so a new strip — one which starts at its leading edge with poster 0 built — is both the
-    /// scroll and the thing the focus engine needs. A `ScrollViewReader` around it would promise something it
-    /// cannot deliver on the far cards, so there is none.
+    /// The horizontal strip. Going back to the start is a programmatic scroll: the scroll view's position is set
+    /// to the first card and it scrolls there itself, so the strip keeps its identity and its cards.
     ///
-    /// The identity change carries an asymmetric transition: the outgoing strip slides right and fades out, the
-    /// incoming one slides in from the left and fades in. It is the same short animation whatever the distance,
-    /// because nothing travels across the cards — only the strip's identity changes.
+    /// Every card is a scroll target (``scrollTargetLayout``) addressed by its position, which is what lets a
+    /// position be reached even after `LazyHStack` has torn the card down: unlike
+    /// `ScrollViewReader.scrollTo`, the position is a property of the strip, not of a view that must exist.
+    /// A card that holds focus vetoes the scroll — the focus engine scrolls it back on screen — so
+    /// ``returnToStart()`` releases focus first.
     private var rail: some View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: DesignTokens.railSpacing) {
@@ -127,23 +122,21 @@ struct HomeRail: View {
 
                 if let trailingTile {
                     trailingTileView(trailingTile)
+                        // A scroll target needs an identity of its own; the card indices never reach this one,
+                        // and a constant keeps the tile's view when a page appends behind it.
+                        .id(Int.max)
                 }
             }
+            .scrollTargetLayout()
             .padding(.horizontal, DesignTokens.screenInset)
             // Asymmetric on purpose: the platform's lift grows a focused poster upwards as well as
             // sideways, and the bottom only has to keep the caption panel off the artwork.
             .padding(.top, 28)
             .padding(.bottom, 8)
         }
+        .scrollPosition(id: $scrollPosition, anchor: .leading)
         .scrollClipDisabled()
         .accessibilityIdentifier(railIdentifier)
-        .id(stripGeneration)
-        .transition(
-            .asymmetric(
-                insertion: .offset(x: -Self.returnSlideOffset).combined(with: .opacity),
-                removal: .offset(x: Self.returnSlideOffset).combined(with: .opacity)
-            )
-        )
     }
 
     /// One poster. Every card except the first answers Menu by going back to the start of the rail; the first
@@ -195,35 +188,51 @@ struct HomeRail: View {
         }
     }
 
-    /// Sends the rail back to its first poster: a fresh strip starting at the leading edge, then focus.
+    /// Sends the rail back to its first poster: the scroll view's position is set to the first card, and focus
+    /// follows once the scroll has landed.
     private func returnToStart() {
         guard let first = releases.first else { return }
         // The panel is set here as well as in the card's focus callback. After a jump from the far end the
-        // first card appears already focused, so its `onChange` would report nothing and the panel would keep
+        // first card may appear already focused, so its `onChange` would report nothing and the panel would keep
         // the caption of the card we just left.
         focusedID = first.id
         trailingIsFocused = false
-        // The focus state is cleared before the strip is rebuilt: the reassignment afterwards has to be a real
-        // change for the focus engine, and the view it names must exist, which it does only after the rebuild.
-        focusedCard = nil
-        // `ScrollViewReader.scrollTo(0)` cannot reach a poster the lazy stack has torn down — measured on the
-        // owner's television and in the simulator from the seventh card on, where it did not scroll at all.
-        // A new identity is a strip whose content starts at the leading edge, with poster 0 built.
         if reduceMotion {
-            // Reduce Motion: no slide, the new strip is simply there. The focus assignment still waits one
-            // main-actor turn, because the strip has to be committed before it can name a card inside it.
-            stripGeneration += 1
-            Task { @MainActor in
-                focusedCard = 0
-            }
-        } else {
-            withAnimation(.easeOut(duration: Self.returnTransitionDuration)) {
-                stripGeneration += 1
-            } completion: {
-                // The incoming strip takes focus only once the transition ends, so it does not flash unfocused
-                // (or steal focus mid-slide from a card that is on its way out).
-                focusedCard = 0
-            }
+            // Reduce Motion: no animation, the strip is simply at its start with focus on its first card.
+            focusedCard = nil
+            scrollPosition = 0
+            // The focus write waits a short turn, because the scroll has to commit before a focus state can
+            // name the card it brought on screen.
+            landFocusOnFirstCard()
+            return
+        }
+        // The focus is released first: while a card holds focus the focus engine keeps it on screen and
+        // cancels the programmatic scroll outright — measured: with focus still on the sixth card
+        // `scrollPosition = 0` moved nothing at all and the settled frames were the pre-Menu ones.
+        focusedCard = nil
+        // One constant duration, whatever the distance: the scroll itself is the return, not a flight whose
+        // length follows the walk (ADR 0054).
+        withAnimation(.easeOut(duration: Self.returnDuration)) {
+            scrollPosition = 0
+        } completion: {
+            // The scroll has brought poster 0 on screen; the write names it.
+            landFocusOnFirstCard()
+        }
+    }
+
+    /// Puts focus on poster 0 and repeats the write for a couple of short turns.
+    ///
+    /// A focus state that names a card SwiftUI has not committed yet is dropped, and the scroll's completion
+    /// can fire a frame before the card it brought on screen exists: measured once in eight runs from the
+    /// sixth card, where the first write was dropped, no card was focused and the engine settled on the
+    /// **second** card instead. Repeating the write is idempotent and never fights the engine once the card
+    /// is there.
+    private func landFocusOnFirstCard(attempts: Int = 3) {
+        focusedCard = 0
+        guard attempts > 1 else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(32))
+            landFocusOnFirstCard(attempts: attempts - 1)
         }
     }
 

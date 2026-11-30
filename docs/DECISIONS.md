@@ -1952,3 +1952,56 @@ reason 0052 records: cards past the lazy window do not exist, so there is no scr
 **Alternatives rejected.** *Animate `ScrollViewReader.scrollTo`* — it cannot reach a poster that is not built
 (ADR 0052). *Distance-proportional easing* — exactly what the owner ruled out. *Stepped scrolling to nearby
 anchors* — a visible cascade and a duration that grows with the walk. *Leave it instant* — rejected by the owner.
+
+---
+
+## 0055 — The rail returns by setting the scroll position, not by replacing its strip (2026-11-30)
+
+**Context.** ADR 0052 rebuilt the strip because `ScrollViewReader.scrollTo` could not reach a card `LazyHStack`
+had torn down, and ADR 0054 animated that rebuild. The owner still saw jerks, and a display-link probe inside the
+app measured the rebuild's cost. A hypothesis worth testing: the newer `scrollPosition(id:)` addresses a position
+of the strip rather than a view, so it might reach a card that no longer exists — which would remove the rebuild,
+and with it the hiccup, entirely.
+
+**Measured, in the order it was tried** (far test: walk until the first card leaves the accessibility tree, six
+cards):
+
+| Attempt | Result |
+| --- | --- |
+| `scrollPosition = 0` with focus still on the sixth card | **no scroll at all.** The focus engine keeps a focused card on screen and vetoes the programmatic scroll; frames after Menu were the pre-Menu ones |
+| focus on 0 first, then `scrollPosition = 0` | same: the focus write names a card that is not built and is dropped, the scroll is vetoed again |
+| release focus, `withAnimation(0.25) { scrollPosition = 0 }`, then write focus | **works.** Cards settle at `[129, 509, 874, 1239, 1604]`, focus at the start frame `(129.99, 221, …)`, panel on that release; card 0 materialises on the way |
+
+**Decision.**
+
+- The strip keeps its identity. `.scrollPosition(id: $scrollPosition, anchor: .leading)` on the `ScrollView`,
+  `.scrollTargetLayout()` on the `LazyHStack`, every card addressed by its position; the trailing tile gets a
+  constant `Int.max` so a page appending behind it does not recreate it.
+- `returnToStart()` releases focus, then scrolls with a single `withAnimation(.easeOut(duration: 0.25))`; the
+  duration is a constant and does not follow the distance.
+- The focus write happens after the scroll lands and is **repeated for up to three short turns**: a focus state
+  that names a card SwiftUI has not committed is dropped, and the scroll's completion can fire one frame before
+  the card exists — one run in eight settled on the *second* card without the retry, ten of ten with it. The
+  repeat is idempotent.
+- Reduce Motion: focus released, position set without animation, same focus write.
+- The rebuild, `stripGeneration`, `focusValue(for:)`, `stripOpacity`, the fade and the slide are all gone.
+
+**Consequences.**
+
+- The return is a real scroll at frame rate: the probe saw 111 frames in 2.078 s with `maxGap = 0.095 s` at the
+  Menu press itself and 17 ms intervals through the 0.25 s return; the rebuild version had three frames over
+  33 ms inside the transition.
+- The "0.4 s rebuild" figure from the previous attempt was an aggregate of bad frames, not one stall: the worst
+  single gap measured 0.085 s. The gain is not a smaller worst frame but regular motion with no content swap.
+- Releasing focus for a quarter of a second is what makes the scroll possible; in the simulator the card kept its
+  lift during the scroll and the sidebar did not flash, but a 10.7 fps VFR recording is weak evidence — the
+  television is the judge.
+- Verified: `HomeRailBackUITests` 4/4 (the far one ten times, across 4K and 1080p simulators), `HomeUITests` 9/9,
+  `RailGeometryUITests` 3/3, build, `swiftformat --lint .`, `swiftlint --strict`, `swift test` 148/148.
+- Unverified: the television's focus-engine timing; Reduce Motion switched on in the system rather than forced in
+  code; the trailing tile during paging.
+
+**Alternatives rejected.** *Rebuild the strip* (0052) — works but swaps content and costs frames. *Slide and fade
+the rebuild* (0054) — two layers with different scroll offsets, a one-frame flicker and two focus flashes.
+*`ScrollViewReader.scrollTo`* — cannot reach a card that is not built. *Keep focus during the scroll* — measured:
+the scroll does not happen at all.
