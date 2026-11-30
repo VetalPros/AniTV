@@ -252,6 +252,18 @@
       1 pt with `.focusable()`: nothing to draw, still a focus target. `HomeRailBackUITests` is 9 tests — the new
       one photographs the flight (`-uiTestingRailReturnScale` stretches it, since a capture costs a second) and
       counts near-white pixels where the oval sat: 9708 before, 0 after.
+- [x] **AFR works on the television, 2026-12-01 (ADR 0050 → ADR 0058).** The screen never switched because
+      `AVURLAsset` has **no video tracks at all** for an AniLiberty HLS media playlist — the one read in
+      `viewDidAppear` came back empty and the request was written as `nil`, never asked again. The item's own track
+      reports `nominalFrameRate = 0`, so the rate is measured from the presentation timestamps of presented frames:
+      **23.974427 fps**. Verified on the device, three runs, one switch per session (`enabled=true`,
+      `Display mode switch started/ended`), and no second switch or black flash when the quality changes inside the
+      session — the request is kept while a new item is measured. Withdraw paths (leaving the player, leaving the
+      app) are unverified on hardware.
+      **The Apple TV is now a direct target:** `devicectl` install + `--console` with `OS_ACTIVITY_DT_MODE=YES`
+      gives the app's `Logger` on this machine, through a `TVOS_APP_DEVELOPMENT` profile (`AniTV Development`) issued
+      by the App Store Connect API — no Xcode account. Device `00008150-000C62CA0101401C` («Гостиная», paired).
+      Recipe in `docs/RELEASE.md` §2.
 - [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
       24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
       H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic

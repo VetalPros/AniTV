@@ -127,6 +127,13 @@ Geo/copyright flags matter: a blocked release can still be listed, so the UI mus
   at all, each quality is its own URL — so AVFoundation cannot derive a display mode from the playlist and
   `AVPlayerViewController`'s automatic frame-rate matching never fires. The app therefore builds
   `AVDisplayCriteria` from the video track itself (ADR 0050).
+  **Where the track actually lives, verified on tvOS 27.2, 2026-12-01 (ADR 0058):**
+  `AVURLAsset.loadTracks(withMediaType: .video)` returns **nothing** for this media playlist, even while the
+  picture plays; the tracks appear on the **`AVPlayerItem`** about two seconds after the start. That track reports
+  `nominalFrameRate = 0` and `minFrameDuration = NaN`, so neither answers the rate.
+  `AVPlayerItemTrack.currentVideoFrameRate` does, but it is an average of playback so far (6.0 while starting,
+  24.49 a moment later — ~2 % off). The exact source is the **presentation timestamps of presented frames**:
+  0.041711 s apart → **23.974427 fps**, which snaps to 23.976 Hz.
 - Segment URLs answer with a `302` to a `cache8.libria.fun` host; `AVPlayer` follows it, as does `curl -L`.
 - Segment responses are `video/mp2t` and may arrive via HTTP redirects; `AVPlayer` follows them.
 - The query parameters (`countryIso`, `isAuthorized`, `isWithVideoAds`) are cosmetic for playback:

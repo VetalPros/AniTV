@@ -15,6 +15,10 @@ import UIKit
 final class QualityPlayerViewController: AVPlayerViewController {
     private static let logger = Logger(subsystem: "tv.anitv.client", category: "TransportBar")
 
+    /// The display-mode log, kept in the same category as ``DisplayMode`` so the owner can watch the whole
+    /// story of a request on the television with one filter.
+    private static let displayLogger = Logger(subsystem: "tv.anitv.client", category: "DisplayMode")
+
     private static let settleTicks = 6
 
     var menuProvider: (() -> (items: [UIMenuElement], signature: String))?
@@ -40,7 +44,7 @@ final class QualityPlayerViewController: AVPlayerViewController {
     var matchesDisplayFrameRate = true {
         didSet {
             guard oldValue != matchesDisplayFrameRate else { return }
-            refreshDisplayMode()
+            displayMode.setMatchesFrameRate(matchesDisplayFrameRate)
         }
     }
 
@@ -49,14 +53,26 @@ final class QualityPlayerViewController: AVPlayerViewController {
 
     /// Asks the window for the frame rate of the item in the player.
     private lazy var displayMode = DisplayMode { [weak self] in
-        self?.view.window?.avDisplayManager
+        self?.view.window
     }
 
     /// Watches the item in the player, which a quality or episode switch replaces.
     private var currentItemObservation: NSKeyValueObservation?
 
+    /// Watches playback actually starting: the request only means something once the picture runs.
+    private var playbackObservation: NSKeyValueObservation?
+
+    /// Carries the window changing under the player — AVKit's full-screen presentation, and the way back.
+    private var windowProbe: PlayerWindowProbe?
+
+    /// Decides once the player has left the screen whether the request has to go with it.
+    private var departureCheck: Task<Void, Never>?
+
     /// Observers of the display manager's mode-switch notifications.
     private var modeSwitchObservers: [NSObjectProtocol] = []
+
+    /// Observers of the app leaving and returning to the screen.
+    private var appLifecycleObservers: [NSObjectProtocol] = []
 
     /// The item in the player is what the display follows, so every replacement re-applies the criteria.
     override var player: AVPlayer? {
@@ -64,6 +80,12 @@ final class QualityPlayerViewController: AVPlayerViewController {
             currentItemObservation = player?.observe(\.currentItem, options: [.initial, .new]) { [weak self] _, _ in
                 Task { @MainActor in
                     self?.refreshDisplayMode()
+                }
+            }
+            playbackObservation = player?.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+                guard player.timeControlStatus == .playing else { return }
+                Task { @MainActor in
+                    self?.displayMode.reassert(reason: "playback started")
                 }
             }
         }
@@ -98,7 +120,75 @@ final class QualityPlayerViewController: AVPlayerViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        displayMode.setMatchesFrameRate(matchesDisplayFrameRate)
+        // Read once, at the start: AVKit's automatic matching is switched off by the wrapper before the
+        // player is shown, and if anything ever turns it back on the log says so before the criteria fight.
+        Self.displayLogger.info(
+            "Player loaded: automatic display matching=\(self.appliesPreferredDisplayCriteriaAutomatically, privacy: .public)"
+        )
         observeDisplayModeSwitching()
+        observeAppLifecycle()
+        installWindowProbe()
+    }
+
+    /// Takes the request back while the app is not on the screen, and makes it again on the way back.
+    ///
+    /// Pressing Menu twice leaves AniTV without dismissing the player, so `viewDidDisappear` never sees the
+    /// television revert: the app is suspended with its 24 Hz request still standing, and the home screen
+    /// would be drawn in the film's mode.
+    private func observeAppLifecycle() {
+        guard appLifecycleObservers.isEmpty else { return }
+        let center = NotificationCenter.default
+        appLifecycleObservers = [
+            center.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.displayMode.clear(reason: "app left the screen") }
+            },
+            center.addObserver(
+                forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshDisplayMode() }
+            },
+        ]
+    }
+
+    /// Keeps a view inside the player's content so every move to another window reaches ``DisplayMode``.
+    private func installWindowProbe() {
+        guard windowProbe == nil, let overlay = contentOverlayView else { return }
+        let probe = PlayerWindowProbe()
+        probe.translatesAutoresizingMaskIntoConstraints = false
+        probe.isUserInteractionEnabled = false
+        probe.isAccessibilityElement = false
+        probe.onWindowChange = { [weak self] _ in
+            self?.displayMode.windowDidChange()
+        }
+        overlay.addSubview(probe)
+        NSLayoutConstraint.activate([
+            probe.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
+            probe.topAnchor.constraint(equalTo: overlay.topAnchor),
+            probe.widthAnchor.constraint(equalToConstant: 1),
+            probe.heightAnchor.constraint(equalToConstant: 1),
+        ])
+        windowProbe = probe
+    }
+
+    /// Keeps AVKit out of the display criteria: they have exactly one owner, this controller.
+    ///
+    /// The property is documented as not to be changed during full-screen presentation, so it is not rewritten
+    /// on every appearance — only when something turned it back on, which is worth a line in the log because
+    /// AVKit's own request would then compete with ours.
+    private func reassertAutomaticMatchingOff() {
+        guard appliesPreferredDisplayCriteriaAutomatically else { return }
+        appliesPreferredDisplayCriteriaAutomatically = false
+        Self.displayLogger.info("AVKit's automatic display matching was on again; switched it off")
+    }
+
+    /// A layout pass is the fallback for a window change the probe did not see: it is cheap and re-publishes
+    /// the request only when the window really is another one.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        displayMode.windowDidChange()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -108,10 +198,13 @@ final class QualityPlayerViewController: AVPlayerViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        departureCheck?.cancel()
+        departureCheck = nil
         remainingTicks = Self.settleTicks
         applyMenuItems()
         // The window — and with it the display manager — exists from here on. The item may have been put in
         // the player long before, so this is the first moment the request can actually be made.
+        reassertAutomaticMatchingOff()
         refreshDisplayMode()
         refreshTimer?.invalidate()
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -126,7 +219,29 @@ final class QualityPlayerViewController: AVPlayerViewController {
         refreshTimer?.invalidate()
         refreshTimer = nil
         // Leaving the player must leave the screen in its ordinary mode, whatever this controller asked for.
-        displayMode.clear()
+        // Being *covered* is not leaving: a presentation over the player (AVKit makes one for full-screen
+        // playback) would otherwise take the request back a moment after it was made.
+        if isBeingDismissed || isMovingFromParent || navigationController?.isBeingDismissed == true {
+            displayMode.clear(reason: "player dismissed")
+            return
+        }
+        departureCheck?.cancel()
+        departureCheck = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled, let self else { return }
+            // Still on screen: covered, so the request stays. Really gone: no window, nothing presented by us.
+            guard viewIfLoaded?.window == nil, presentedViewController == nil else { return }
+            displayMode.clear(reason: "player left the screen")
+        }
+    }
+
+    /// Removed from its host is the definitive "this player is gone", and SwiftUI's dismissal is exactly that.
+    override func willMove(toParent parent: UIViewController?) {
+        super.willMove(toParent: parent)
+        guard parent == nil else { return }
+        departureCheck?.cancel()
+        departureCheck = nil
+        displayMode.clear(reason: "player removed from its host")
     }
 
     func applyMenuItems() {
@@ -151,11 +266,12 @@ final class QualityPlayerViewController: AVPlayerViewController {
     /// Publishes the criteria of whatever is in the player, or takes them back when the viewer said so.
     ///
     /// Called when the window appears, when the item changes (a new episode or another quality) and when the
-    /// setting changes. Called with no item or with matching switched off, it removes the request instead of
-    /// making one.
+    /// setting changes. The decision itself lives in ``DisplayMode``: with matching switched off it withdraws
+    /// whatever is on the screen instead of making a request.
     func refreshDisplayMode() {
-        guard matchesDisplayFrameRate, let item = player?.currentItem else {
-            displayMode.clear()
+        displayMode.setMatchesFrameRate(matchesDisplayFrameRate)
+        guard let item = player?.currentItem else {
+            displayMode.clear(reason: "no item in the player")
             return
         }
         displayMode.apply(item: item)
@@ -163,7 +279,7 @@ final class QualityPlayerViewController: AVPlayerViewController {
 
     /// Hands the window back to its ordinary mode: no request at all.
     func clearDisplayMode() {
-        displayMode.clear()
+        displayMode.clear(reason: "player taken off the screen")
     }
 
     /// Shows the hint when the model wants it, and hides it otherwise.
@@ -206,6 +322,7 @@ final class QualityPlayerViewController: AVPlayerViewController {
 
     /// Hides the hint while the picture is black for a mode switch, and brings it back afterwards.
     private func displayModeSwitch(began: Bool) {
+        displayMode.noteDisplayModeSwitch(began: began)
         guard began != isDisplayModeSwitching else { return }
         isDisplayModeSwitching = began
         syncOverlayVisibility()

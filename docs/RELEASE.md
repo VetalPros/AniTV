@@ -154,6 +154,33 @@ the release script, and it also issues the certificate and profile of the accoun
 minutes to an hour, and `INVALID` carries a message in App Store Connect. Do not reach for
 `xcrun altool --build-status` — it wants a `--delivery-id` from the upload, which the Xcode route does not print.
 
+### Installing on a device directly
+
+The Apple TV is reachable without TestFlight, which is the fast loop for anything the simulator cannot show
+(display modes, the focus engine, remote input). Verified 2026-12-01 (ADR 0058) against `Гостиная`,
+`00008150-000C62CA0101401C`, `available (paired)`:
+
+```bash
+xcodebuild -project AniTV.xcodeproj -scheme AniTV -configuration Debug \
+  -destination 'platform=tvOS,id=00008150-000C62CA0101401C' -derivedDataPath .build/DeviceDerivedData \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Development" \
+  DEVELOPMENT_TEAM=9KLFP6C3LT PROVISIONING_PROFILE_SPECIFIER="AniTV Development" build
+xcrun devicectl device install app --device 00008150-000C62CA0101401C <AniTV.app>
+perl -e 'alarm 900; exec @ARGV' xcrun devicectl device process launch --console --terminate-existing \
+  --device 00008150-000C62CA0101401C \
+  --environment-variables '{"OS_ACTIVITY_DT_MODE":"YES","IDEPreferLogStreaming":"YES"}' tv.anitv.client
+```
+
+- The device is already registered in the portal, so a `TVOS_APP_DEVELOPMENT` profile (`AniTV Development`, uuid
+  `dd79a8e1-ecc1-4f5d-af22-24bd768535f1`) was issued with the App Store Connect API — **no Xcode account is
+  needed**, and nothing device-specific enters the repository.
+- The development identity in the keychain is `Apple Development: vetalirusa@gmail.com (Q84D6V827C)`, the same
+  certificate the portal holds.
+- `log stream --device` does not exist on this macOS; `--console` plus `OS_ACTIVITY_DT_MODE=YES` is what puts the
+  app's `Logger` output on stdout. Filter with `subsystem == "tv.anitv.client"`.
+- `devicectl` drops the console with `connection was invalidated` after a while; the app keeps running, so relaunch
+  the command to capture again.
+
 ---
 
 ## 3. Versioning

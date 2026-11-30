@@ -2097,3 +2097,60 @@ frame, not its content. *Moving the anchor outside the clip or off screen* — w
 visible area can drag the parent vertical scroll view on the television; more brittle than removing the effect.
 *No anchor at all* — measured in ADR 0056: the engine takes focus back on a card within ~15 ms and the scroll is
 vetoed again.
+
+---
+
+## 0058 — The frame rate comes from the item's frames, and the request survives an episode change (2026-12-01)
+
+**Context.** ADR 0050 put `AVDisplayManager.preferredDisplayCriteria` behind a switch and was verified only in the
+simulator, which never changes mode. On the owner's Apple TV the screen did not switch once. The television was
+reachable on the local network, so the app was installed **directly** (`devicectl`, a `TVOS_APP_DEVELOPMENT` profile
+issued through the App Store Connect API, no Xcode account) and the console captured from the process — the true
+cause was then measured on a real stream instead of guessed:
+
+- **`AVURLAsset.loadTracks(withMediaType: .video)` returns nothing for an AniLiberty HLS media playlist**, even while
+  the picture plays. The old code asked once from `viewDidAppear`, got nothing, and wrote `setCriteria(nil)` — and
+  never asked again. That alone explains «ни разу».
+- Tracks exist on the **`AVPlayerItem`**, about two seconds after the start. Their video `assetTrack` reports
+  `nominalFrameRate = 0` and `minFrameDuration = NaN` (no `FRAME-RATE` in the playlist).
+  `AVPlayerItemTrack.currentVideoFrameRate` answers but is an average of playback so far (6.0 → 24.49, ~2 % off).
+- The exact source is the **presentation timestamps of the presented frames**: 0.041711 s → **23.974427 fps**,
+  matching `docs/api-notes.md`.
+
+**Decision.**
+
+- `DisplayModeDecision` (Kit) states the answer once, away from AVKit: `ask(refreshRate:)`, `withdraw`, `none`, from
+  the measured rate, the viewer's switch, whether a request already stands, and whether a new item is still being
+  measured.
+- `ItemFrameRate` (app) measures from the `AVPlayerItem`: `nominalFrameRate` → `1/minFrameDuration` → a 2.5 s frame
+  tap (after waiting up to 2 s for the first frame, which a freshly replaced item needs).
+- The request is **kept while a new item is measured**. The first version withdrew it, and the device showed the
+  cost: a withdraw, a switch back, and a second request a second later — two black flashes for one episode change.
+- The request is published on the window change (`PlayerWindowProbe`, `didMoveToWindow`), on `timeControlStatus ==
+  .playing`, re-read 0.8 s later and rewritten if lost (at most twice), and withdrawn when the player leaves the
+  screen or the app goes to the background. `appliesPreferredDisplayCriteriaAutomatically` is asserted off again.
+
+**Consequences.**
+
+- **Verified on the owner's Apple TV**, three runs, one switch per session:
+
+  ```
+  Video track: rate=23.974428 source=presentation formats=1
+  Asked for 23.976000 Hz (measured at attempt 3): held=true enabled=true switching=false
+  Display mode switch started
+  Display mode switch ended
+  Actual state: held=true asked=23.976 Hz enabled=true switching=false screen=1920x1080
+  ```
+
+  `enabled=true` is the television accepting the request; a quality change inside the session logs only
+  `Following a new item` and `Video track:` — no second switch, no black flash.
+- An Apple TV is now a normal verification target: the app is installed and its `Logger` read without TestFlight.
+  The recipe lives in `docs/RELEASE.md`.
+- `swift test` 154/154, both builds, `swiftformat --lint .`, `swiftlint --strict`, `SettingsUITests` 4/4,
+  `PlayerSkipUITests` 3/3.
+- Unverified: the withdraw paths on the television (leaving the player, leaving the app) — the code is in three
+  places, the runs never exercised them; a TestFlight build behaves the same way as the direct one.
+
+**Alternatives rejected.** *Keep reading the asset* — it has no tracks for this playlist. *`currentVideoFrameRate`* —
+an average with 2 % error, too coarse to snap to a broadcast family. *Withdraw while measuring* — measured as two
+black flashes per episode change. *Query the stream's `FRAME-RATE`* — the playlist does not carry it.
