@@ -38,8 +38,13 @@ on your own.
 - **«Главная»**: two rails — fresh releases, and favourites sorted by `fresh_at`.
 - **«Поиск» / «Каталог»**: one screen, two modes (`CatalogView.Mode`).
 - **Tests**: 31 UI tests (28–31 green depending on the account state, 1 usually skipped), 91 Kit tests.
-- **Delivery**: `scripts/release-testflight.sh` archives, exports, validates and uploads; TestFlight build
-  `202611280945` reached `VALID`, `202611280951` was uploaded with the 2x top-shelf fix.
+- **Delivery**: `scripts/release-testflight.sh` archives, exports, validates and uploads, and
+  `python3 scripts/asc.py builds` says whether Apple finished with the build (`PROCESSING` → `VALID`). The last
+  build at hand-off is `202611300239` (`VALID`). Uploads no longer depend on an account signed into Xcode: a
+  distribution certificate and the profile `AniTV App Store` are installed on this Mac, and the script uses the
+  accountless route whenever `APPLE_API_KEY_ID` is set. The full loop — gates, upload, status, record — is in
+  `docs/RELEASE.md` §0 and `AGENTS.md` §6. If a later session inherits a machine without that certificate, read
+  the failure below before re-debugging.
 
 ## 3. What is open (and what to pick up first)
 
@@ -95,6 +100,15 @@ swiftlint --strict && swiftformat .
 - **Full-screen player hides the sidebar by design** — Back first, then the panel.
 - **tvOS delivery needs two icon stacks**, each with **at least two layers** (400×240 home screen and
   1280×768 App Store), plus `2x` top-shelf images. `actool` rejects a single-layer stack.
+- **`exportArchive No Accounts` / `No "iOS Distribution" signing certificate`** — the Mac lost the Apple ID in
+  Xcode, and the keychain keeps no distribution identity, so every route that leaned on the account stops at the
+  export step. The app is fine and so is the archive; only signing and the upload are blocked. Cure, without
+  signing in anywhere: issue a `DISTRIBUTION` certificate and a `TVOS_APP_STORE` profile for `tv.anitv.client`
+  through the App Store Connect API (`python3 scripts/asc.py certificate`, `... profile`), import the certificate
+  with its private key, install the profile under `~/Library/MobileDevice/Provisioning Profiles/`, then run the
+  script with the API key in the environment. Measured 2026-11-30, recorded as ADR 0049.
+- **`Provisioning profile ... doesn't include signing certificate`** on export means the profile and the
+  certificate drifted apart — re-issue the profile, not the certificate.
 - **Build numbers must be numeric**; `altool` rejects anything else. The release script generates
   `yyyymmddHHMM`.
 - **The UI suite is timing-fragile.** The player, catalogue, detail-focus and capture suites poll for state
@@ -117,7 +131,7 @@ swiftlint --strict && swiftformat .
 | --- | --- |
 | `AGENTS.md` | Rules: constraints, conventions, build/test/run, Agent Teams policy |
 | `docs/PROJECT_MEMORY.md` | Living state: what works, environment facts, next steps, open questions, caveats |
-| `docs/DECISIONS.md` | 33 ADRs — every architectural choice and why |
+| `docs/DECISIONS.md` | 49 ADRs — every architectural choice and why |
 | `docs/NAVIGATION.md` | Sidebar/rails design, focus rules, what a section switch keeps |
 | `docs/RELEASE.md` | TestFlight checklist, credentials, troubleshooting table |
 | `docs/APPSTORE.md` | Store metadata drafts, age rating, review notes, screenshot list |

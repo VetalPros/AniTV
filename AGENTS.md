@@ -48,6 +48,12 @@ signing/app-store credentials live (never in the repository) and which failures 
      decision and no provisioning behind it. Never write code that silently depends on such an entitlement.
    - Distribution goes through TestFlight: `docs/RELEASE.md` is the checklist, `scripts/release-testflight.sh`
      the repeatable command, and the App Store Connect record is the owner's to create.
+   - **Uploading and checking are routine** (ADR 0049): `scripts/release-testflight.sh` uploads, and
+     `python3 scripts/asc.py builds` answers "has Apple processed it" (`PROCESSING` → `VALID`). Neither needs
+     the owner's confirmation once he has asked for the build to go out; it is the same standing permission as
+     running the tests. Signing does **not** need an account in Xcode: the distribution certificate and the
+     profile `AniTV App Store` live on this machine (see `docs/RELEASE.md` §2), and the script picks the
+     accountless route whenever `APPLE_API_KEY_ID` is in the environment.
 2. **No secrets in the repository, ever.** No API keys, no `sessionToken`, no credentials, no
    `.p12`, no `.mobileprovision`. The user's session token lives in the **Keychain** only.
    CI runs on public runners with no secrets.
@@ -224,14 +230,24 @@ xcrun simctl launch --console-pty booted tv.anitv.client
 Definition of done for any code change: `swift test` green, simulator build green, no new warnings,
 formatted with `swiftformat .` and linted with `swiftlint --strict`.
 
-Releasing a build to testers (paid team, App Store Connect record and credentials required):
+Releasing a build to testers is a five-step loop — do all of it, in this order, and do not report a build as
+delivered before step 5:
 
 ```bash
-./scripts/release-testflight.sh          # archive → export → validate → upload
-UPLOAD=0 ./scripts/release-testflight.sh # everything except the upload
+# 1. gates, on the merged tree (swift test, build, swiftformat --lint ., swiftlint --strict)
+# 2. commit + push
+# 3. upload — credentials come from the environment, never from the repository
+set -a && . ~/.config/anitv/appstoreconnect.env && set +a
+./scripts/release-testflight.sh             # archive → export (explicit signature) → validate → upload
+# 4. wait for Apple: PROCESSING means "not yet". Re-run until the build reads VALID
+python3 scripts/asc.py builds
+# 5. record the build number and the commit it was archived from in docs/PROJECT_MEMORY.md, then say so
 ```
 
-What has to exist on Apple's side, and the failures that actually happen: `docs/RELEASE.md`.
+`UPLOAD=0 ./scripts/release-testflight.sh` does everything except the upload; `scripts/asc.py certificates`
+prints what the team holds and when it expires. What has to exist on Apple's side, which of the three routes
+the script picks, and the failures that actually happen (a lost Xcode account, a profile that no longer matches
+the certificate): `docs/RELEASE.md`.
 
 ---
 

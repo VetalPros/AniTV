@@ -1692,3 +1692,52 @@ owner asked for the standard previous/next controls and for autoplay, switchable
 **Alternatives rejected.** *Keeping the hint and skipping the autoplay switch* — the owner asked for autoplay that
 can be turned off. *A custom transport bar* — the system one expresses this. *Re-opening the player from the detail
 screen on switch* — the flash is what the owner reported as wrong.
+
+---
+
+## 0049 — Delivery runs on an App Store Connect API key, and a build is not delivered until Apple says VALID (2026-11-30)
+
+**Context.** Three builds went to TestFlight on 2026-11-30. The first two used the `xcode` route — the Apple ID
+signed into Xcode, `destination = upload`, no credentials anywhere. The third failed with **`exportArchive No
+Accounts`**, and behind it **`No "iOS Distribution" signing certificate ... with a private key was found`**: Xcode
+had lost the account, and the keychain held only a development identity, because that account had been supplying
+the distribution certificate on demand all along. The archive was fine; signing and the upload were blocked, and
+nothing in the repository could say so, because nothing in it knows what Apple thinks of a build.
+
+**Decision.**
+
+- The **accountless route is the default** whenever `APPLE_API_KEY_ID` is in the environment
+  (`UPLOAD_VIA=apikey`): export with `Config/ExportOptions-apikey.plist` — manual signing, no account — then
+  `altool --validate-app` and `--upload-app` with the API key. `altool` without a key now means "automatic signing
+  plus altool" and still needs the Xcode account; `xcode` stays as the no-secret route for a machine that has one.
+- The signing material lives on the build machine, not in the repository: a `DISTRIBUTION` certificate issued
+  through the API for a CSR generated locally (expires 2027-11-30), its private key in the login keychain, and the
+  profile `AniTV App Store` (`TVOS_APP_STORE`) installed under `~/Library/MobileDevice/Provisioning Profiles/`.
+  The names the export refers to are in `Config/ExportOptions-apikey.plist`.
+- **`scripts/asc.py`** signs its own ES256 token with the same `.p8` and answers two questions the repository could
+  not answer before: what Apple thinks of the recent builds (`builds`, with `processingState`) and what the team
+  holds (`certificates`). It also issues the certificate and the profile, so the two API calls are reproducible
+  instead of retyped.
+- Credentials never enter the repository: identifiers in `~/.config/anitv/appstoreconnect.env`, the key in
+  `~/private_keys/AuthKey_<key id>.p8` (where `altool` looks by default), both readable by the owner only.
+- The loop is now written down as a procedure — gates, commit, upload, **wait for `VALID`**, record the build in
+  `docs/PROJECT_MEMORY.md` — in `AGENTS.md` §6 and `docs/RELEASE.md` §0, and uploading and checking need no
+  further confirmation once the owner has asked for the build.
+
+**Consequences.**
+
+- A lost Xcode account is no longer a blocked release. `xcrun altool --build-status` is not the tool for the status
+  check — it wants a `--delivery-id` the Xcode route never prints; the API is.
+- The certificate and the profile are per-machine state that CI does not have: the public runners keep their own
+  job (build and test), and delivery stays on the owner's Mac until someone puts the same material into a secret
+  store.
+- Rotation is a date, not a ritual: the certificate expires 2027-11-30, builds expire after 90 days, and
+  `Provisioning profile ... doesn't include signing certificate` means the profile drifted from the certificate and
+  has to be re-issued.
+- Verified end to end: build `202611300239` was exported with the manual plist, uploaded with `altool` (2.97 MB,
+  `UPLOAD SUCCEEDED`, delivery `c6d20ec6-9e09-4c3d-a565-5147814d5ced`) and read back as `VALID`.
+
+**Alternatives rejected.** *Signing in to Xcode again* — it fixes this machine and breaks the next one, and it makes
+every upload depend on a session that expires. *Transporter by hand* — the same missing certificate, with a GUI.
+*Reporting the build after a successful upload without asking Apple* — that is exactly how "uploaded" gets confused
+with "delivered".

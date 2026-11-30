@@ -33,6 +33,14 @@
   0 violations in 111 files; one XCUITest (`NavigationShellUITests`) green — ~18.4 s of test, ~34 s wall,
   with a runner-connection flake recorded in `docs/HANDOFF.md` §5. `gh` 2.106.0 is installed and
   authenticated as `VetalPros` (scopes `repo`, `read:org`) since 2026-11-28.
+- **Delivery material on this machine, 2026-11-30 (ADR 0049).** Signing no longer depends on an Apple ID in
+  Xcode: a `DISTRIBUTION` certificate (`Apple Distribution: Vitalii Proskurnia`, expires **2027-11-30**) with its
+  private key is in the login keychain, the profile `AniTV App Store` (`TVOS_APP_STORE` for `tv.anitv.client`) is
+  installed in `~/Library/MobileDevice/Provisioning Profiles/`, the API key sits at
+  `~/private_keys/AuthKey_<key id>.p8` and the identifiers in `~/.config/anitv/appstoreconnect.env` — all
+  outside the repository and readable by the owner only. `scripts/release-testflight.sh` picks the accountless
+  route when `APPLE_API_KEY_ID` is set; `python3 scripts/asc.py builds` answers whether Apple processed a build
+  (`PROCESSING` → `VALID`) and `... certificates` prints what the team holds and when it expires.
 - macOS **27.0.1** (26A434), arm64. Disk: ~104 GB free.
 - Xcode **27.2** (27B52) at `/Applications/Xcode.app`; `xcode-select -p` →
   `/Applications/Xcode.app/Contents/Developer`. License accepted, first-launch components installed.

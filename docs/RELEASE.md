@@ -8,6 +8,34 @@ Two sides to it: **Apple's side** (only the account holder can do it) and **this
 
 ---
 
+## 0. The loop, in order
+
+Run all five steps; a build is not delivered until step 5.
+
+1. **Gates on the merged tree** — `swift test --package-path AniLibertyKit`, the simulator build,
+   `swiftformat --lint .`, `swiftlint --strict`. Red gates do not get a build.
+2. **Commit and push.**
+3. **Upload** — credentials from the environment, never from the repository:
+
+   ```bash
+   set -a && . ~/.config/anitv/appstoreconnect.env && set +a
+   ./scripts/release-testflight.sh
+   ```
+
+4. **Wait for Apple**, and mean it: `PROCESSING` does not mean delivered. Re-run until the build reads `VALID`.
+
+   ```bash
+   python3 scripts/asc.py builds
+   ```
+
+5. **Record it** — the build number and the commit it was archived from go into `docs/PROJECT_MEMORY.md`,
+   then the owner is told the number.
+
+Nothing in this loop needs the owner's confirmation once he has asked for the build: uploads and status checks
+are routine (ADR 0049). The App Store Connect record, the testers and the agreements are the owner's.
+
+---
+
 ## 1. Apple's side, once
 
 | # | Where | What | Notes |
