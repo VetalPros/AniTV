@@ -276,6 +276,41 @@ final class HomeUITests: XCTestCase {
         attach(app, named: "home-caption-panel")
     }
 
+    /// The caption panel names the release's main genre, never the comma-joined list the owner saw. The test
+    /// cannot read the API, so it proves the shape instead of the name: every metadata piece except the rating
+    /// (whose decimal comma is the locale's) and the freshness phrase (which joins its relative time to the
+    /// clock) must be comma-free. A list joined with `", "` fails this, a single genre name does not.
+    @MainActor
+    func testRailInfoPanelNamesOneGenreOnly() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [homeProbe]
+        app.launch()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),
+            "The «Самое актуальное» rail never appeared"
+        )
+        let panel = app.descendants(matching: .any)["home.rail.latest.infoText"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: loadTimeout), "The rail exposes no caption panel")
+        XCTAssertTrue(focusLatestCard(in: app), "Focus never reached a card of «Самое актуальное»")
+
+        // Let the panel's 400 ms detail dwell settle before reading its text.
+        Thread.sleep(forTimeInterval: 2)
+        let pieces = panelMetadata(in: panel)
+        XCTAssertGreaterThan(pieces.count, 1, "The caption panel has a title but no metadata to inspect")
+
+        let commaSeparated = pieces.filter { piece in
+            !piece.hasPrefix("★") && !carriesClock(piece) && piece.contains(",")
+        }
+        XCTAssertTrue(
+            commaSeparated.isEmpty,
+            "The caption panel prints a comma-joined genre list: \(commaSeparated)"
+                + " in «\((panel.value as? String) ?? "")»"
+        )
+        attach(app, named: "home-caption-one-genre")
+    }
+
     /// Presses the remote until a «Самое актуальное» card holds focus, without assuming where focus started.
     @MainActor
     private func focusLatestCard(in app: XCUIApplication) -> Bool {
@@ -306,5 +341,19 @@ final class HomeUITests: XCTestCase {
     @MainActor
     private func panelTitle(in probe: XCUIElement) -> String {
         ((probe.value as? String) ?? "").components(separatedBy: " | ").first ?? ""
+    }
+
+    /// The metadata pieces of the panel probe, split the way ``RailInfoPanel`` joins them.
+    @MainActor
+    private func panelMetadata(in probe: XCUIElement) -> [String] {
+        let value = (probe.value as? String) ?? ""
+        guard let separator = value.range(of: " | ") else { return [] }
+        return value[separator.upperBound...].components(separatedBy: " · ")
+    }
+
+    /// Whether a metadata piece carries the freshness clock (`19:59`), which legitimately holds a comma after
+    /// its relative phrase in both app languages.
+    private func carriesClock(_ piece: String) -> Bool {
+        piece.range(of: #"\d{1,2}:\d{2}"#, options: .regularExpression) != nil
     }
 }

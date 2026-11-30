@@ -77,7 +77,11 @@ struct RailInfoPanel: View {
     }
 
     /// One line of pieces joined by «·». The separator is drawn between the pieces that exist, so a release
-    /// without genres, rating or episodes simply has fewer of them — never an empty dot.
+    /// without a genre, rating or episodes simply has fewer of them — never an empty dot.
+    ///
+    /// The genre piece is a single name, not the release's whole list: the feed's `genres` array arrives in the
+    /// service's own editorial order, and its first entry is the release's main genre — the same one the
+    /// AndroidTV client shows. The full list still belongs to the detail screen.
     private func metadataLine(for release: Release) -> some View {
         HStack(spacing: 10) {
             ForEach(Array(pieces(of: release).enumerated()), id: \.offset) { index, piece in
@@ -134,9 +138,11 @@ struct RailInfoPanel: View {
             pieces.append(.text(season))
         }
 
-        let genres = release.genres.compactMap(\.name).filter { !$0.isEmpty }
-        if !genres.isEmpty {
-            pieces.append(.text(genres.joined(separator: ", ")))
+        // The main genre only: `genres` arrives in the service's editorial order, so the first entry is the
+        // release's main genre. No sorting, no filtering, no guessing — an empty array (or a first entry the
+        // API left unnamed) simply drops the piece instead of borrowing a later genre.
+        if let mainGenre = release.genres.first?.name, !mainGenre.isEmpty {
+            pieces.append(.text(mainGenre))
         }
 
         // The same star the grid cards draw, and the same locale-aware number: «8,2» in Russian, «8.2» in English.
