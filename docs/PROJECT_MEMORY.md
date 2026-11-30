@@ -200,6 +200,18 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **Back in a rail returns to its first card, 2026-11-30 (ADR 0051).** The owner's request: one press of Back
+      instead of one Left per card. Menu is handled per card — every poster except the first carries
+      `.onExitCommand`, the first carries none, so at the start of a rail the platform's own Back path is
+      untouched (the test shows focus leaving for the sidebar, app still in the foreground). The rail now owns one
+      `@FocusState<Int?>` and hands each `PosterCard` a `FocusInput` (binding + index); the grid keeps its private
+      state, so «Каталог» is unchanged. The jump is `scrollTo(0, anchor: .leading)` then `focusedCard = 0`, both
+      instant and in that order — a lazy stack builds nothing it has not scrolled to, and a sixty-card animated
+      flight is not what Menu means. The caption panel is set from the list's first release in the same call,
+      because a card that appears already focused reports no change. The arrow tile of «Ожидается сегодня»
+      behaves the same; both apply to «Расписание» too, since it draws the same rail. Proven by
+      `HomeRailBackUITests` (3 tests): focus walks to `x ≈ 1504`, one Menu returns it to `x ≈ 130` on the same
+      rail with the panel naming that release, and the same holds for «Обновления в избранном».
 - [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
       24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
       H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic

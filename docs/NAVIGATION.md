@@ -158,7 +158,9 @@ The focus engine is the product here; everything below is a requirement, not a n
    the grid's scroll view to make this work.
 4. **Back path.** Back inside a section pops its `NavigationStack`; a second Back at the section root
    must collapse the panel (or leave it collapsed), never silently change section; at the outermost level
-   Back is the system's (Home).
+   Back is the system's (Home). Inside a rail, Back moves within the section first: one press returns the
+   rail to its first card (ADR 0051). The first card carries no handler, so from there Back takes the
+   platform path again — the rule above is not weakened, only preceded by a movement inside the rail.
 5. **Player.** The player is a `fullScreenCover` and must not show the panel at all — which also means the
    sidebar is **unreachable while it is up**: a test (or a viewer) that wants another section closes the
    player first. `PlayerSkipUITests` learned this the hard way on 2026-11-27, when a previously skipped

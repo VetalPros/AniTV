@@ -53,6 +53,19 @@ enum PosterCardStyle {
     }
 }
 
+/// A focus slot a container owns, so it can put focus on one of its cards itself.
+///
+/// A rail keeps a single `@FocusState<Int?>` and gives every card its index. The card then reads its focus
+/// from that shared state instead of a private one, which is what lets the rail move focus back to the first
+/// poster without the viewer pressing Left over and over. A card uses *either* this slot *or* its own
+/// `@FocusState` — never both: two `.focused` modifiers on one button would fight over the same view.
+struct FocusInput {
+    /// The owner's focus state.
+    let binding: FocusState<Int?>.Binding
+    /// The value that means "this card holds focus".
+    let value: Int
+}
+
 /// Focusable poster tile: artwork, flag badges, title and metadata line.
 ///
 /// The focus treatment is the platform's own: `.hoverEffect(.lift)` rides on the **artwork**, so the system's
@@ -77,6 +90,8 @@ struct PosterCard: View {
     var showsCaption = true
     /// Called when focus enters or leaves the card, so a rail can follow the viewer's attention.
     var onFocusChange: (Bool) -> Void = { _ in }
+    /// External focus slot, set only when the enclosing rail wants to move focus to this card itself.
+    var focus: FocusInput?
     let action: () -> Void
 
     @FocusState private var isFocused: Bool
@@ -86,12 +101,7 @@ struct PosterCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: style.captionSpacing) {
-            Button(action: action) {
-                artwork
-            }
-            .buttonStyle(PosterCardButtonStyle())
-            .focused($isFocused)
-            .defaultFocus($isFocused, takesDefaultFocus)
+            focusablePoster
             if showsCaption {
                 details
             }
@@ -99,9 +109,47 @@ struct PosterCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(release.title). \(release.subtitle)"))
         .accessibilityIdentifier(identifier)
-        .onChange(of: isFocused) { _, focused in
+        // One change signal for both owners: the card's own state, or the slot its rail handed down. Reading
+        // the slot through the computed property keeps a single `onChange` instead of one per focus mode.
+        .onChange(of: holdsFocus) { _, focused in
             onFocusChange(focused)
         }
+    }
+
+    /// The poster button, wired to whichever focus state owns this card. Only one branch is built, so the
+    /// button never carries two `.focused` modifiers.
+    @ViewBuilder
+    private var focusablePoster: some View {
+        if let focus {
+            if takesDefaultFocus {
+                posterButton
+                    .focused(focus.binding, equals: focus.value)
+                    .defaultFocus(focus.binding, focus.value)
+            } else {
+                posterButton
+                    .focused(focus.binding, equals: focus.value)
+            }
+        } else {
+            posterButton
+                .focused($isFocused)
+                .defaultFocus($isFocused, takesDefaultFocus)
+        }
+    }
+
+    private var posterButton: some View {
+        Button(action: action) {
+            artwork
+        }
+        .buttonStyle(PosterCardButtonStyle())
+    }
+
+    /// Whether focus is on this card right now, whichever state owns it. A rail card appears already focused
+    /// after the rail jumps to it, so `isFocused` alone would not be reported by `onChange` in that case.
+    private var holdsFocus: Bool {
+        if let focus {
+            return focus.binding.wrappedValue == focus.value
+        }
+        return isFocused
     }
 
     private var artwork: some View {

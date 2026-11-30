@@ -48,50 +48,16 @@ struct HomeRail: View {
     @State private var focusedID: Int?
     /// Whether the trailing tile, not a poster, holds focus. The panel then shows the tile's own words.
     @State private var trailingIsFocused = false
+    /// Which poster holds focus, at the rail's level rather than each card's own: this is what lets a Menu
+    /// press put focus back on the first card, including on a card the lazy stack has not built yet.
+    @FocusState private var focusedCard: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: DesignTokens.railSpacing) {
-                    ForEach(Array(releases.enumerated()), id: \.element.id) { index, release in
-                        PosterCard(
-                            release: release,
-                            style: .rail(scale),
-                            takesDefaultFocus: takesDefaultFocus && index == 0,
-                            identifier: cardIdentifier,
-                            showsCaption: false,
-                            onFocusChange: { focused in
-                                guard focused else { return }
-                                trailingIsFocused = false
-                                focusedID = release.id
-                                onFocusIndexChange?(index)
-                            },
-                            action: {
-                                onSelect(release)
-                            }
-                        )
-                        .frame(width: scale.metrics.width)
-                    }
-
-                    if let trailingTile {
-                        HomeRailTrailingTileView(
-                            scale: scale,
-                            identifier: trailingTile.identifier,
-                            label: trailingTile.caption,
-                            onFocusChange: { focused in trailingIsFocused = focused },
-                            action: trailingTile.action
-                        )
-                    }
-                }
-                .padding(.horizontal, DesignTokens.screenInset)
-                // Asymmetric on purpose: the platform's lift grows a focused poster upwards as well as
-                // sideways, and the bottom only has to keep the caption panel off the artwork.
-                .padding(.top, 28)
-                .padding(.bottom, 8)
+            ScrollViewReader { proxy in
+                rail(proxy: proxy)
             }
-            .scrollClipDisabled()
-            .accessibilityIdentifier(railIdentifier)
             infoArea
         }
         .onChange(of: releases) { _, releases in
@@ -124,6 +90,100 @@ struct HomeRail: View {
         .overlay(alignment: .topLeading) {
             loadedCountProbe
         }
+    }
+
+    // MARK: Rail
+
+    /// The horizontal strip. The reader around it exists for one thing only: Back on a card has to bring the
+    /// first poster under the eye before focus goes back there, and a lazy stack builds no view it has not
+    /// scrolled to.
+    private func rail(proxy: ScrollViewProxy) -> some View {
+        ScrollView(.horizontal) {
+            LazyHStack(alignment: .top, spacing: DesignTokens.railSpacing) {
+                ForEach(Array(releases.enumerated()), id: \.element.id) { index, release in
+                    posterCard(release: release, index: index, proxy: proxy)
+                        .frame(width: scale.metrics.width)
+                        // A stable scroll target per position. The feed only ever appends a page, so a
+                        // position keeps its index for the whole life of the rail.
+                        .id(index)
+                }
+
+                if let trailingTile {
+                    trailingTileView(trailingTile, proxy: proxy)
+                }
+            }
+            .padding(.horizontal, DesignTokens.screenInset)
+            // Asymmetric on purpose: the platform's lift grows a focused poster upwards as well as
+            // sideways, and the bottom only has to keep the caption panel off the artwork.
+            .padding(.top, 28)
+            .padding(.bottom, 8)
+        }
+        .scrollClipDisabled()
+        .accessibilityIdentifier(railIdentifier)
+    }
+
+    /// One poster. Every card except the first answers Menu by going back to the start of the rail; the first
+    /// card deliberately has no handler, otherwise Menu would be swallowed here and «Главная» could never be
+    /// left (or «Расписание», which draws the same rail). Focus enters a rail on its first card, so the
+    /// platform keeps its own Menu behaviour exactly where the viewer needs it.
+    @ViewBuilder
+    private func posterCard(release: Release, index: Int, proxy: ScrollViewProxy) -> some View {
+        let card = PosterCard(
+            release: release,
+            style: .rail(scale),
+            takesDefaultFocus: takesDefaultFocus && index == 0,
+            identifier: cardIdentifier,
+            showsCaption: false,
+            onFocusChange: { focused in
+                guard focused else { return }
+                trailingIsFocused = false
+                focusedID = release.id
+                onFocusIndexChange?(index)
+            },
+            focus: FocusInput(binding: $focusedCard, value: index),
+            action: {
+                onSelect(release)
+            }
+        )
+        if index == 0 {
+            card
+        } else {
+            card.onExitCommand { returnToStart(proxy) }
+        }
+    }
+
+    /// The arrow that ends the rail. It sits last, so it is never the first card: Back on it goes to the start
+    /// of the rail as well.
+    @ViewBuilder
+    private func trailingTileView(_ tile: HomeRailTrailingTile, proxy: ScrollViewProxy) -> some View {
+        let view = HomeRailTrailingTileView(
+            scale: scale,
+            identifier: tile.identifier,
+            label: tile.caption,
+            onFocusChange: { focused in trailingIsFocused = focused },
+            action: tile.action
+        )
+        if releases.isEmpty {
+            // Nothing to go back to: leaving Menu alone is the honest behaviour for a rail with no cards.
+            view
+        } else {
+            view.onExitCommand { returnToStart(proxy) }
+        }
+    }
+
+    /// Sends the rail back to its first poster: scroll and focus in one step.
+    private func returnToStart(_ proxy: ScrollViewProxy) {
+        guard let first = releases.first else { return }
+        // The panel is set here as well as in the card's focus callback. After a jump from the far end the
+        // first card is outside the lazy window and appears already focused, so its `onChange` reports no
+        // change and the panel would keep the caption of the card we just left.
+        focusedID = first.id
+        trailingIsFocused = false
+        // Instant, not animated. From the sixtieth card an eased flight across the whole rail would keep the
+        // viewer waiting for seconds; Menu here means "give me the beginning", not a transition. The scroll
+        // comes before the focus state so the target view exists by the time the focus engine looks for it.
+        proxy.scrollTo(0, anchor: .leading)
+        focusedCard = 0
     }
 
     /// The caption under the rail: the focused card's panel, or the trailing tile's own line while that tile

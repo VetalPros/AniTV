@@ -1796,3 +1796,51 @@ API returns one playlist per quality rather than a master playlist. *Ask for 24 
 turns the Apple TV setting on* — no app can write another app's (or the system's) settings. *Switching the mode
 without asking the owner* — the device is theirs, and a black frame on every episode is exactly the kind of thing
 a viewer must be able to turn off.
+
+---
+
+## 0051 — Back inside a rail returns to the rail's first card (2026-11-30)
+
+**Context.** On «Главная» a rail holds sixty or more posters, and the only way back to its start was one Left
+press per card. The owner asked for one press of Back to put the rail at its beginning, and confirmed two
+boundaries: at the first card Menu must keep doing what it does today, and the behaviour must be the same in
+«Расписание», which draws the same rail. Nothing in the app handled Menu outside the player and its pickers;
+`docs/NAVIGATION.md` §3.4 says Back inside a section pops its stack and, at the section root, never changes the
+section.
+
+**Decision.**
+
+- Menu is handled **per card**, not by the rail's container: the poster is the focusable view, so its `Button`
+  is where the exit command arrives. Every card except the first carries `.onExitCommand`; the first card carries
+  none, so at the start of a rail Menu travels exactly the path it travelled before. That asymmetry is the whole
+  design — a handler on the container would have swallowed Menu at the first card too and made «Главная» a place
+  the remote cannot leave.
+- Focus at the rail level: `HomeRail` owns one `@FocusState<Int?>` and hands each card a `FocusInput`
+  (binding + index) through `PosterCard`. A card then reads its focus from that shared state instead of a private
+  `@FocusState`; the grid keeps the private one, so «Каталог» is untouched.
+- The jump is `ScrollViewReader.scrollTo(0, anchor: .leading)` followed by `focusedCard = 0`, both without
+  animation and in that order: a lazy stack builds no view it has not scrolled to, and an eased flight across
+  sixty cards would keep the viewer waiting for seconds when Menu means «дай начало».
+- The caption panel is set from the list's first release in the same call. After a jump from the far end the
+  first card is outside the lazy window and appears already focused, so its `onFocusChange` reports nothing and
+  the panel would otherwise keep the caption of the card that was left behind.
+- The arrow tile that ends «Ожидается сегодня» behaves the same way; a rail with no cards attaches no handler,
+  because there is nothing to return to.
+
+**Consequences.**
+
+- One press instead of N, in every rail of «Главная» and «Расписание». Back at the first card still reaches the
+  sidebar exactly as before, which the third UI test pins down (the focus lands on the panel's unnamed row while
+  the app stays in the foreground).
+- The jump works for cards the lazy stack has not realised, because the scroll precedes the focus change.
+- `PosterCard` now has two focus owners in principle — its own `@FocusState` or the rail's slot — but exactly one
+  branch is built per card, so the button never carries two `.focused` modifiers.
+- Proven by `HomeRailBackUITests`: four Right presses move the focused card to `x ≈ 1504`, one Menu returns it to
+  `x ≈ 130` on the same rail and the panel names that release; the same holds for «Обновления в избранном»;
+  Menu on the first card leaves the rail alone.
+
+**Alternatives rejected.** *Handle Menu on the rail's container* — it would also catch the press at the first
+card, and SwiftUI offers no "pass this one through". *Count Left presses and rewind them* — wrong as soon as the
+viewer lands on a card by any other route, and it animates through every card. *Re-issue `defaultFocus`* — it
+chooses default focus, not current focus, and would fight the focus engine mid-session. *Scroll without moving
+focus* — leaves focus off-screen, and the next Right press drags the rail back.
