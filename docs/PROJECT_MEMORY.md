@@ -211,7 +211,9 @@
       because a card that appears already focused reports no change. The arrow tile of «Ожидается сегодня»
       behaves the same; both apply to «Расписание» too, since it draws the same rail. Proven by
       `HomeRailBackUITests` (3 tests): focus walks to `x ≈ 1504`, one Menu returns it to `x ≈ 130` on the same
-      rail with the panel naming that release, and the same holds for «Обновления в избранном».
+      rail with the panel naming that release, and the same holds for «Обновления в избранном». Build
+      `202611301345` (`ace2090`, `VALID`) carries this together with the frame-rate work, so both can be
+      checked on the television in one sitting.
 - [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
       24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
       H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic
