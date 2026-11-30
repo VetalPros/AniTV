@@ -128,6 +128,79 @@ final class RailGeometryUITests: XCTestCase {
         capture(app, named: "rail-geometry-schedule-130-focused")
     }
 
+    /// The arrow tile at the end of «Ожидается сегодня» must occupy the poster's box: focusing it must not move
+    /// the rail or the panel under it. The test reads the rail's top edge with a poster focused and again with
+    /// the arrow focused, prints both in points and keeps a PNG of each state.
+    @MainActor
+    func testExpectedRailTopEdgeDoesNotMoveWhenTheArrowTakesFocus() {
+        continueAfterFailure = false
+        let homeProbe = "-uiTestingHomeProbe"
+        let app = XCUIApplication()
+        app.launchArguments = [homeProbe]
+        app.launch()
+
+        let rail = app.descendants(matching: .any)["home.rail.expected"].firstMatch
+        XCTAssertTrue(rail.waitForExistence(timeout: loadTimeout), "The «Ожидается сегодня» rail never appeared")
+
+        var posterFocused = false
+        for step in 0 ..< 20 where !posterFocused {
+            posterFocused = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "hasFocus == 1 AND identifier == 'home.expectedCard'"))
+                .firstMatch.exists
+            if !posterFocused {
+                // Right leaves the sidebar for the first rail; Down walks to the next rail.
+                XCUIRemote.shared.press(step.isMultiple(of: 2) ? .right : .down)
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+        }
+        XCTAssertTrue(posterFocused, "Focus never reached a poster of «Ожидается сегодня»")
+        Thread.sleep(forTimeInterval: settle)
+
+        let posterFocusedRail = rail.frame
+        let focusedPoster = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == 'home.expectedCard'"))
+            .firstMatch
+        print(
+            "EXPECTED-RAIL-TOP poster top=\(posterFocusedRail.minY) rail=\(posterFocusedRail)"
+                + " card=\(focusedPoster.frame)"
+        )
+        capture(app, named: "expected-rail-poster-focused")
+
+        let tile = app.descendants(matching: .any)["home.openScheduleTile"].firstMatch
+        for _ in 0 ..< 40 {
+            if tile.exists, tile.hasFocus {
+                break
+            }
+            XCUIRemote.shared.press(.right)
+            Thread.sleep(forTimeInterval: 0.35)
+        }
+        XCTAssertTrue(tile.exists, "The «Открыть полное расписание» tile never appeared")
+        XCTAssertTrue(tile.hasFocus, "Focus never reached the «Открыть полное расписание» tile")
+        Thread.sleep(forTimeInterval: settle)
+
+        let tileFocusedRail = rail.frame
+        print(
+            "EXPECTED-RAIL-TOP arrow top=\(tileFocusedRail.minY) rail=\(tileFocusedRail)"
+                + " tile=\(tile.frame)"
+        )
+        capture(app, named: "expected-rail-arrow-focused")
+
+        XCTAssertEqual(
+            tileFocusedRail.minY,
+            posterFocusedRail.minY,
+            accuracy: 0.5,
+            "Focusing the arrow tile moved the rail's top edge from \(posterFocusedRail.minY)"
+                + " to \(tileFocusedRail.minY)"
+        )
+        XCTAssertEqual(
+            tileFocusedRail.height,
+            posterFocusedRail.height,
+            accuracy: 0.5,
+            "Focusing the arrow tile changed the rail's height from \(posterFocusedRail.height)"
+                + " to \(tileFocusedRail.height)"
+        )
+    }
+
     // MARK: Scale
 
     /// Launches the app with the shipped settings, picks `scale` in «Настройки» and leaves it on «Главная».

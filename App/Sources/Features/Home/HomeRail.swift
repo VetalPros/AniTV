@@ -15,8 +15,10 @@ import SwiftUI
 ///
 /// The rail no longer repeats a caption under every poster. ``RailInfoPanel`` shows the title and metadata of
 /// the card holding focus (the first card until the rail is focused), so the posters get the whole visual field
-/// and the text is read once. A rail that pages (``LatestReleasesViewModel``) also reports the focused index,
-/// which is how the model knows the viewer is close enough to the end to fetch the next page.
+/// and the text is read once. The rail also warms the release details of the cards in and around the visible
+/// window, so the panel's «Серии» piece is ready when focus lands. A rail that pages
+/// (``LatestReleasesViewModel``) also reports the focused index, which is how the model knows the viewer is
+/// close enough to the end to fetch the next page.
 struct HomeRail: View {
     let title: LocalizedStringKey
     let releases: [Release]
@@ -98,6 +100,21 @@ struct HomeRail: View {
             if let focusedID, !releases.contains(where: { $0.id == focusedID }) {
                 self.focusedID = nil
             }
+            prefetchWindow(around: focusedIndex(in: releases), ahead: initialPrefetchAhead)
+        }
+        // The caption panel's «Серии» piece is a detail request; the rail warms the cards a viewer can reach
+        // before the focus lands on them, so the panel does not visibly fill itself in.
+        .onAppear {
+            prefetchWindow(around: focusedIndex(in: releases), ahead: initialPrefetchAhead)
+        }
+        .onChange(of: focusedID) { _, id in
+            guard let id, let index = releases.firstIndex(where: { $0.id == id }) else { return }
+            prefetchWindow(around: index, ahead: focusedPrefetchAhead)
+        }
+        .onDisappear {
+            let store = episodeRanges
+            let tag = railIdentifier
+            Task { await store.cancelPrefetch(tag: tag) }
         }
         // The probes sit in the header's corner rather than in the stack: they must not add a single point of
         // height to a header whose whole purpose is to be compact.
@@ -114,16 +131,21 @@ struct HomeRail: View {
     @ViewBuilder
     private var infoArea: some View {
         if let trailingTile, trailingIsFocused {
-            Text(trailingTile.caption)
-                .font(RailInfoPanel.titleFont)
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, DesignTokens.screenInset)
-                .padding(.top, RailInfoPanel.topPadding)
-                .allowsHitTesting(false)
-                // The tile carries the same words in its own accessibility label.
-                .accessibilityHidden(true)
+            // The same two-line block a poster's panel draws, so taking focus does not change the rail's
+            // height and cannot move the rail or its panel.
+            VStack(alignment: .leading, spacing: 6) {
+                Text(trailingTile.caption)
+                    .font(RailInfoPanel.titleFont)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                RailInfoPanel.reservedMetadataLine
+            }
+            .padding(.horizontal, DesignTokens.screenInset)
+            .padding(.top, RailInfoPanel.topPadding)
+            .allowsHitTesting(false)
+            // The tile carries the same words in its own accessibility label.
+            .accessibilityHidden(true)
         } else {
             RailInfoPanel(
                 release: infoRelease,
@@ -138,6 +160,34 @@ struct HomeRail: View {
             return release
         }
         return releases.first
+    }
+
+    // MARK: Prefetch
+
+    /// Cards warmed while the rail is not yet focused: the default rail covers its visible window, the others
+    /// just the first card their panel shows before focus arrives.
+    private var initialPrefetchAhead: Int {
+        takesDefaultFocus ? 8 : 1
+    }
+
+    /// Cards warmed ahead of the focused one. One card behind is always included for a Back press.
+    private var focusedPrefetchAhead: Int {
+        6
+    }
+
+    private func focusedIndex(in releases: [Release]) -> Int {
+        if let focusedID, let index = releases.firstIndex(where: { $0.id == focusedID }) {
+            return index
+        }
+        return 0
+    }
+
+    private func prefetchWindow(around index: Int, ahead: Int) {
+        guard !releases.isEmpty else { return }
+        let store = episodeRanges
+        let tag = railIdentifier
+        let releases = releases
+        Task { await store.prefetch(releases: releases, tag: tag, around: index, ahead: ahead) }
     }
 
     private var header: some View {
@@ -195,7 +245,12 @@ private struct HomeRailTrailingTileView: View {
         }
         .buttonStyle(PosterCardButtonStyle())
         .focused($isFocused)
-        .frame(width: scale.metrics.width)
+        // Exactly the poster's box: width from the scale, height from the same 2:3 aspect ratio the artwork
+        // uses. A shorter tile would change the rail's height when it takes focus.
+        .frame(
+            width: scale.metrics.width,
+            height: scale.metrics.width / DesignTokens.posterAspectRatio
+        )
         .accessibilityLabel(Text(label))
         .accessibilityIdentifier(identifier)
         .onChange(of: isFocused) { _, focused in

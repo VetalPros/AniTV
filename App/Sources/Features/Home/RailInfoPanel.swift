@@ -1,4 +1,5 @@
 import AniLibertyKit
+import os
 import SwiftUI
 
 /// The single caption block under a «Главная» rail: one title line and one metadata line for the card the rail's
@@ -14,8 +15,9 @@ import SwiftUI
 /// hidden ``HomeProbe`` element carries the same text for the tests, outside the hidden subtree.
 ///
 /// The «Серии» piece needs the release detail, because neither the feed nor the catalogue returns episodes.
-/// ``EpisodeRangeStore`` is asked once per release after a short dwell; if the answer is missing the piece is
-/// simply absent.
+/// ``EpisodeRangeStore`` is warmed by the rail around the visible window and asked once per release; a range
+/// already cached (or already on the wire) is shown in the same pass as the title, and only an uncached card
+/// waits out the short dwell before spending a request. If the answer is missing the piece is simply absent.
 struct RailInfoPanel: View {
     /// Card the rail's focus is on, or `nil` while the rail has no cards.
     let release: Release?
@@ -26,6 +28,11 @@ struct RailInfoPanel: View {
 
     /// Published episodes of `release`, once the store has answered.
     @State private var episodes: ClosedRange<Int>?
+    /// Release the range in `episodes` belongs to. A focus change that lands while a request is still running
+    /// must never paint the previous title's range under the new title.
+    @State private var episodesReleaseID: Int?
+
+    private static let logger = Logger(subsystem: "tv.anitv.client", category: "RailInfoPanel")
 
     /// How long a card has to hold focus before its detail is worth a request. Short enough to feel immediate
     /// when the viewer stops on a poster, long enough that walking a rail does not request every card it passes.
@@ -37,7 +44,8 @@ struct RailInfoPanel: View {
     /// Clearance between the rail and the panel, shared with the trailing tile's caption so both sit in the
     /// same place.
     static let topPadding: CGFloat = 26
-    private static let metaFont = Font.system(size: 30, weight: .regular)
+    /// Metadata line font, shared with the trailing tile's caption so both panels have the same height.
+    static let metaFont = Font.system(size: 30, weight: .regular)
     private static let starSize: CGFloat = 26
 
     var body: some View {
@@ -69,11 +77,24 @@ struct RailInfoPanel: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if !pieces(of: release).isEmpty {
+                // The metadata line is always present, even for a release with no pieces, so the panel's
+                // height does not depend on what happens to be focused (see ``reservedMetadataLine``).
+                if pieces(of: release).isEmpty {
+                    Self.reservedMetadataLine
+                } else {
                     metadataLine(for: release)
                 }
             }
         }
+    }
+
+    /// An empty line in the metadata font. Reserving it keeps a release without genre, rating or episodes the
+    /// same height as one with them, and lets the trailing tile's caption share the poster panel's geometry.
+    static var reservedMetadataLine: some View {
+        Text(verbatim: " ")
+            .font(metaFont)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
     }
 
     /// One line of pieces joined by «·». The separator is drawn between the pieces that exist, so a release
@@ -94,8 +115,10 @@ struct RailInfoPanel: View {
         }
         .font(Self.metaFont)
         .foregroundStyle(.secondary)
-        // One line where it fits; the tail (genres, time) wraps rather than disappearing when it does not.
-        .lineLimit(2)
+        // One line always: a wrapped tail changed the panel's height and, at the bottom of the page, moved the
+        // whole rail when focus moved. Long metadata shrinks slightly rather than wrapping.
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
     }
 
     @ViewBuilder
@@ -151,8 +174,9 @@ struct RailInfoPanel: View {
         }
 
         // Announced episodes are not published episodes: only the detail endpoint can say «1-9», so until it
-        // answers there is no piece at all rather than a guess.
-        if let episodes {
+        // answers there is no piece at all rather than a guess. The range is shown only while it belongs to
+        // the release on screen, so a late answer for the previous card can never leak under this title.
+        if let episodes, episodesReleaseID == release.id {
             pieces.append(.episodes(episodeText(episodes)))
         }
 
@@ -195,15 +219,43 @@ struct RailInfoPanel: View {
 
     private func loadEpisodes() async {
         episodes = nil
+        episodesReleaseID = nil
         guard let release else { return }
-        do {
-            try await Task.sleep(for: Self.dwell)
-        } catch {
-            return
+        let started = Date.now
+        Self.logger.debug("panel focus release=\(release.id, privacy: .public)")
+
+        switch await episodeRanges.cachedRange(for: release) {
+        case let .loaded(range):
+            // The prefetch did its job: the range is shown in the same pass as the title, no dwell, no request.
+            apply(range, to: release, since: started, source: "cached")
+        case .inFlight:
+            // A prefetch is already on the wire for this card; its answer is closer than a fresh request after
+            // the dwell, so wait for it without spending another 400 ms.
+            let range = await episodeRanges.range(for: release)
+            apply(range, to: release, since: started, source: "in-flight")
+        case .missing:
+            do {
+                try await Task.sleep(for: Self.dwell)
+            } catch {
+                return
+            }
+            Self.logger.debug(
+                "panel dwell done release=\(release.id, privacy: .public) ms=\(Int(Date.now.timeIntervalSince(started) * 1000))"
+            )
+            let range = await episodeRanges.range(for: release)
+            apply(range, to: release, since: started, source: "fetched")
         }
-        let range = await episodeRanges.range(for: release)
-        guard !Task.isCancelled else { return }
+    }
+
+    /// Publishes `range` only if the panel still belongs to `release`, so a late answer can never paint the
+    /// previous card's range under the new title.
+    private func apply(_ range: ClosedRange<Int>?, to release: Release, since started: Date, source: String) {
+        guard !Task.isCancelled, self.release?.id == release.id else { return }
+        episodesReleaseID = release.id
         episodes = range
+        Self.logger.debug(
+            "panel set release=\(release.id, privacy: .public) source=\(source, privacy: .public) ms=\(Int(Date.now.timeIntervalSince(started) * 1000))"
+        )
     }
 
     // MARK: Probe
