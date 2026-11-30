@@ -192,6 +192,17 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **The player moves between episodes, 2026-11-30 (ADR 0048).** `PlaybackRequest` now carries the release's
+      playable episode list (it had a single `nextEpisode`, which stopped being the answer after one switch), and
+      `EpisodeSequence` in the Kit answers previous/next. The transport bar carries two plain `UIAction`s with the
+      system's skip glyphs, absent on the first and last episode; the payload signature includes their availability
+      so they come and go with the episode. Switching replaces the item inside the player — no dismissal, no flash
+      of the detail screen, the chosen quality kept when the new episode has it, and the old episode's position
+      written before the request is replaced. Autoplay listens for `AVPlayerItemDidPlayToEndTime`, checks the item
+      by identity, and is a setting (`tv.anitv.playback.autoplaysNextEpisode`, **on** by default, third switch in
+      «Настройки»); the default is applied in `load()` because `bool(forKey:)` cannot tell "never written" from
+      "written as false". The ending hint is suppressed while autoplay is on. `PlayerEpisodeNavigationUITests`
+      proves both features; `PlayerSkipUITests` now turns autoplay off to test the hint.
 - [x] **Build `202611300132` uploaded to TestFlight, 2026-11-30.** Archived from `9155638` by the same Xcode
       Apple ID route; `.build/release-upload.log` ends with «Upload succeeded». It carries the prefetched episode
       range and the fixed rail geometry of ADR 0047 — the two bugs the owner recorded on build `202611300015`.

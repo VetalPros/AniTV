@@ -1646,3 +1646,49 @@ the scroll view, already at the bottom of the page, moved the whole block up by 
 passes, and the request itself was half the delay. *Prefetching the whole rail* — hundreds of details per rail for
 cards nobody focuses. *Fixing the jump by making the tile taller* — the tile was already the poster's height; the
 height came from the panel.
+
+---
+
+## 0048 — The player moves between episodes by itself, and the bar carries the two neighbours (2026-11-30)
+
+**Context.** The player played one episode. Reaching the end left the viewer on the last frame, and the only way
+to the next episode was to leave the player, find the episode picker and start again — which is what the
+"next episode" hint did: it closed the player and re-opened it, with the detail screen flashing in between. The
+owner asked for the standard previous/next controls and for autoplay, switchable, on by default.
+
+**Decision.**
+
+- `PlaybackRequest` carries the release's **playable episode list** instead of a single `nextEpisode`. After one
+  switch the neighbour the detail screen handed over is no longer the answer, so the player has to own the
+  sequence. `EpisodeSequence` (Kit) answers previous/next; a `PlaybackRequest` for another episode is built from
+  the same release, so no API call is made to switch.
+- The transport bar gets two plain `UIAction`s with the system's own skip glyphs (`backward.end`, `forward.end`),
+  placed before the quality menu. They are **absent** — not disabled — on the first and last episode, and the
+  payload signature includes their availability so they appear and disappear as the episode changes. The title is
+  read by VoiceOver only; tvOS never draws it.
+- Switching happens inside the player: the item is replaced, `externalMetadata` follows, the chosen quality is
+  kept when the new episode offers it, and playback starts from the beginning. The old episode's position is
+  written **before** the request is replaced, so the new episode's progress can never be stored under the old
+  episode's id.
+- Autoplay listens for `AVPlayerItemDidPlayToEndTimeNotification` and checks the item by identity, so a late
+  notification from an item that was already replaced cannot start another episode. It is a setting
+  (`tv.anitv.playback.autoplaysNextEpisode`, **on** by default) with a third switch in «Настройки». The default is
+  applied in `load()` rather than by `bool(forKey:)`, which cannot tell "never written" from "written as false".
+- The "next episode" hint is suppressed while autoplay is on: otherwise the hint and the automatic switch would
+  race for the same end of the file.
+
+**Consequences.**
+
+- The last episode simply stops: `hasReachedEnd` is set, nothing starts, no error.
+- `PlayerSkipUITests` now turns autoplay off before checking the ending hint — the hint is what that suite is
+  about, and autoplay legitimately suppresses it. `DetailAndPlayerUITests` walks the bar from the top because two
+  entries were added.
+- `PlayerEpisodeNavigationUITests` proves the switch by the episode the player reports, not by a button existing,
+  and proves autoplay both ways: with the switch on the next episode starts, with it off the player stays at the
+  end. The end is reached by seeking eight seconds before it (a test-only launch argument), so the stream, the
+  seek, the end notification and the switch are all real.
+- Not proven on a real Apple TV: how the two glyphs read at ten feet, and whether VoiceOver announces them well.
+
+**Alternatives rejected.** *Keeping the hint and skipping the autoplay switch* — the owner asked for autoplay that
+can be turned off. *A custom transport bar* — the system one expresses this. *Re-opening the player from the detail
+screen on switch* — the flash is what the owner reported as wrong.
