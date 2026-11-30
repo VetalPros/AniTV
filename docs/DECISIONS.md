@@ -1915,3 +1915,40 @@ wanted are all **not** permission. Checking an already-uploaded build (`python3 
 **Alternatives rejected.** *Treat "we need to verify on the TV" as implicit permission* — that is exactly the
 reading the owner rejected; the verification can wait for his word. *Ask in every session before uploading* —
 the ask is the rule, not a formality: the agent proposes, the owner decides.
+
+---
+
+## 0054 — The rail's return is one short transition, the same length from any card (2026-11-30)
+
+**Context.** ADR 0052 replaced the failed scroll with an instant strip rebuild. On the simulator the owner saw the
+behaviour work but called it jerky: the rail appeared at its start with no transition at all. He asked for a
+smooth return that does **not** stretch with distance. A true flight across the rail stays impossible for the
+reason 0052 records: cards past the lazy window do not exist, so there is no scroll to animate.
+
+**Decision.**
+
+- The rebuild is animated as a whole: the outgoing strip slides 80 pt to the trailing side while fading out, the
+  incoming one arrives from the leading side, fading in. Direction reads as "back"; nothing travels across the
+  cards.
+- **One duration, 0.24 s, ease-out**, held in `HomeRail.returnTransitionDuration` with a comment that it is not
+  derived from the distance: the strip is replaced rather than scrolled, so the second card and the sixtieth cost
+  the same. That is the owner's requirement, and the reason a distance-proportional easing was rejected.
+- Focus is assigned in the animation's completion, not beside it: the incoming strip lands already focused on
+  poster 0 instead of flashing unfocused or pulling focus off a card that is on its way out.
+- `accessibilityReduceMotion` keeps the instant rebuild with the one-turn focus hop of ADR 0052.
+
+**Consequences.**
+
+- The rail never keeps the viewer waiting, whatever the walk; the motion is a dissolve-and-slide, not a scroll,
+  which is the honest shape of "go home" in a lazy strip.
+- The animation runs on every return, including a one-card step back, where a real scroll might have looked more
+  natural. Uniformity was chosen over a second code path that guesses whether the first poster is still built.
+- Unverified: how the 80 pt slide reads at the 150 % poster scale, and whether the rebuilt `LazyHStack` flashes on
+  real hardware. Both are watchable only on the owner's television.
+- Proven in the simulator: `HomeRailBackUITests` 4/4, `HomeUITests` 9/9, `RailGeometryUITests` 3/3; a temporary
+  probe showed focus arriving at 0.746 s after the Menu press, consistent with the 0.24 s completion rather than a
+  next-tick rebuild.
+
+**Alternatives rejected.** *Animate `ScrollViewReader.scrollTo`* — it cannot reach a poster that is not built
+(ADR 0052). *Distance-proportional easing* — exactly what the owner ruled out. *Stepped scrolling to nearby
+anchors* — a visible cascade and a duration that grows with the walk. *Leave it instant* — rejected by the owner.

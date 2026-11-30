@@ -223,6 +223,11 @@
       accessibility tree instead of four cards, which is the distance that reproduced the owner's report.
       Build `202611301429` (`c4a77c1`, `VALID`) is the one to check on the television: the near Back, the far
       Back across the lazy window, and whether the rebuilt strip flashes.
+      **Animated 2026-11-30 (ADR 0054):** the instant rebuild looked jerky on the simulator, so the identity
+      change now carries an asymmetric 80 pt slide with a fade, **0.24 s, ease-out, the same from any card** — the
+      strip is replaced rather than scrolled, so the duration cannot grow with the walk. Focus is assigned in the
+      animation's completion so the incoming strip lands focused; `accessibilityReduceMotion` keeps the instant
+      rebuild. `HomeRailBackUITests` 4/4, `HomeUITests` 9/9, `RailGeometryUITests` 3/3.
 - [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
       24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
       H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic

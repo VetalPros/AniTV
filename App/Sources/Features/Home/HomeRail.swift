@@ -54,6 +54,16 @@ struct HomeRail: View {
     /// Bumped by ``returnToStart()``. It identifies the horizontal strip, and a new identity is a strip whose
     /// content starts at the leading edge again — the only way back to a poster the lazy stack has thrown away.
     @State private var stripGeneration = 0
+    /// Reduce Motion turns the return into an instant rebuild, as it does everywhere else in the app.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// How long the rebuilt strip takes to slide in and out. Deliberately **not** derived from the distance the
+    /// viewer walked: the strip is replaced rather than scrolled, so the return costs the same 0.24 s from the
+    /// second card as from the sixtieth, which is the owner's requirement (ADR 0052).
+    private static let returnTransitionDuration: Double = 0.24
+    /// Sideways travel of the transition, in points. The old strip leaves to the right and the new one arrives
+    /// from the left, so the movement reads as «back» without being a flight across dozens of posters.
+    private static let returnSlideOffset: CGFloat = 80
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -100,6 +110,10 @@ struct HomeRail: View {
     /// that exists, so a new strip — one which starts at its leading edge with poster 0 built — is both the
     /// scroll and the thing the focus engine needs. A `ScrollViewReader` around it would promise something it
     /// cannot deliver on the far cards, so there is none.
+    ///
+    /// The identity change carries an asymmetric transition: the outgoing strip slides right and fades out, the
+    /// incoming one slides in from the left and fades in. It is the same short animation whatever the distance,
+    /// because nothing travels across the cards — only the strip's identity changes.
     private var rail: some View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: DesignTokens.railSpacing) {
@@ -124,6 +138,12 @@ struct HomeRail: View {
         .scrollClipDisabled()
         .accessibilityIdentifier(railIdentifier)
         .id(stripGeneration)
+        .transition(
+            .asymmetric(
+                insertion: .offset(x: -Self.returnSlideOffset).combined(with: .opacity),
+                removal: .offset(x: Self.returnSlideOffset).combined(with: .opacity)
+            )
+        )
     }
 
     /// One poster. Every card except the first answers Menu by going back to the start of the rail; the first
@@ -188,13 +208,22 @@ struct HomeRail: View {
         focusedCard = nil
         // `ScrollViewReader.scrollTo(0)` cannot reach a poster the lazy stack has torn down — measured on the
         // owner's television and in the simulator from the seventh card on, where it did not scroll at all.
-        // A new identity is a strip whose content starts at the leading edge, with poster 0 built, and it is
-        // instant: nothing animates, and the panel lives outside the strip, so it never flickers.
-        stripGeneration += 1
-        // One main-actor turn later the new strip has been committed, so poster 0 is in the tree and can take
-        // focus. Without the hop the assignment names a view that does not exist yet and is silently dropped.
-        Task { @MainActor in
-            focusedCard = 0
+        // A new identity is a strip whose content starts at the leading edge, with poster 0 built.
+        if reduceMotion {
+            // Reduce Motion: no slide, the new strip is simply there. The focus assignment still waits one
+            // main-actor turn, because the strip has to be committed before it can name a card inside it.
+            stripGeneration += 1
+            Task { @MainActor in
+                focusedCard = 0
+            }
+        } else {
+            withAnimation(.easeOut(duration: Self.returnTransitionDuration)) {
+                stripGeneration += 1
+            } completion: {
+                // The incoming strip takes focus only once the transition ends, so it does not flash unfocused
+                // (or steal focus mid-slide from a card that is on its way out).
+                focusedCard = 0
+            }
         }
     }
 
