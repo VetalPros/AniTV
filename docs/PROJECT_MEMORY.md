@@ -221,6 +221,8 @@
       (`.id(stripGeneration)`) so it starts at the leading edge with poster 0 built, then focuses it one
       main-actor turn later; `ScrollViewReader` is gone. The UI test walks until the starting card leaves the
       accessibility tree instead of four cards, which is the distance that reproduced the owner's report.
+      Build `202611301429` (`c4a77c1`, `VALID`) is the one to check on the television: the near Back, the far
+      Back across the lazy window, and whether the rebuilt strip flashes.
 - [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
       24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
       H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic
