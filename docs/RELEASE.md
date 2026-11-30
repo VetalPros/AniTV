@@ -111,15 +111,18 @@ yourself to a group, install the TestFlight app on the Apple TV, sign in with th
 To see whether the upload was accepted without waiting for the UI:
 
 ```bash
-xcrun altool --list-apps --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER" \
-  --p8-file-path "$APPLE_P8_PATH"          # the app record and its App Store version state
-xcrun altool --build-status --platform appletvos --apple-id <App Store app id> \
-  --bundle-version <build> --bundle-short-version-string <marketing version> \
-  --apiKey ... --apiIssuer ... --p8-file-path ...
+python3 scripts/asc.py builds                # every recent build with its processing state
+python3 scripts/asc.py certificates          # what the team holds, and when it expires
 ```
 
-The App Store Connect API works too (`GET /v1/builds?filter[app]=<id>`); the JWT it needs is ES256 and has
-to be signed with the same `.p8`.
+`scripts/asc.py` signs its own ES256 token with the `.p8`, so it needs `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`
+and the key at `APPLE_P8_PATH` (default `~/private_keys/AuthKey_<key id>.p8`). It reads the same environment as
+the release script, and it also issues the certificate and profile of the accountless route below
+(`certificate`, `profile`).
+
+`processingState` is what "has Apple finished with the package" means: `PROCESSING` turns into `VALID` within
+minutes to an hour, and `INVALID` carries a message in App Store Connect. Do not reach for
+`xcrun altool --build-status` — it wants a `--delivery-id` from the upload, which the Xcode route does not print.
 
 ---
 
