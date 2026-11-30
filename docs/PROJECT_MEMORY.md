@@ -244,7 +244,8 @@
       rail now scrolls to a 1 pt landmark that lives in the strip's background, outside the lazy stack, while
       focus waits on a 2 pt hidden button beside the strip; the flight is one 0.25 s `easeOut` whatever the
       distance, the focus write waits for it plus a frame and repeats three times. `HomeRailBackUITests` is now 8
-      tests — 20 cards, both lower rails and the schedule tile — all green.
+      tests — 20 cards, both lower rails and the schedule tile — all green. Build `202611301714` (`6a884e6`,
+      `VALID`) is the one to check on the television, together with the frame-rate work.
 - [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
       24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
       H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic
