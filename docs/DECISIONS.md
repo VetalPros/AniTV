@@ -1889,3 +1889,29 @@ one that runs, not the near one that passed by accident.
 all, so there is nothing to focus. *Waiting a fixed time for the lazy stack* — the same race with a timer, and a
 number nobody can justify. *An animated scroll from the far end* — sixty posters wide, and it still ends on a
 card the stack may not have built.
+
+---
+
+## 0053 — A build goes to TestFlight only when the owner asks for one (2026-11-30)
+
+**Context.** ADR 0049 wrote that uploading and checking are routine "once the owner has asked for the build to
+go out", and that sentence was read broadly: three builds were uploaded in one session — the frame-rate work,
+the rail's Back, and the fix for that Back — because each looked finished and each wanted a check on the
+television. The owner answered plainly: upload only when he has explicitly asked (2026-11-30).
+
+**Decision.** `scripts/release-testflight.sh` runs only on an explicit request for that build. A finished feature,
+a regression that "needs checking on the hardware", the end of a session and the fact that a previous build was
+wanted are all **not** permission. Checking an already-uploaded build (`python3 scripts/asc.py builds`,
+`... certificates`) stays unrestricted: it reads Apple's state and changes nothing. `AGENTS.md` §2.1 and
+`docs/RELEASE.md` §0 now say this in those words.
+
+**Consequences.**
+
+- The loop keeps its five steps, but step 3 has a gate in front of it that is the owner's, not the agent's.
+- A session that finishes work says so and stops; the build that carries it exists when the owner asks.
+- Nothing about the route changes: the accountless API-key export, the certificate and the profile stay as ADR
+  0049 describes.
+
+**Alternatives rejected.** *Treat "we need to verify on the TV" as implicit permission* — that is exactly the
+reading the owner rejected; the verification can wait for his word. *Ask in every session before uploading* —
+the ask is the rule, not a formality: the agent proposes, the owner decides.

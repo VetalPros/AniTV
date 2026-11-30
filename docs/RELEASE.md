@@ -31,8 +31,10 @@ Run all five steps; a build is not delivered until step 5.
 5. **Record it** — the build number and the commit it was archived from go into `docs/PROJECT_MEMORY.md`,
    then the owner is told the number.
 
-Nothing in this loop needs the owner's confirmation once he has asked for the build: uploads and status checks
-are routine (ADR 0049). The App Store Connect record, the testers and the agreements are the owner's.
+Step 3 happens only when the owner explicitly asks for a build (ADR 0053): a finished feature, a fix that
+"needs checking on the television", or the end of a session are not permission by themselves. Steps 4 and 5 are
+always allowed for a build that is already uploaded — asking Apple what it thinks costs nothing. The App Store
+Connect record, the testers and the agreements are the owner's.
 
 ---
 

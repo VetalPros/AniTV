@@ -48,12 +48,13 @@ signing/app-store credentials live (never in the repository) and which failures 
      decision and no provisioning behind it. Never write code that silently depends on such an entitlement.
    - Distribution goes through TestFlight: `docs/RELEASE.md` is the checklist, `scripts/release-testflight.sh`
      the repeatable command, and the App Store Connect record is the owner's to create.
-   - **Uploading and checking are routine** (ADR 0049): `scripts/release-testflight.sh` uploads, and
-     `python3 scripts/asc.py builds` answers "has Apple processed it" (`PROCESSING` → `VALID`). Neither needs
-     the owner's confirmation once he has asked for the build to go out; it is the same standing permission as
-     running the tests. Signing does **not** need an account in Xcode: the distribution certificate and the
-     profile `AniTV App Store` live on this machine (see `docs/RELEASE.md` §2), and the script picks the
-     accountless route whenever `APPLE_API_KEY_ID` is in the environment.
+   - **Upload only when the owner explicitly asks for a build** (ADR 0053, narrowing ADR 0049): a finished
+     feature or "it needs checking on the television" is not permission by itself. Ask, then run
+     `scripts/release-testflight.sh`. **Checking** a build that is already uploaded is always allowed —
+     `python3 scripts/asc.py builds` answers "has Apple processed it" (`PROCESSING` → `VALID`). Signing does
+     **not** need an account in Xcode: the distribution certificate and the profile `AniTV App Store` live on
+     this machine (see `docs/RELEASE.md` §2), and the script picks the accountless route whenever
+     `APPLE_API_KEY_ID` is in the environment.
 2. **No secrets in the repository, ever.** No API keys, no `sessionToken`, no credentials, no
    `.p12`, no `.mobileprovision`. The user's session token lives in the **Keychain** only.
    CI runs on public runners with no secrets.
