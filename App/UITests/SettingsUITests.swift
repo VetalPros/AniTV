@@ -46,6 +46,37 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(isOn(persisted), "The opening switch did not turn back off")
     }
 
+    /// Autoplay ships **on**: a fresh install continues to the next episode, turning the switch off must stick
+    /// after the app is gone, and the switch has to be put back because the player tests assume the shipped
+    /// default. The default itself is what the player reads on a first launch, so it is asserted here rather
+    /// than only in the Kit.
+    @MainActor
+    func testAutoplaySwitchStartsOnFlipsAndSurvivesRelaunch() {
+        continueAfterFailure = false
+        let app = launch(reset: true)
+        openSettings(in: app)
+
+        let autoplay = app.descendants(matching: .any).matching(identifier: "settings.autoplay").firstMatch
+        XCTAssertTrue(autoplay.waitForExistence(timeout: screenTimeout), "No autoplay switch in the settings tab")
+        XCTAssertTrue(isOn(autoplay), "A fresh install should start the next episode by itself")
+        attach(app, named: "settings-autoplay-on")
+
+        XCTAssertTrue(flip(autoplay, in: app), "The autoplay switch never took focus")
+        XCTAssertFalse(isOn(autoplay), "The autoplay switch did not turn off")
+
+        app.terminate()
+        let relaunched = launch(reset: false)
+        openSettings(in: relaunched)
+        let persisted = relaunched.descendants(matching: .any)
+            .matching(identifier: "settings.autoplay").firstMatch
+        XCTAssertTrue(persisted.waitForExistence(timeout: screenTimeout), "The settings tab lost its switches")
+        XCTAssertFalse(isOn(persisted), "The autoplay switch did not survive a relaunch")
+
+        // Leave the app as it was found: the other suites assume the shipped default.
+        XCTAssertTrue(flip(persisted, in: relaunched), "The autoplay switch never took focus after relaunch")
+        XCTAssertTrue(isOn(persisted), "The autoplay switch did not turn back on")
+    }
+
     /// A fresh install must show 130 % — the shipped default — and that default must reach «Главная» with the
     /// geometry the scale promises (130 % is a 317 pt tile, interpolated between the pinned 244 and 366 pt
     /// edges). Choosing another step must be honoured and survive a relaunch.

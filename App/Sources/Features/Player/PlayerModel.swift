@@ -4,13 +4,14 @@ import Foundation
 import Observation
 import os
 
-/// Owns the `AVPlayer` for one playback session: skip-intro detection, failure surfacing and
-/// teardown. Playback *resolution* already happened on the detail screen, so this type never talks
-/// to the network and never builds URLs.
+/// Owns the `AVPlayer` for one playback session: skip-intro detection, episode switching, autoplay,
+/// failure surfacing and teardown. Playback *resolution* already happened on the detail screen, so this
+/// type never talks to the network and never builds URLs from scratch: switching to a neighbouring
+/// episode reuses the episode list the request carries.
 @MainActor
 @Observable
 final class PlayerModel {
-    private static let logger = Logger(subsystem: "tv.anitv.client", category: "Player")
+    static let logger = Logger(subsystem: "tv.anitv.client", category: "Player")
 
     /// Playhead polling cadence. Half a second is the coarsest interval that still hides an intro
     /// within a comfortable margin of its first frame.
@@ -24,18 +25,25 @@ final class PlayerModel {
     /// survive a crash and long enough not to write on every poll.
     private static let progressSaveInterval: TimeInterval = 5
 
-    let request: PlaybackRequest
+    /// The episode in the player and the release's playable list it is switched from.
+    var request: PlaybackRequest
     let player: AVPlayer
 
     /// Every quality the episode offers, best first. Switching replaces the item instead of
     /// starting a new session, so the playhead survives it.
-    let sources: [PlaybackSource]
+    var sources: [PlaybackSource]
 
     /// Quality of the item currently in the player; starts as the one the detail screen resolved.
-    private(set) var selectedQuality: StreamQuality
+    var selectedQuality: StreamQuality
+
+    /// Whether the stream in the player has reached its end and no episode replaced it.
+    ///
+    /// Autoplay decides what happens at that moment; the flag also lets a UI test tell "the episode
+    /// ended and nothing followed" from "the episode simply has not ended yet".
+    var hasReachedEnd = false
 
     /// The skip segment the playhead currently sits inside, or `nil` when no button should exist.
-    private(set) var activeSkip: SkipTimecode?
+    var activeSkip: SkipTimecode?
 
     /// What the hint offers for a segment.
     enum SkipAction: Equatable {
@@ -55,32 +63,33 @@ final class PlayerModel {
     ///
     /// Changing them in another tab while the player is open is deliberately out of scope: the player would
     /// have to re-evaluate a segment it has already passed.
-    @ObservationIgnored private let settings: PlaybackSettings
+    @ObservationIgnored let settings: PlaybackSettings
 
     /// How long a hint lives before it disappears on its own.
     @ObservationIgnored private let hintLifetime: Duration
 
     /// Segment whose hint already had its turn (pressed, expired, or auto-skipped).
-    @ObservationIgnored private var handledSegmentKey: String?
+    @ObservationIgnored var handledSegmentKey: String?
 
     /// Task that hides the current hint when its lifetime runs out.
     @ObservationIgnored private var hintExpiryTask: Task<Void, Never>?
 
     /// Localised player failure (technical cause kept separate from UI copy). `nil` while healthy.
-    private(set) var playbackError: String?
+    var playbackError: String?
 
-    /// Every skippable range of the episode, resolved once because the episode never changes.
-    @ObservationIgnored private let timecodes: [SkipTimecode]
+    /// Every skippable range of the current episode, resolved when it is put in the player.
+    @ObservationIgnored var timecodes: [SkipTimecode]
 
     /// Where the position is persisted; injected so tests and previews can use a fake.
     @ObservationIgnored private let progressStore: PlaybackProgressStoring
 
     /// When the position was written last, so the periodic observer writes at most every
     /// ``progressSaveInterval`` seconds.
-    @ObservationIgnored private var lastSavedAt = Date.distantPast
+    @ObservationIgnored var lastSavedAt = Date.distantPast
 
     @ObservationIgnored private var timeObserver: Any?
-    @ObservationIgnored private var statusObservation: NSKeyValueObservation?
+    @ObservationIgnored var statusObservation: NSKeyValueObservation?
+    @ObservationIgnored var endObserver: NSObjectProtocol?
 
     init(
         request: PlaybackRequest,
@@ -133,6 +142,7 @@ final class PlayerModel {
 
     func start() {
         addPlayheadObserver()
+        addEndObserver()
         if let startAt = startPosition, startAt > 0 {
             player.seek(
                 to: CMTime(seconds: startAt, preferredTimescale: 600),
@@ -157,27 +167,14 @@ final class PlayerModel {
         }
         statusObservation?.invalidate()
         statusObservation = nil
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
         hintExpiryTask?.cancel()
         hintExpiryTask = nil
         hint = nil
         Self.logger.info("Playback stopped")
-    }
-
-    /// Position the player should start at: the UI-test override when present, otherwise the request's.
-    ///
-    /// The opening/ending overrides resolve against this episode's own timecodes, so a test can watch a
-    /// segment that starts twenty minutes into the episode without scrubbing there.
-    private var startPosition: TimeInterval? {
-        if let seconds = PlayerTestOverrides.startAt() {
-            return seconds
-        }
-        if PlayerTestOverrides.startsAtOpening() {
-            return timecodes.first { $0.kind == .opening }.map { $0.start + 2 } ?? request.startAt
-        }
-        if PlayerTestOverrides.startsAtEnding() {
-            return timecodes.first { $0.kind == .ending }.map { $0.start + 2 } ?? request.startAt
-        }
-        return request.startAt
     }
 
     // MARK: Progress
@@ -194,7 +191,7 @@ final class PlayerModel {
     /// The position is stored as it is, even when the Kit's ``PlaybackProgress/isResumable`` would
     /// refuse it: the detail screen decides whether to offer «Продолжить», and an unfinished episode
     /// keeps an honest record of where it stopped.
-    private func saveProgress(at playhead: Double) {
+    func saveProgress(at playhead: Double) {
         guard playhead.isFinite, playhead > 0 else { return }
         let progress = PlaybackProgress(
             releaseAlias: request.releaseAlias,
@@ -230,7 +227,9 @@ final class PlayerModel {
             Self.logger.info("Skipped \(String(describing: skip.kind), privacy: .public) segment")
         case .nextEpisode:
             Self.logger.info("Next episode requested from the hint")
-            onNextEpisode?()
+            // The same switch the transport bar performs: the player is not dismissed, so the detail screen
+            // never flashes back between two episodes.
+            playNext()
         }
         hideHint()
     }
@@ -244,9 +243,6 @@ final class PlayerModel {
         )
         player.play()
     }
-
-    /// Called by the screen when the hint's action is "next episode".
-    @ObservationIgnored var onNextEpisode: (@MainActor () -> Void)?
 
     // The hint is never hidden by focus or by presses.
     //
@@ -274,8 +270,9 @@ final class PlayerModel {
     /// Applies the behaviour table to whatever segment the playhead is inside.
     ///
     /// The table lives here, once: an opening with the setting on is skipped silently; otherwise the hint
-    /// appears for ``hintLifetime``; an ending with the setting on is skipped and *then* offers the next
-    /// episode; without the setting the Kit's `EndingOfferResolver` decides which action to offer.
+    /// appears for ``hintLifetime``; an ending with the setting on is skipped, and the next episode is offered
+    /// only when autoplay is off (with it on, the end of the file starts that episode by itself); without the
+    /// setting the Kit's `EndingOfferResolver` decides which action to offer.
     private func updateSkip(for playhead: Double) {
         let skip = TimecodeResolver.activeSkip(for: timecodes, playhead: playhead)
         activeSkip = skip
@@ -309,14 +306,21 @@ final class PlayerModel {
                 handledSegmentKey = key
                 seekPast(skip)
                 activeSkip = nil
-                if request.nextEpisode != nil {
+                // Skipping the credits lands on the end of the file. With autoplay on, the next episode is
+                // started by that end event, so an offer would only compete with it.
+                if request.nextEpisode != nil, !settings.autoplaysNextEpisode {
                     // The credits stop the picture; what the viewer wants next is the following episode.
                     show(.nextEpisode)
                     Self.logger.info("Auto-skipped the ending, offering the next episode")
                 } else {
                     hideHint()
-                    Self.logger.info("Auto-skipped the ending without a next episode")
+                    Self.logger.info("Auto-skipped the ending without an offer")
                 }
+                return
+            }
+            // The next episode starts by itself at the end of this one, so the player does not ask for it.
+            guard offer != .nextEpisode || !settings.autoplaysNextEpisode else {
+                hideHint()
                 return
             }
             show(offer == .nextEpisode ? .nextEpisode : .skip(skip))
@@ -345,7 +349,7 @@ final class PlayerModel {
         }
     }
 
-    private func hideHint() {
+    func hideHint() {
         hintExpiryTask?.cancel()
         hintExpiryTask = nil
         hint = nil
@@ -362,7 +366,7 @@ final class PlayerModel {
     // MARK: Failure handling
 
     /// `AVPlayerItem.status` changes on a framework thread, hence the hop back to the main actor.
-    private func observeStatus(of item: AVPlayerItem) {
+    func observeStatus(of item: AVPlayerItem) {
         statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             guard item.status == .failed else { return }
             let description = item.error?.localizedDescription

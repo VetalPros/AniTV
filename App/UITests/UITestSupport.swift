@@ -21,6 +21,14 @@ enum UITestLaunchArguments {
     static let pickEpisodeWithOpening = "-uiTestingPickEpisodeWithOpening"
     /// Makes the picker start on an episode whose ending runs into the end of the file.
     static let pickEpisodeWithShortEnding = "-uiTestingPickEpisodeWithShortEnding"
+    /// Makes the picker start on an episode with both a previous and a next episode.
+    static let pickEpisodeWithNeighbors = "-uiTestingPickEpisodeWithNeighbors"
+    /// Makes the picker start on the last playable episode of the release.
+    static let pickLastEpisode = "-uiTestingPickLastEpisode"
+    /// Starts playback a few seconds before the end of the episode, so a test can watch the real end.
+    static let startNearEndKey = "-uiTestingStartNearEnd"
+    /// Exposes the episode the player is running as an invisible accessibility element.
+    static let playerProbe = "-uiTestingPlayerProbe"
 
     /// Restores both playback switches to their shipped defaults at launch.
     static let resetSettings = "-uiTestingResetSettings"
@@ -43,6 +51,17 @@ enum UITestLaunchArguments {
     /// - Returns: The launch argument and its value, ready to append to a launch-argument list.
     static func hintLifetime(_ seconds: Int) -> [String] {
         [hintLifetimeKey, String(seconds)]
+    }
+
+    /// Starts playback `seconds` before the end of the episode.
+    ///
+    /// The end event itself is real; only the way there is shortened, the same way `startAtOpening` shortens the
+    /// way to an opening. Reaching a real end by playback would take the whole episode.
+    ///
+    /// - Parameter seconds: Seconds of tail to leave.
+    /// - Returns: The launch argument and its value.
+    static func startNearEnd(_ seconds: Int) -> [String] {
+        [startNearEndKey, String(seconds)]
     }
 }
 

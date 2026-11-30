@@ -18,6 +18,18 @@ enum PlayerTestOverrides {
     static let hintLifetimeArgument = "-uiTestingHintLifetime"
     /// Launch argument that starts playback two seconds into the episode's ending.
     static let startAtEndingArgument = "-uiTestingStartAtEnding"
+    /// Launch argument with the number of seconds before the end to start playback from.
+    ///
+    /// Reaching the end of a real episode takes the whole episode. Autoplay is decided by the real
+    /// `AVPlayerItemDidPlayToEndTime` of the real stream, so the test only shortens the way there: it starts the
+    /// stream a few seconds before its end and lets it play out. Nothing about the end event is simulated.
+    static let startNearEndArgument = "-uiTestingStartNearEnd"
+    /// Launch argument that makes the picker start on an episode with both a previous and a next episode.
+    static let pickEpisodeWithNeighborsArgument = "-uiTestingPickEpisodeWithNeighbors"
+    /// Launch argument that makes the picker start on the last playable episode of the release.
+    static let pickLastEpisodeArgument = "-uiTestingPickLastEpisode"
+    /// Launch argument that exposes the episode the player is running to the UI tests.
+    static let probeArgument = "-uiTestingPlayerProbe"
 
     /// Position the app should start playback at, when the argument is present and valid.
     ///
@@ -79,5 +91,44 @@ enum PlayerTestOverrides {
     /// - Returns: `true` when the ending argument is present.
     static func startsAtEnding(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
         arguments.contains(startAtEndingArgument)
+    }
+
+    /// How long before the end playback should start, when the test asks for it.
+    ///
+    /// - Parameter arguments: Process arguments; injectable for tests.
+    /// - Returns: Seconds of tail to keep, or `nil` for the request's own position.
+    static func startNearEnd(arguments: [String] = ProcessInfo.processInfo.arguments) -> TimeInterval? {
+        guard let index = arguments.firstIndex(of: startNearEndArgument),
+              arguments.indices.contains(index + 1),
+              let value = TimeInterval(arguments[index + 1]),
+              value >= 0
+        else {
+            return nil
+        }
+        return value
+    }
+
+    /// Whether the picker should prefer an episode with both neighbours.
+    ///
+    /// - Parameter arguments: Process arguments; injectable for tests.
+    /// - Returns: `true` when the argument is present.
+    static func picksEpisodeWithNeighbors(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        arguments.contains(pickEpisodeWithNeighborsArgument)
+    }
+
+    /// Whether the picker should prefer the last playable episode.
+    ///
+    /// - Parameter arguments: Process arguments; injectable for tests.
+    /// - Returns: `true` when the argument is present.
+    static func picksLastEpisode(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        arguments.contains(pickLastEpisodeArgument)
+    }
+
+    /// Whether the player should expose the episode it is running to the accessibility tree.
+    ///
+    /// - Parameter arguments: Process arguments; injectable for tests.
+    /// - Returns: `true` when the probe argument is present.
+    static func exposesProbe(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        arguments.contains(probeArgument)
     }
 }

@@ -5,16 +5,12 @@ import SwiftUI
 /// detail screen.
 struct PlayerScreen: View {
     @Environment(\.dismiss) private var dismiss
-    /// Episode, source and the release's next episode, resolved by the detail screen.
+    /// Episode, source and the release's playable episode list, resolved by the detail screen.
     private let request: PlaybackRequest
-    /// Asked when the hint offers the next episode; the detail screen owns that navigation, exactly like the
-    /// episode picker.
-    private let onNextEpisode: () -> Void
     @State private var model: PlayerModel?
 
-    init(request: PlaybackRequest, onNextEpisode: @escaping () -> Void = {}) {
+    init(request: PlaybackRequest) {
         self.request = request
-        self.onNextEpisode = onNextEpisode
     }
 
     var body: some View {
@@ -25,6 +21,7 @@ struct PlayerScreen: View {
             if let model {
                 player(for: model)
                 failureOverlay(for: model)
+                episodeProbe(for: model)
             }
         }
         .task {
@@ -50,6 +47,10 @@ struct PlayerScreen: View {
             qualities: model.sources.map(\.quality),
             selectedQuality: model.selectedQuality,
             onSelectQuality: model.selectQuality,
+            canPlayPrevious: model.canPlayPrevious,
+            canPlayNext: model.canPlayNext,
+            onPlayPrevious: model.playPrevious,
+            onPlayNext: model.playNext,
             hint: model.hint,
             onHintAction: model.performHintAction
         )
@@ -64,11 +65,23 @@ struct PlayerScreen: View {
         guard model == nil else { return }
         let settings = await PlaybackSettingsStore().load()
         let created = PlayerModel(request: request, settings: settings)
-        created.onNextEpisode = { [onNextEpisode] in
-            onNextEpisode()
-        }
         model = created
         created.start()
+    }
+
+    /// Invisible marker a UI test reads to see which episode the player is running.
+    ///
+    /// The same shape as `RefreshProbe`: it carries the state in its accessibility value, draws nothing and is
+    /// only built when a test asks for it, so it can never reach a television in production.
+    @ViewBuilder
+    private func episodeProbe(for model: PlayerModel) -> some View {
+        if PlayerTestOverrides.exposesProbe() {
+            PlayerEpisodeProbe(
+                ordinal: model.request.episode.ordinal,
+                title: model.request.episodeTitle,
+                hasReachedEnd: model.hasReachedEnd
+            )
+        }
     }
 
     @ViewBuilder

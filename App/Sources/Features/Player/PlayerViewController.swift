@@ -6,15 +6,22 @@ import UIKit
 
 /// Thin SwiftUI wrapper around the system `AVPlayerViewController`.
 ///
-/// The transport UI, scrubbing, info panel and remote handling stay first-party; the app only
-/// supplies the player and one extra entry — the quality menu — through the sanctioned
-/// `transportBarCustomMenuItems` hook.
+/// The transport UI, scrubbing, info panel and remote handling stay first-party; the app only supplies the
+/// player and its own entries — the quality menu and the previous/next episode controls — through the
+/// sanctioned `transportBarCustomMenuItems` hook.
 struct PlayerViewController: UIViewControllerRepresentable {
     let player: AVPlayer
     /// Every quality of the episode, best first.
     let qualities: [StreamQuality]
     let selectedQuality: StreamQuality
     let onSelectQuality: (StreamQuality) -> Void
+    /// Whether the release has an episode on either side of this one.
+    let canPlayPrevious: Bool
+    /// Whether another episode follows this one.
+    let canPlayNext: Bool
+    /// Switches to the neighbouring episode without leaving the player.
+    let onPlayPrevious: () -> Void
+    let onPlayNext: () -> Void
     /// Hint to show, `nil` when it has to stay out of the way.
     let hint: PlayerModel.SkipAction?
     /// Acts on the hint: seek past the segment, or hand over to the next episode.
@@ -115,15 +122,67 @@ struct PlayerViewController: UIViewControllerRepresentable {
             controller.applyMenuItems()
         }
 
-        /// One `UIMenu` with an action per stream.
+        /// One `UIMenu` with an action per stream, flanked by one `UIAction` per neighbouring episode.
         ///
-        /// Two shapes of the same data behave differently here, and only this one is usable: a list of
-        /// flat `UIAction`s is drawn as unlabelled circles that the focus engine never reaches, while a
-        /// single `UIMenu` becomes a real transport-bar button that opens the system popup
+        /// Two shapes of the same data behave differently here, and only this one is usable for the quality
+        /// list: a list of flat `UIAction`s is drawn as unlabelled circles that the focus engine never reaches,
+        /// while a single `UIMenu` becomes a real transport-bar button that opens the system popup
         /// (ADR 0016, superseding ADR 0014).
+        ///
+        /// The episode controls are plain `UIAction`s with an SF Symbol image and no title on screen: the bar
+        /// draws them from the image alone, exactly like the system's own skip glyphs, and reads the title to
+        /// VoiceOver. One press starts the neighbour — there is no popup to open, because there is nothing to
+        /// choose between.
         private static func payload(
             from representable: PlayerViewController
-        ) -> (menu: UIMenu, signature: String) {
+        ) -> (items: [UIMenuElement], signature: String) {
+            var items: [UIMenuElement] = []
+            if representable.canPlayPrevious {
+                items.append(
+                    episodeAction(
+                        title: String(localized: "player.previousEpisode"),
+                        systemImage: "backward.end",
+                        action: representable.onPlayPrevious
+                    )
+                )
+            }
+            if representable.canPlayNext {
+                items.append(
+                    episodeAction(
+                        title: String(localized: "player.nextEpisode"),
+                        systemImage: "forward.end",
+                        action: representable.onPlayNext
+                    )
+                )
+            }
+            items.append(qualityMenu(from: representable))
+
+            let signature = representable.qualities.map(\.rawValue).joined(separator: ",")
+                + "@\(representable.selectedQuality.rawValue)"
+                + "|previous:\(representable.canPlayPrevious)"
+                + "|next:\(representable.canPlayNext)"
+            return (items, signature)
+        }
+
+        /// A transport-bar button that starts the previous or next episode on one press.
+        ///
+        /// - Parameters:
+        ///   - title: VoiceOver label; tvOS never draws it.
+        ///   - systemImage: SF Symbol drawn in the bar — the system's own skip-to-previous/next glyph.
+        ///   - action: Switch performed by the player.
+        /// - Returns: The action, ready to be placed in `transportBarCustomMenuItems`.
+        private static func episodeAction(
+            title: String,
+            systemImage: String,
+            action: @escaping () -> Void
+        ) -> UIAction {
+            UIAction(title: title, image: UIImage(systemName: systemImage)) { _ in
+                action()
+            }
+        }
+
+        /// The quality entry: one `UIMenu` whose image is the running quality.
+        private static func qualityMenu(from representable: PlayerViewController) -> UIMenu {
             let actions = representable.qualities.map { quality in
                 UIAction(
                     title: "\(quality.rawValue)p",
@@ -132,14 +191,11 @@ struct PlayerViewController: UIViewControllerRepresentable {
                     representable.onSelectQuality(quality)
                 }
             }
-            let menu = UIMenu(
+            return UIMenu(
                 title: String(localized: "player.quality.menu"),
                 image: badge(for: representable.selectedQuality),
                 children: actions
             )
-            let signature = representable.qualities.map(\.rawValue).joined(separator: ",")
-                + "@\(representable.selectedQuality.rawValue)"
-            return (menu, signature)
         }
 
         /// The transport bar draws its entry from the image alone — the title only reaches VoiceOver —
@@ -173,7 +229,7 @@ final class QualityPlayerViewController: AVPlayerViewController {
 
     private static let settleTicks = 6
 
-    var menuProvider: (() -> (menu: UIMenu, signature: String))?
+    var menuProvider: (() -> (items: [UIMenuElement], signature: String))?
 
     // Called when focus enters or leaves the custom overlay.
 
@@ -238,7 +294,7 @@ final class QualityPlayerViewController: AVPlayerViewController {
         // While the bar is being built the entry is re-applied unconditionally; afterwards only when
         // what it shows changed, so the menu does not close under the viewer's finger.
         guard remainingTicks > 0 || payload.signature != appliedSignature else { return }
-        transportBarCustomMenuItems = [payload.menu]
+        transportBarCustomMenuItems = payload.items
         appliedSignature = payload.signature
         if remainingTicks > 0 {
             remainingTicks -= 1

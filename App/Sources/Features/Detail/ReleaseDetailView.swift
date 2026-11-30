@@ -80,16 +80,9 @@ struct ReleaseDetailView: View {
                     await model.refreshResumeProgress()
                     await model.account.loadFavoritesState()
                 }
-                // The player asked for the next episode: the cover is gone, start it right away.
-                if let episode = pendingEpisode {
-                    pendingEpisode = nil
-                    playbackTarget = model.playbackRequest(for: episode)
-                }
             },
             content: { request in
-                PlayerScreen(request: request) {
-                    startNextEpisode(from: request)
-                }
+                PlayerScreen(request: request)
             }
         )
     }
@@ -246,12 +239,5 @@ struct ReleaseDetailView: View {
 
     private func play(_ episode: Episode) {
         playbackTarget = model.playbackRequest(for: episode)
-    }
-
-    /// The player asked for the next episode: the cover closes first, then playback starts again — the same
-    /// path the episode picker uses, so navigation stays in one place.
-    private func startNextEpisode(from request: PlaybackRequest) {
-        pendingEpisode = request.nextEpisode
-        playbackTarget = nil
     }
 }

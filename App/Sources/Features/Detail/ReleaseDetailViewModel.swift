@@ -102,8 +102,16 @@ final class ReleaseDetailViewModel {
             episode: episode,
             source: source,
             startAt: startAt,
-            nextEpisode: nextPlayableEpisode(after: episode)
+            episodes: playableEpisodes
         )
+    }
+
+    /// Episodes of this release that can actually be played, in broadcast order.
+    ///
+    /// The player builds its previous/next controls and its autoplay target from this list, so an
+    /// announced episode without a playlist must not appear in it.
+    var playableEpisodes: [Episode] {
+        episodes.filter { StreamResolver.preferredSource(for: $0) != nil }
     }
 
     /// Episode that follows `episode` in the release and can be played, if any.
@@ -118,9 +126,19 @@ final class ReleaseDetailViewModel {
 
     /// Episode the picker should start on: the one «Продолжить» would resume, otherwise the first playable.
     ///
-    /// A UI test can ask for an episode that actually has an opening (see `PlayerTestOverrides`), because
-    /// whether episode 1 has one is a property of the release, not of the player.
+    /// A UI test can ask for the episode it needs to see (see `PlayerTestOverrides`): one that actually has an
+    /// opening, one whose ending runs into the end of the file, one with an episode on either side, or the
+    /// last one. Which episodes carry those properties is a property of the release, not of the player.
     var pickerInitialEpisodeID: UUID? {
+        if PlayerTestOverrides.picksLastEpisode(), let last = playableEpisodes.last {
+            return last.id
+        }
+        let middle = PlayerTestOverrides.picksEpisodeWithNeighbors()
+            ? playableEpisodes.dropFirst().dropLast().first
+            : nil
+        if let middle {
+            return middle.id
+        }
         let shortEnding = PlayerTestOverrides.picksEpisodeWithShortEnding()
             ? episodes.first(where: { isShortEnding($0) })
             : nil

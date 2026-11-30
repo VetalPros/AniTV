@@ -1,7 +1,7 @@
 import AniLibertyKit
 import SwiftUI
 
-/// «Настройки»: the two playback switches, their explanation, and the size of the posters on «Главная».
+/// «Настройки»: the playback switches, their explanation, and the size of the posters on «Главная».
 ///
 /// Thin on purpose — no networking, no models beyond the stores the Kit already provides. Every change is
 /// written immediately, so leaving the tab by any path keeps it.
@@ -33,14 +33,19 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings.openings")
                     Toggle("settings.endings", isOn: $settings.skipsEndings)
                         .accessibilityIdentifier("settings.endings")
+                    Toggle("settings.autoplay", isOn: $settings.autoplaysNextEpisode)
+                        .accessibilityIdentifier("settings.autoplay")
                 }
                 .padding(.horizontal, DesignTokens.screenInset)
 
-                Text("settings.hint.caption")
-                    .font(DesignTokens.Typography.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: 900, alignment: .leading)
-                    .padding(.horizontal, DesignTokens.screenInset)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("settings.autoplay.caption")
+                    Text("settings.hint.caption")
+                }
+                .font(DesignTokens.Typography.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 900, alignment: .leading)
+                .padding(.horizontal, DesignTokens.screenInset)
 
                 posterSize
 

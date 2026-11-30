@@ -79,7 +79,7 @@ final class DetailAndPlayerUITests: XCTestCase {
         )
         XCTAssertTrue(
             focusInTransportBar(qualityEntry, in: app),
-            "The quality entry is in the transport bar but the remote never focuses it"
+            "The quality entry is in the transport bar but the remote never focuses it: \(app.debugDescription)"
         )
         attach(app, named: "transport-quality-focused")
 
@@ -107,13 +107,17 @@ final class DetailAndPlayerUITests: XCTestCase {
 
     /// Walks the transport bar until `element` holds focus.
     ///
-    /// The bar is a system collection with its own traversal order (timeline, info row, trailing
-    /// buttons), so a single direction is not enough: the cycle below is the sequence that reaches the
-    /// trailing entries in practice.
+    /// The bar is a system collection with its own traversal order (timeline, info row, trailing buttons). The
+    /// custom entries — previous/next episode and the quality menu — sit above it, so the walk starts with Up
+    /// and then moves along the row; how many presses that takes depends on which entry has focus, so it is a
+    /// cycle of presses rather than a fixed path.
     @MainActor
     private func focusInTransportBar(_ element: XCUIElement, in _: XCUIApplication) -> Bool {
-        let cycle: [XCUIRemote.Button] = [.right, .down, .left, .up]
-        for step in 0 ..< cycle.count * 3 {
+        // Up reaches the custom row; the row is walked to the right (previous, next, quality) before Down
+        // returns to the timeline. Right appears three times in the cycle because the entry being focused is
+        // the third one now that the episode controls sit before it.
+        let cycle: [XCUIRemote.Button] = [.up, .right, .right, .right, .down, .left]
+        for step in 0 ..< cycle.count * 5 {
             if element.exists, element.hasFocus {
                 return true
             }

@@ -2,8 +2,9 @@
 import Foundation
 import Testing
 
-/// The two switches behind «Автоматически пропускать опенинги/эндинги». Off by default is the promise that
-/// matters: nobody should lose a piece of an episode to a setting they never touched.
+/// The switches behind «Автоматически пропускать опенинги/эндинги» and «Автоматически включать следующую
+/// серию». Off by default is the promise that matters for the skips: nobody should lose a piece of an episode
+/// to a setting they never touched. Autoplay is the other way round, and its default is asserted here too.
 @Suite("Playback settings")
 struct PlaybackSettingsTests {
     private func store() throws -> PlaybackSettingsStore {
@@ -11,11 +12,12 @@ struct PlaybackSettingsTests {
         return PlaybackSettingsStore(defaults: suite)
     }
 
-    @Test("A fresh install skips nothing")
+    @Test("A fresh install skips nothing and continues to the next episode")
     func defaults() async throws {
         #expect(try await store().load() == .defaults)
         #expect(PlaybackSettings.defaults.skipsOpenings == false)
         #expect(PlaybackSettings.defaults.skipsEndings == false)
+        #expect(PlaybackSettings.defaults.autoplaysNextEpisode)
     }
 
     @Test("Switches survive a round trip")
@@ -41,5 +43,18 @@ struct PlaybackSettingsTests {
         let first = try store()
         await first.save(PlaybackSettings(skipsOpenings: true, skipsEndings: true))
         #expect(try await store().load() == .defaults)
+    }
+
+    @Test("Autoplay can be turned off and the defaults turn it back on")
+    func autoplayRoundTrip() async throws {
+        let store = try store()
+        await store.save(
+            PlaybackSettings(skipsOpenings: false, skipsEndings: false, autoplaysNextEpisode: false)
+        )
+        #expect(await store.load().autoplaysNextEpisode == false)
+
+        // What `-uiTestingResetSettings` writes: the shipped value, not "whatever the key held".
+        await store.save(.defaults)
+        #expect(await store.load().autoplaysNextEpisode)
     }
 }

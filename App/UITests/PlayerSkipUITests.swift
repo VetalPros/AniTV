@@ -124,6 +124,11 @@ final class PlayerSkipUITests: XCTestCase {
             setSwitch(identifier: "settings.endings", on: true, in: app),
             "Could not turn on ending auto-skip"
         )
+        // The offer only exists when autoplay will not continue by itself; a fresh install autoplays.
+        XCTAssertTrue(
+            setSwitch(identifier: "settings.autoplay", on: false, in: app),
+            "Could not turn autoplay off so the ending offer is shown"
+        )
         openFeedAndPlay(in: app)
 
         let hint = element(identifier: "player.skipButton", in: app)
@@ -151,11 +156,15 @@ final class PlayerSkipUITests: XCTestCase {
             "The player did not come back with the next episode"
         )
         Thread.sleep(forTimeInterval: 3)
+        attach(app, named: "player-auto-skip-ending-started")
         XCTAssertTrue(
             setSwitch(identifier: "settings.endings", on: false, in: app),
             "Could not turn ending auto-skip off"
         )
-        attach(app, named: "player-auto-skip-ending-started")
+        XCTAssertTrue(
+            setSwitch(identifier: "settings.autoplay", on: true, in: app),
+            "Could not turn autoplay back on"
+        )
     }
 
     // MARK: Steps
