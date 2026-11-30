@@ -192,6 +192,14 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **The rail panel names one genre, 2026-11-30 (ADR 0046).** The owner compared the build with the official
+      AndroidTV client: that one names a single genre, so `RailInfoPanel` now prints the first entry of the
+      release's `genres` array instead of the comma-joined list. The full list stays on the detail screen and in
+      the catalogue filters. Verified on the live feed that the first entry is the editorial main genre (Ужасы,
+      Романтика, Экшен, …) and that no release shipped an empty array. **Caveat, recorded in the ADR:** the order
+      belongs to the response, not to the release — `/anime/schedule/now` orders genres differently from the feed
+      and the detail screen, so one title can name «Экшен» on «Главная» and «Сейнен» on «Расписание».
+      `HomeUITests.testRailInfoPanelNamesOneGenreOnly` fails if a comma-joined list comes back.
 - [x] **The UI suite is green, 2026-11-30.** Three tests failed for reasons of their own, not because of the
       app. `DetailFocusUITests` re-implemented the detail screen's typography (20 pt, six lines, `lineSpacing` 5)
       to decide whether a synopsis is clipped, while the screen draws 30 pt at three lines and measures with

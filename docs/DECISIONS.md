@@ -1568,3 +1568,37 @@ with, the AndroidTV client, has none of the three.
 **Alternatives rejected.** *Widening `gridSpacing` itself* — fixes the rails by shrinking the six-column grid.
 *Reducing the lift* — it is the platform's effect, and ADR 0042 chose to keep it. *Keeping 150 % with three
 posters visible* — the rail stops reading as a row of posters.
+
+---
+
+## 0046 — The rail panel names one genre, and the endpoints disagree about which (2026-11-30)
+
+**Context.** ADR 0043 gave the rails a caption panel that printed the release's whole genre list («Экшен,
+Фэнтези»). The owner compared the shipped app with the official AndroidTV client side by side: that one names a
+single genre, and at ten-foot distance a list reads as noise next to the rating and the episode range.
+
+**Decision.** The panel prints the **first** entry of the release's `genres` array, in the order the payload
+delivers it, with no sorting and no filtering. An empty array, or a first entry the API left unnamed, drops the
+segment instead of borrowing a later genre. The full list stays on the detail screen and in the catalogue
+filters, where it is the point. Because «Расписание» reuses `HomeRail` → `RailInfoPanel`, both screens change
+together.
+
+**Consequences.**
+
+- Verified on the live feed: the first entry reads as the main genre for all ten releases checked (Ужасы,
+  Романтика, Экшен, Комедия, Сёдзе, Исторический, Драма) — it is editorial order, not alphabetical. No release
+  in the feed or in `/anime/schedule/now` shipped an empty `genres`.
+- **The order is a property of the response, not of the release.** For release 10334 the feed and the detail
+  screen return `[Экшен, Фэнтези, Сейнен]` while `/anime/schedule/now` returns `[Сейнен, Экшен, Фэнтези]`; for
+  10302 the feed says «Романтика» and the schedule says «Сёнен». So the same title can name a different genre on
+  «Главная» and on «Расписание». Making them agree would need a rule the payload cannot supply — either the
+  detail request the panel already makes for the episode range (which would swap the genre ~0.4 s after focus),
+  or a fixed preference list (a guess). Left as is, and recorded here so it is not rediscovered as a bug.
+- `HomeUITests.testRailInfoPanelNamesOneGenreOnly` proves the shape, not the name: every metadata piece except
+  the rating (locale decimal comma) and the freshness phrase (comma before the clock) must be comma-free, so a
+  return to `joined(separator: ", ")` fails. A wrong-but-single genre is not caught — the test cannot read the
+  API.
+
+**Alternatives rejected.** *Keeping the list* — the owner's comparison. *Sorting the genres to make the first
+one stable* — invents an order the service did not choose. *Taking the genre from the detail payload* — see
+above: it trades a cross-screen difference for a visible swap under the focus.
