@@ -192,6 +192,9 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **Build `202611300132` uploaded to TestFlight, 2026-11-30.** Archived from `9155638` by the same Xcode
+      Apple ID route; `.build/release-upload.log` ends with «Upload succeeded». It carries the prefetched episode
+      range and the fixed rail geometry of ADR 0047 — the two bugs the owner recorded on build `202611300015`.
 - [x] **The panel's range is prefetched, and focus no longer moves the rail, 2026-11-30 (ADR 0047).** Two bugs the
       owner recorded on the television. «Серии: 1-9» arrived ~1 s after focus: measured 400–456 ms of dwell plus a
       177–365 ms detail request. The rail now prefetches the details of the cards in and around the visible window
