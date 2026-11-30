@@ -1602,3 +1602,47 @@ together.
 **Alternatives rejected.** *Keeping the list* — the owner's comparison. *Sorting the genres to make the first
 one stable* — invents an order the service did not choose. *Taking the genre from the detail payload* — see
 above: it trades a cross-screen difference for a visible swap under the focus.
+
+---
+
+## 0047 — The panel's episode range is prefetched, and the rail's geometry stops following focus (2026-11-30)
+
+**Context.** The owner installed build `202611300015` on his Apple TV and recorded two bugs. The «Серии: 1-9»
+segment appeared about a second after the focus landed, so the panel visibly filled itself in; and focusing the
+arrow tile «Открыть полное расписание» at the end of «Ожидается сегодня» moved the whole rail upwards.
+
+**Measured, not guessed.** The second was the panel's 400–456 ms dwell plus a 177–365 ms detail request (median
+230); publishing the answer cost under 10 ms. The jump was **not** the tile being shorter than a poster — both
+were 515.5 pt tall. Under the arrow the panel drew one line instead of two, the content was 42 pt shorter, and
+the scroll view, already at the bottom of the page, moved the whole block up by exactly that.
+
+**Decision.**
+
+- `EpisodeRangeStore` gains a bounded prefetch: a rail warms the details of the cards in and just around the
+  visible window (the default rail 8 ahead before focus, 6 ahead on each focus change, always 1 behind for a Back
+  press), at most **3 requests on the wire**, deduplicated by id, sharing the panel's own asks, cancelled when the
+  window moves or the rail disappears, and remembered for the session. A cancelled prefetch is never cached as
+  "no episodes".
+- `RailInfoPanel` asks the cache first: `loaded` paints in the same pass as the title, `inFlight` waits for the
+  request already on the wire instead of spending the dwell again, and only `missing` pays the dwell. The range is
+  stored with the release id it belongs to, so a late answer cannot paint the previous card's range under a new
+  title.
+- The panel's metadata line is **always present and always one line** (`lineLimit(1)`, `minimumScaleFactor(0.8)`),
+  and the arrow tile's caption draws the same two-line block. The tile also takes the poster's box
+  (`width × width / (2/3)`).
+
+**Consequences.**
+
+- Measured after: cards 2–10 of «Самое актуальное» show «Серии» in the same probe read as the title (0 ms); the
+  first card of a cold start still fills once, because its id only exists with the feed.
+- The rail's top edge is 316.5 pt with a poster focused and 316.5 pt with the arrow focused, height 511.5 pt in
+  both.
+- Request budget: about 11 detail requests on the first paint of «Главная» (the default rail's window plus one
+  card for each other rail), then only what the window newly covers. `RailEpisodeRangeUITests` fails if the range
+  is late, `RailGeometryUITests` fails if the top edge moves.
+- Metadata that used to wrap to a second line now shrinks to 80 % instead. A long title still truncates.
+
+**Alternatives rejected.** *Shortening the dwell* — it is what keeps a walked rail from requesting every card it
+passes, and the request itself was half the delay. *Prefetching the whole rail* — hundreds of details per rail for
+cards nobody focuses. *Fixing the jump by making the tile taller* — the tile was already the poster's height; the
+height came from the panel.

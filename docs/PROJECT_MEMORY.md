@@ -192,6 +192,16 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **The panel's range is prefetched, and focus no longer moves the rail, 2026-11-30 (ADR 0047).** Two bugs the
+      owner recorded on the television. «Серии: 1-9» arrived ~1 s after focus: measured 400–456 ms of dwell plus a
+      177–365 ms detail request. The rail now prefetches the details of the cards in and around the visible window
+      (8 ahead before focus, 6 ahead per focus change, 1 behind), at most 3 on the wire, deduplicated, cancelled
+      when the window moves, cached for the session; the panel paints a cached range with the title and waits for
+      an in-flight one instead of paying the dwell again. Cards 2–10 now show the range in the same read as the
+      title. The jump on the arrow tile was not the tile: under the arrow the panel drew one line instead of two,
+      so the content was 42 pt shorter and the scroll view moved the block. The metadata line is now always
+      present and always one line (`minimumScaleFactor(0.8)`), the arrow's caption draws the same two-line block,
+      and the tile takes the poster's box. Rail top edge 316.5 pt in both states.
 - [x] **Build `202611300015` uploaded to TestFlight, 2026-11-30.** Version 0.1.0, archived from `79c213a` by
       `scripts/release-testflight.sh` through the Xcode Apple ID route (`destination = upload`, no credentials);
       `.build/release-upload.log` ends with «Upload succeeded», the archive is `.build/AniTV.xcarchive`. It
