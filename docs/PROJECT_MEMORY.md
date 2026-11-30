@@ -217,7 +217,8 @@
       Verified: 148 Kit tests, simulator build, `SettingsUITests` (new switch, persistence) and
       `PlayerSkipUITests` green, `swiftformat --lint .` and `swiftlint --strict` clean. **Not verified:** the
       switch itself — a simulator reports `isDisplayCriteriaMatchingEnabled == false` and never changes mode, so
-      the television is the only judge.
+      the television is the only judge. Build `202611301206` was archived from `8b8f084`, uploaded and read back
+      as `VALID`; the owner's check on the Apple TV is the last step.
 - [x] **Build `202611300239` uploaded to TestFlight, 2026-11-30 — the hard way.** The first two uploads of the day went
       through the `xcode` route; the third found Xcode **signed out** (`exportArchive No Accounts`) and the login
       keychain holding only a development identity, so there was no distribution certificate at all and every
