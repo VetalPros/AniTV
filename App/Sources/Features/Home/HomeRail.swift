@@ -4,21 +4,12 @@ import SwiftUI
 /// One horizontal rail on «Главная» or «Расписание»: a single-line title, captionless posters the remote walks
 /// left to right (ADR 0031), and one caption panel below the rail that follows that focus.
 ///
-/// A tile is as wide as the viewer chose in «Настройки» (``PosterScale``: 244 pt at 100 %, 366 pt at 150 %) with
-/// the 48 pt rail gap. At the 130 % default (317 pt) four full posters fit the width the shell leaves, and the
-/// fifth starts before the right edge, so the rail still reads as scrollable. The gap is wide on purpose: the
-/// platform's lift grows a focused tile by ~7.7 %, so a focused poster keeps air to both neighbours instead of
-/// covering them.
+/// A poster is as wide as the viewer chose (``PosterScale``), with the 48 pt gap and the asymmetric top room
+/// the platform's lift needs; the numbers and their reasons live in ``DesignTokens`` and ADR 0042.
 ///
-/// The top of the carousel carries 28 pt, four times the bottom's 8 pt: a focused tile at 150 % grows ~20 pt
-/// upwards, so this is what keeps its top edge clear of the rail title above it.
-///
-/// The rail no longer repeats a caption under every poster. ``RailInfoPanel`` shows the title and metadata of
-/// the card holding focus (the first card until the rail is focused), so the posters get the whole visual field
-/// and the text is read once. The rail also warms the release details of the cards in and around the visible
-/// window, so the panel's «Серии» piece is ready when focus lands. A rail that pages
-/// (``LatestReleasesViewModel``) also reports the focused index, which is how the model knows the viewer is
-/// close enough to the end to fetch the next page.
+/// ``RailInfoPanel`` reads the focused card's title and metadata once instead of repeating a caption under
+/// every poster, and the rail warms the details around that card. A paging rail
+/// (``LatestReleasesViewModel``) also reports the focused index, which is how the model fetches the next page.
 struct HomeRail: View {
     let title: LocalizedStringKey
     let releases: [Release]
@@ -51,15 +42,19 @@ struct HomeRail: View {
     /// Which poster holds focus, at the rail's level rather than each card's own: this is what lets a Menu
     /// press put focus back on the first card, including on a card the lazy stack has not built yet.
     @FocusState private var focusedCard: Int?
-    /// The card the scroll view reports at its leading edge. ``returnToStart()`` sets it to 0 and lets the strip
-    /// scroll itself there, instead of replacing the strip's identity.
-    @State private var scrollPosition: Int?
+    /// Whether the strip is on its way back to the first card.
+    @State private var isReturning = false
+    /// Focus holder for the flight home (see ``returnFocusAnchor``).
+    @FocusState private var returnFocus: Bool
     /// Reduce Motion turns the return into an instant jump, as it does everywhere else in the app.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// How long the return takes. Deliberately **not** derived from the distance the viewer walked, so the return
     /// costs the same from the second card as from the sixtieth (ADR 0052, ADR 0054).
     private static let returnDuration: Double = 0.25
+
+    /// Identity of the landmark at the strip's start (``railStartLandmark``).
+    private static let railStartID = "rail.start"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -97,54 +92,86 @@ struct HomeRail: View {
         .overlay(alignment: .topLeading) {
             loadedCountProbe
         }
+        // Beside the strip's scroll view, never inside it: see ``returnFocusAnchor``.
+        .overlay(alignment: .topLeading) {
+            if isReturning {
+                returnFocusAnchor
+            }
+        }
     }
 
     // MARK: Rail
 
-    /// The horizontal strip. Going back to the start is a programmatic scroll: the scroll view's position is set
-    /// to the first card and it scrolls there itself, so the strip keeps its identity and its cards.
+    /// The horizontal strip. Going back to the start is a programmatic scroll to ``railStartLandmark``, so the
+    /// strip keeps its identity and its cards.
     ///
-    /// Every card is a scroll target (``scrollTargetLayout``) addressed by its position, which is what lets a
-    /// position be reached even after `LazyHStack` has torn the card down: unlike
-    /// `ScrollViewReader.scrollTo`, the position is a property of the strip, not of a view that must exist.
-    /// A card that holds focus vetoes the scroll — the focus engine scrolls it back on screen — so
-    /// ``returnToStart()`` releases focus first.
+    /// A card that holds focus vetoes the scroll, so ``returnToStart()`` parks focus on ``returnFocusAnchor``
+    /// for the flight, and the target is a landmark rather than card 0 because a card is only reachable while
+    /// the `LazyHStack` has it laid out.
     private var rail: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: DesignTokens.railSpacing) {
-                ForEach(Array(releases.enumerated()), id: \.element.id) { index, release in
-                    posterCard(release: release, index: index)
-                        .frame(width: scale.metrics.width)
-                        // The identity is pinned to the position, not to the release: the feed only ever
-                        // appends a page, so a position keeps its card for the whole life of the rail.
-                        .id(index)
-                }
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: DesignTokens.railSpacing) {
+                    ForEach(Array(releases.enumerated()), id: \.element.id) { index, release in
+                        posterCard(release: release, index: index, proxy: proxy)
+                            .frame(width: scale.metrics.width)
+                            // The identity is pinned to the position, not to the release: the feed only ever
+                            // appends a page, so a position keeps its card for the whole life of the rail.
+                            .id(index)
+                    }
 
-                if let trailingTile {
-                    trailingTileView(trailingTile)
-                        // A scroll target needs an identity of its own; the card indices never reach this one,
-                        // and a constant keeps the tile's view when a page appends behind it.
-                        .id(Int.max)
+                    if let trailingTile {
+                        trailingTileView(trailingTile, proxy: proxy)
+                    }
+                }
+                .padding(.horizontal, DesignTokens.screenInset)
+                // Asymmetric on purpose: the platform's lift grows a focused poster upwards as well as
+                // sideways, and the bottom only has to keep the caption panel off the artwork.
+                .padding(.top, 28)
+                .padding(.bottom, 8)
+                // Outside the horizontal inset and outside the lazy stack: laid out for the whole life of the
+                // strip, unlike the first card, which the lazy stack tears down after a few screens.
+                .background(alignment: .leading) {
+                    railStartLandmark
                 }
             }
-            .scrollTargetLayout()
-            .padding(.horizontal, DesignTokens.screenInset)
-            // Asymmetric on purpose: the platform's lift grows a focused poster upwards as well as
-            // sideways, and the bottom only has to keep the caption panel off the artwork.
-            .padding(.top, 28)
-            .padding(.bottom, 8)
+            .scrollClipDisabled()
+            .accessibilityIdentifier(railIdentifier)
         }
-        .scrollPosition(id: $scrollPosition, anchor: .leading)
-        .scrollClipDisabled()
-        .accessibilityIdentifier(railIdentifier)
     }
 
-    /// One poster. Every card except the first answers Menu by going back to the start of the rail; the first
-    /// card deliberately has no handler, otherwise Menu would be swallowed here and «Главная» could never be
-    /// left (or «Расписание», which draws the same rail). Focus enters a rail on its first card, so the
-    /// platform keeps its own Menu behaviour exactly where the viewer needs it.
+    /// The always-present landmark that ``returnToStart()`` scrolls to.
+    ///
+    /// Measured with temporary probes: a scroll position is only reachable while the `LazyHStack` has that card
+    /// laid out — from card 16 a write of position 12 was undone within 30 ms and position 0 never moved the
+    /// content, while from card 2 position 0 worked. This landmark belongs to the strip, not to the lazy stack,
+    /// so `scrollTo` reaches it from any distance; its offset is the content's own start.
+    private var railStartLandmark: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .id(Self.railStartID)
+            .accessibilityHidden(true)
+    }
+
+    /// The invisible point that holds focus for the flight home.
+    ///
+    /// Releasing the card's focus is not enough to free the scroll: measured, the engine puts focus straight back
+    /// on the nearest visible card (from card 20 it landed on card 14 about 15 ms later) or drops focus and the
+    /// scroll commits after one frame, and in both cases the strip does not move. This 2 pt button parks focus
+    /// for the flight; it sits beside the strip, not inside its scroll view, and exists only during a return.
+    private var returnFocusAnchor: some View {
+        Button {} label: { Color.white.opacity(0.001).frame(width: 2, height: 2) }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .focused($returnFocus)
+            .accessibilityHidden(true)
+    }
+
+    /// One poster. Every card except the first answers Menu by returning to the start; the first card has no
+    /// handler on purpose, otherwise Menu would be swallowed and «Главная» (or «Расписание», which draws the
+    /// same rail) could never be left. Focus enters a rail on its first card.
     @ViewBuilder
-    private func posterCard(release: Release, index: Int) -> some View {
+    private func posterCard(release: Release, index: Int, proxy: ScrollViewProxy) -> some View {
         let card = PosterCard(
             release: release,
             style: .rail(scale),
@@ -165,14 +192,13 @@ struct HomeRail: View {
         if index == 0 {
             card
         } else {
-            card.onExitCommand { returnToStart() }
+            card.onExitCommand { returnToStart(using: proxy) }
         }
     }
 
-    /// The arrow that ends the rail. It sits last, so it is never the first card: Back on it goes to the start
-    /// of the rail as well.
+    /// The arrow that ends the rail; Back on it goes to the start as well (it is never the first card).
     @ViewBuilder
-    private func trailingTileView(_ tile: HomeRailTrailingTile) -> some View {
+    private func trailingTileView(_ tile: HomeRailTrailingTile, proxy: ScrollViewProxy) -> some View {
         let view = HomeRailTrailingTileView(
             scale: scale,
             identifier: tile.identifier,
@@ -184,37 +210,36 @@ struct HomeRail: View {
             // Nothing to go back to: leaving Menu alone is the honest behaviour for a rail with no cards.
             view
         } else {
-            view.onExitCommand { returnToStart() }
+            view.onExitCommand { returnToStart(using: proxy) }
         }
     }
 
-    /// Sends the rail back to its first poster: the scroll view's position is set to the first card, and focus
-    /// follows once the scroll has landed.
-    private func returnToStart() {
+    /// Sends the rail back to its first poster: the strip scrolls to ``railStartLandmark``, and focus follows
+    /// once the scroll has landed.
+    private func returnToStart(using proxy: ScrollViewProxy) {
         guard let first = releases.first else { return }
-        // The panel is set here as well as in the card's focus callback. After a jump from the far end the
-        // first card may appear already focused, so its `onChange` would report nothing and the panel would keep
-        // the caption of the card we just left.
+        // The panel is set here as well as in the card's focus callback: after a jump the first card may appear
+        // already focused, so its `onChange` reports nothing and the panel would keep the previous caption.
         focusedID = first.id
         trailingIsFocused = false
-        if reduceMotion {
-            // Reduce Motion: no animation, the strip is simply at its start with focus on its first card.
-            focusedCard = nil
-            scrollPosition = 0
-            // The focus write waits a short turn, because the scroll has to commit before a focus state can
-            // name the card it brought on screen.
-            landFocusOnFirstCard()
-            return
-        }
-        // The focus is released first: while a card holds focus the focus engine keeps it on screen and
-        // cancels the programmatic scroll outright — measured: with focus still on the sixth card
-        // `scrollPosition = 0` moved nothing at all and the settled frames were the pre-Menu ones.
-        focusedCard = nil
-        // One constant duration, whatever the distance: the scroll itself is the return, not a flight whose
-        // length follows the walk (ADR 0054).
-        withAnimation(.easeOut(duration: Self.returnDuration)) {
-            scrollPosition = 0
-        } completion: {
+        isReturning = true
+        // Focus moves to the anchor before the strip travels: a held card and a released focus both end with the
+        // strip standing still. The anchor enters the tree in this update, so the focus write and the scroll
+        // happen one turn later, after SwiftUI has committed it.
+        Task { @MainActor in
+            returnFocus = true
+            // A turn for the anchor to take focus: a focus change during the scroll cancels it as well.
+            try? await Task.sleep(for: .milliseconds(32))
+            // One constant duration, whatever the distance: the scroll itself is the return, not a flight whose
+            // length follows the walk (ADR 0054). Reduce Motion jumps without animating.
+            withAnimation(reduceMotion ? nil : .easeOut(duration: Self.returnDuration)) {
+                proxy.scrollTo(Self.railStartID, anchor: .leading)
+            }
+            // The animation's own completion cannot time the focus write: measured, it fires about 30 ms after
+            // the scroll starts, the transaction is complete rather than the travel. The duration is a constant
+            // by design, so the wait is one too, with a frame to spare for the landing.
+            let flight = reduceMotion ? 0 : Self.returnDuration
+            try? await Task.sleep(for: .milliseconds(Int(flight * 1000) + 40))
             // The scroll has brought poster 0 on screen; the write names it.
             landFocusOnFirstCard()
         }
@@ -222,27 +247,28 @@ struct HomeRail: View {
 
     /// Puts focus on poster 0 and repeats the write for a couple of short turns.
     ///
-    /// A focus state that names a card SwiftUI has not committed yet is dropped, and the scroll's completion
-    /// can fire a frame before the card it brought on screen exists: measured once in eight runs from the
-    /// sixth card, where the first write was dropped, no card was focused and the engine settled on the
-    /// **second** card instead. Repeating the write is idempotent and never fights the engine once the card
-    /// is there.
+    /// A focus state that names a card SwiftUI has not committed yet is dropped, and the scroll can land a frame
+    /// before the card it brought on screen exists: measured once in eight runs from the sixth card, the engine
+    /// then settled on the **second** card. Repeating the write is idempotent once the card is there.
     private func landFocusOnFirstCard(attempts: Int = 3) {
         focusedCard = 0
-        guard attempts > 1 else { return }
+        guard attempts > 1 else {
+            // The flight is over: the anchor leaves the tree and the first card keeps the focus.
+            isReturning = false
+            returnFocus = false
+            return
+        }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(32))
             landFocusOnFirstCard(attempts: attempts - 1)
         }
     }
 
-    /// The caption under the rail: the focused card's panel, or the trailing tile's own line while that tile
-    /// holds focus. Both are inert and both sit where the viewer already looks.
+    /// The caption under the rail: the focused card's panel, or the tile's own line while that tile holds focus.
     @ViewBuilder
     private var infoArea: some View {
         if let trailingTile, trailingIsFocused {
-            // The same two-line block a poster's panel draws, so taking focus does not change the rail's
-            // height and cannot move the rail or its panel.
+            // The same block a poster's panel draws: taking focus must not change the rail's height.
             VStack(alignment: .leading, spacing: 6) {
                 Text(trailingTile.caption)
                     .font(RailInfoPanel.titleFont)
@@ -274,13 +300,12 @@ struct HomeRail: View {
 
     // MARK: Prefetch
 
-    /// Cards warmed while the rail is not yet focused: the default rail covers its visible window, the others
-    /// just the first card their panel shows before focus arrives.
+    /// Cards warmed before the rail is focused: the default rail covers its window, the others just its first card.
     private var initialPrefetchAhead: Int {
         takesDefaultFocus ? 8 : 1
     }
 
-    /// Cards warmed ahead of the focused one. One card behind is always included for a Back press.
+    /// Cards warmed ahead of the focused one; one behind is always included for a Back press.
     private var focusedPrefetchAhead: Int {
         6
     }
@@ -318,10 +343,8 @@ struct HomeRailTrailingTile {
     let action: () -> Void
 }
 
-/// The tile that ends a rail and leaves it: an arrow in the slot of a poster, so the rail keeps its rhythm.
-///
-/// The words are not on the tile: the rail's caption panel says them while the tile holds focus, exactly as it
-/// does for a poster (``HomeRail/infoArea``), and the tile's accessibility label carries them for VoiceOver.
+/// The tile that ends a rail and leaves it: an arrow in a poster's slot, so the rail keeps its rhythm. The words
+/// are in the rail's caption panel (``HomeRail/infoArea``) and in the tile's accessibility label, not on it.
 private struct HomeRailTrailingTileView: View {
     let scale: PosterScale
     let identifier: String
@@ -355,8 +378,7 @@ private struct HomeRailTrailingTileView: View {
         }
         .buttonStyle(PosterCardButtonStyle())
         .focused($isFocused)
-        // Exactly the poster's box: width from the scale, height from the same 2:3 aspect ratio the artwork
-        // uses. A shorter tile would change the rail's height when it takes focus.
+        // Exactly the poster's box: a shorter tile would change the rail's height when it takes focus.
         .frame(
             width: scale.metrics.width,
             height: scale.metrics.width / DesignTokens.posterAspectRatio

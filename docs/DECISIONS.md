@@ -2005,3 +2005,51 @@ cards):
 the rebuild* (0054) — two layers with different scroll offsets, a one-frame flicker and two focus flashes.
 *`ScrollViewReader.scrollTo`* — cannot reach a card that is not built. *Keep focus during the scroll* — measured:
 the scroll does not happen at all.
+
+---
+
+## 0056 — The rail returns by scrolling to a landmark while focus waits outside the strip (2026-11-30)
+
+**Context.** ADR 0055 moved the rail with `scrollPosition(id:)` and passed its tests. On the owner's simulator it
+returned to the leftmost **visible** card in «Самое актуальное» and did nothing at all in «Обновления в
+избранном» and «Ожидается сегодня». Reproduced with real distances (20 presses, and walks in both lower rails)
+and instrumented:
+
+- `scrollPosition` reaches only cards the `LazyHStack` still has laid out: from card 16, writing position 12 was
+  undone within 30 ms and position 0 never moved the content; from card 2, position 0 worked. That is why the
+  six-card test passed by accident and the owner's sixty cards did not.
+- Releasing the card's focus is not enough: the engine puts focus back on the nearest visible card ~15 ms later
+  (from card 20 it chose card 14), or drops focus in a short rail, and in both cases the strip does not move.
+- `withAnimation(...) completion:` fires ~30 ms after the scroll starts — it reports the transaction, not the
+  travel — so a focus write there landed mid-flight and stopped the strip halfway.
+
+**Decision.**
+
+- The scroll target is a **landmark**, a 1 pt `Color.clear` with `id = "rail.start"` placed in the strip's
+  background, outside the horizontal inset and outside `LazyHStack`. It belongs to the strip, not to the lazy
+  stack, so `ScrollViewReader.scrollTo` reaches it from any distance; its offset is the content's own start, and
+  the first card settles at the same `x = 129.99` as before.
+- Focus is **parked outside the scroll view** for the flight: a 2×2 pt button (`returnFocusAnchor`) that enters
+  the tree only while `isReturning` is true, sits beside the strip, is hidden from accessibility and draws
+  nothing. With no card focused, the engine has nothing to hold on screen and does not fight the scroll.
+- The flight is one `easeOut(0.25)` whatever the distance; the focus write waits for that constant plus one
+  frame (40 ms) — the animation's own completion cannot be used for the reason above — and is repeated up to
+  three times 32 ms apart, because a focus write that names a card SwiftUI has not committed is dropped.
+- Reduce Motion: the same route with `withAnimation(nil)` and no flight wait.
+- The first card still carries no Menu handler, so the platform keeps Back at the start of a rail.
+
+**Consequences.**
+
+- Works for every rail, at any distance: `HomeRailBackUITests` now walks 20 cards in «Самое актуальное» and
+  exercises «Обновления в избранном», «Ожидается сегодня» and the schedule tile — 8 tests, all green, the far
+  one twice.
+- The fixed waits are honest but fixed: the scroll duration is a constant by design, so waiting for it is a
+  constant too. If the duration ever changes, the wait moves with it — both live next to each other.
+- Focus is nowhere in the rail for ~0.3 s. Nothing else claims it in that time, but a viewer pressing the remote
+  during the flight would land on the parked button.
+- Unverified: the television's focus-engine timing, a 60-card rail, and Reduce Motion switched on in the system.
+
+**Alternatives rejected.** *`scrollPosition(id:)`* (0055) — reaches only laid-out cards, so it fails exactly when
+the viewer walked far. *Releasing focus without a holder* — the engine takes focus back in milliseconds.
+*Rebuilding the strip* (0052) — works, but swaps the content and costs frames. *Timing the focus write off the
+animation's completion* — measured, it fires at 30 ms.

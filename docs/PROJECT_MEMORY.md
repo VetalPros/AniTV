@@ -236,6 +236,15 @@
       and repeated up to three short turns, because one run in eight otherwise settled on the second card. The
       probe read 17 ms frames through the return; the earlier "0.4 s rebuild" was an aggregate — the worst single
       gap was 0.085 s, so the gain is regular motion, not a smaller stall.
+      **Landmark and parked focus, 2026-11-30 (ADR 0056):** on the owner's simulator 0055 returned to the leftmost
+      *visible* card in «Самое актуальное» and did nothing in the two lower rails — reproduced at 20 presses and
+      instrumented: `scrollPosition` reaches only cards the `LazyHStack` has laid out (from card 16 a write of 12
+      was undone in 30 ms, 0 never moved), releasing focus is not enough (the engine takes it back in ~15 ms on
+      the nearest visible card), and the animation's completion fires at 30 ms, not at the end of the travel. The
+      rail now scrolls to a 1 pt landmark that lives in the strip's background, outside the lazy stack, while
+      focus waits on a 2 pt hidden button beside the strip; the flight is one 0.25 s `easeOut` whatever the
+      distance, the focus write waits for it plus a frame and repeats three times. `HomeRailBackUITests` is now 8
+      tests — 20 cards, both lower rails and the schedule tile — all green.
 - [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
       24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
       H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic
