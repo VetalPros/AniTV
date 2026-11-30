@@ -214,6 +214,13 @@
       rail with the panel naming that release, and the same holds for «Обновления в избранном». Build
       `202611301345` (`ace2090`, `VALID`) carries this together with the frame-rate work, so both can be
       checked on the television in one sitting.
+      **Corrected 2026-11-30 (ADR 0052):** on the owner's television it did not work — the panel moved to the
+      first release and the focus and the strip stayed where they were. Cause: the first card is torn down by
+      `LazyHStack` once the viewer walks far enough (six cards in the simulator), `scrollTo` cannot reach a view
+      that does not exist and `@FocusState = 0` is dropped for the same reason. The rail now rebuilds its strip
+      (`.id(stripGeneration)`) so it starts at the leading edge with poster 0 built, then focuses it one
+      main-actor turn later; `ScrollViewReader` is gone. The UI test walks until the starting card leaves the
+      accessibility tree instead of four cards, which is the distance that reproduced the owner's report.
 - [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
       24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
       H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic

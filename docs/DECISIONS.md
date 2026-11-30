@@ -1844,3 +1844,48 @@ card, and SwiftUI offers no "pass this one through". *Count Left presses and rew
 viewer lands on a card by any other route, and it animates through every card. *Re-issue `defaultFocus`* — it
 chooses default focus, not current focus, and would fight the focus engine mid-session. *Scroll without moving
 focus* — leaves focus off-screen, and the next Right press drags the rail back.
+
+---
+
+## 0052 — The rail goes home by rebuilding its strip, not by scrolling to a card it no longer has (2026-11-30)
+
+**Context.** ADR 0051 shipped the rail's Back-to-start and passed its UI test. On the owner's Apple TV it did
+not work: the caption panel jumped to the first release, focus stayed on the card at the far end and the strip
+did not move — recorded on build `202611301345`. The short test had walked four cards, where the first poster is
+still inside `LazyHStack`'s window; the owner had walked ten. Reproduced in the simulator from the **sixth** card
+on: the first card is removed from the accessibility tree, `ScrollViewReader.scrollTo(0)` does nothing at all
+(it cannot scroll to a view that does not exist), and `@FocusState = 0` is silently dropped for the same reason,
+while the focus engine keeps — and re-scrolls to — the card that still holds focus. Deferring the focus
+assignment by one main-actor turn changed nothing; the scroll itself never happened.
+
+**Decision.** The strip has an identity: `@State private var stripGeneration`, applied as `.id(stripGeneration)`
+to the horizontal `ScrollView`. Going home is:
+
+1. put the panel on the list's first release (it lives outside the strip, so it cannot flicker);
+2. clear `focusedCard`;
+3. bump `stripGeneration` — a new strip starts at its leading edge with poster 0 built, which is both the scroll
+   and the view the focus engine needs;
+4. one main-actor turn later, set `focusedCard = 0`, because the strip has to be committed before a focus state
+   can name a card inside it.
+
+`ScrollViewReader` is gone from `HomeRail`: around a lazy stack it promised a jump it cannot perform. The UI test
+now walks until the card it started from leaves the accessibility tree (it did at six), so the far case is the
+one that runs, not the near one that passed by accident.
+
+**Consequences.**
+
+- The behaviour no longer depends on the size of the lazy window, which differs between a simulator and a
+  television — the exact assumption that made the first test lie.
+- Rebuilding the strip is heavier than a scroll: the cards are created again. Artwork comes from the cache, and
+  nothing animates, but a flash on real hardware is something only the television can show. If one is seen, the
+  next step is to keep the strip and animate the offset, not to re-add `scrollTo`.
+- The first card still carries no exit handler, so Menu at the start of a rail keeps the platform path (ADR
+  0051 stands; only its mechanism is superseded).
+- Proven in the simulator: from the sixth card, one Menu returns focus to `x ≈ 130` with the strip at its
+  leading edge and the panel naming that release; the near test, the second-rail test and the first-card test
+  still pass. **Not** proven: that the rebuilt strip does not flash on the owner's Apple TV.
+
+**Alternatives rejected.** *`scrollTo` with a deferred focus assignment* — measured: the strip does not move at
+all, so there is nothing to focus. *Waiting a fixed time for the lazy stack* — the same race with a timer, and a
+number nobody can justify. *An animated scroll from the far end* — sixty posters wide, and it still ends on a
+card the stack may not have built.

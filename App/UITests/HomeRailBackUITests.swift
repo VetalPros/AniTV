@@ -277,4 +277,91 @@ final class HomeRailBackUITests: XCTestCase {
             )
         }
     }
+
+    /// The owner's television case: Back from so far into a rail that the lazy stack has already torn down the
+    /// first poster. The first three tests walk four cards and pass because poster 0 is still materialised; here
+    /// the walk continues until the tree no longer reports it, which is the state the recording showed.
+    ///
+    /// What the owner saw there: the caption panel switched to the first release (the rail set `focusedID`), but
+    /// focus stayed on the distant card and the strip did not scroll. The assertions below check the two things
+    /// the panel does not prove — where focus is and where the strip sits.
+    @MainActor
+    func testMenuFromBeyondTheLazyWindowReturnsToTheFirstCard() throws {
+        continueAfterFailure = false
+        let app = launch([UITestLaunchArguments.resetSettings, railProbe])
+        XCTAssertTrue(waitForLatestRail(in: app), "The «Самое актуальное» rail never appeared with cards")
+        XCTAssertTrue(
+            focusStartOfRail(latestCard, in: app),
+            "Focus never settled on the first card of «Самое актуальное»"
+        )
+        let first = try XCTUnwrap(focusedCard(latestCard, in: app), "No card holds focus to start from")
+        let firstFrame = first.frame
+        let firstLabel = first.label
+
+        // Walk right until poster 0 leaves the tree. Every press is proven by the frame moving, and a press the
+        // simulator dropped is retried; 40 is far more than the sixty-card rail needs to drop its first card.
+        var reached = (frame: firstFrame, label: firstLabel)
+        var distance = 0
+        var firstCardLeftTheTree = false
+        for step in 1 ... 40 {
+            guard let moved = pressRight(latestCard, in: app, from: reached.frame, retries: 3) else {
+                XCTFail("Right press #\(step) never moved focus off \(reached.frame), distance \(step - 1)")
+                return
+            }
+            reached = moved
+            distance = step
+            if !railHoldsCard(labelled: firstLabel, latestCard, in: app) {
+                firstCardLeftTheTree = true
+                break
+            }
+        }
+        let railFrame = element(latestRail, in: app).frame
+        print(
+            "RAIL-BACK lazy distance=\(distance) firstCardInTree=\(!firstCardLeftTheTree)"
+                + " focus=«\(reached.label)» \(reached.frame) cards=[\(railCardFrames(latestCard, in: app))]"
+        )
+        XCTAssertTrue(
+            firstCardLeftTheTree,
+            "After \(distance) Right presses the rail still reports its first card «\(firstLabel)», so the lazy"
+                + " window has not been left and this test would only repeat the four-card one:"
+                + " cards=[\(railCardFrames(latestCard, in: app))]"
+        )
+        capture(app, named: "home-rail-back-lazy-before-menu")
+
+        XCUIRemote.shared.press(.menu)
+        let returned = UITestWait.until(returnTimeout) {
+            guard let focused = self.focusedCard(self.latestCard, in: app) else { return false }
+            return abs(focused.frame.minX - firstFrame.minX) <= 2
+        }
+        let landed = focusedCard(latestCard, in: app)
+        let panelProbe = element("home.rail.latest.infoText", in: app)
+        let panelAfterMenu = panelTitle(in: panelProbe)
+        print(
+            "RAIL-BACK lazy after menu focused=\(landed.map { "«\($0.label)» \($0.frame)" } ?? "none")"
+                + " first=«\(firstLabel)» \(firstFrame) panel=«\(panelAfterMenu)»"
+                + " cards=[\(railCardFrames(latestCard, in: app))]"
+        )
+        XCTAssertTrue(
+            returned,
+            "Menu did not bring the rail back to its first card from \(distance) cards away: focus is"
+                + " \(landed.map { "«\($0.label)» at \($0.frame)" } ?? "nowhere in the rail")"
+                + " instead of «\(firstLabel)» at \(firstFrame); panel says «\(panelAfterMenu)»,"
+                + " rail=\(railFrame), cards=[\(railCardFrames(latestCard, in: app))]"
+        )
+        let backOnFirst = try XCTUnwrap(landed, "No card holds focus after Menu")
+        XCTAssertEqual(
+            backOnFirst.label,
+            firstLabel,
+            "Menu landed on «\(backOnFirst.label)» instead of the first card «\(firstLabel)»"
+        )
+        XCTAssertLessThan(
+            backOnFirst.frame.minX,
+            railFrame.minX + screenInset + 90,
+            "The first card came back far from the rail's leading edge: card x \(backOnFirst.frame.minX),"
+                + " rail x \(railFrame.minX)"
+        )
+        let panel = panelCheck(in: app)
+        XCTAssertTrue(panel.matched, "The caption panel does not describe the focused card: \(panel.detail)")
+        capture(app, named: "home-rail-back-lazy-after-menu")
+    }
 }

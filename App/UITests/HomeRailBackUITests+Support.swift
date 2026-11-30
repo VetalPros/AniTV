@@ -44,21 +44,51 @@ extension HomeRailBackUITests {
 
     /// Right, proven by the focused card's frame moving: a dropped press must not look like a step.
     ///
-    /// - Returns: The card that holds focus afterwards, or `nil` when the press moved nothing.
+    /// The simulator's remote channel drops presses, so a press that moves nothing is retried up to `retries`
+    /// times before it is reported as a loss.
+    ///
+    /// - Returns: The card that holds focus afterwards, or `nil` when every press moved nothing.
     func pressRight(
         _ identifier: String,
         in app: XCUIApplication,
-        from previous: CGRect
+        from previous: CGRect,
+        retries: Int = 1
     ) -> (frame: CGRect, label: String)? {
-        XCUIRemote.shared.press(.right)
-        let moved = UITestWait.until(5) {
-            guard let focused = self.focusedCard(identifier, in: app) else { return false }
-            return focused.frame.minX > previous.minX + 1
+        for _ in 0 ..< max(1, retries) {
+            XCUIRemote.shared.press(.right)
+            let moved = UITestWait.until(5) {
+                guard let focused = self.focusedCard(identifier, in: app) else { return false }
+                return focused.frame.minX > previous.minX + 1
+            }
+            guard moved, let focused = focusedCard(identifier, in: app) else { continue }
+            // Read into values at once: `focusedCard` is a live query and would resolve to whatever holds focus
+            // later, which is exactly the card the Menu assertion compares against.
+            return (focused.frame, focused.label)
         }
-        guard moved, let focused = focusedCard(identifier, in: app) else { return nil }
-        // Read into values at once: `focusedCard` is a live query and would resolve to whatever holds focus
-        // later, which is exactly the card the Menu assertion compares against.
-        return (focused.frame, focused.label)
+        return nil
+    }
+
+    /// Whether the rail still reports a card carrying `label` at all.
+    ///
+    /// A `LazyHStack` tears down the views it scrolled far away from, and that is exactly the state the owner's
+    /// television showed when Back failed: the first poster was no longer in the accessibility tree, so the
+    /// focus state could name a view that did not exist. A count is not enough here — the label identifies the
+    /// poster, and the rail's cards all share one identifier.
+    func railHoldsCard(labelled label: String, _ identifier: String, in app: XCUIApplication) -> Bool {
+        app.descendants(matching: .any).matching(identifier: identifier)
+            .matching(NSPredicate(format: "label == %@", label))
+            .firstMatch.exists
+    }
+
+    /// The frames of every card of `identifier`'s rail the accessibility tree currently holds, as
+    /// `"«label» x"` lines: evidence for how wide the lazy stack's window is at that moment.
+    func railCardFrames(_ identifier: String, in app: XCUIApplication) -> String {
+        let cards = app.descendants(matching: .any).matching(identifier: identifier)
+        let lines = (0 ..< cards.count).map { index -> String in
+            let card = cards.element(boundBy: index)
+            return "«\(card.label)» \(Int(card.frame.minX))"
+        }
+        return lines.joined(separator: ", ")
     }
 
     /// The card of `identifier`'s rail that currently holds focus, or `nil` when focus is elsewhere.

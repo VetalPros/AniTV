@@ -51,13 +51,14 @@ struct HomeRail: View {
     /// Which poster holds focus, at the rail's level rather than each card's own: this is what lets a Menu
     /// press put focus back on the first card, including on a card the lazy stack has not built yet.
     @FocusState private var focusedCard: Int?
+    /// Bumped by ``returnToStart()``. It identifies the horizontal strip, and a new identity is a strip whose
+    /// content starts at the leading edge again — the only way back to a poster the lazy stack has thrown away.
+    @State private var stripGeneration = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            ScrollViewReader { proxy in
-                rail(proxy: proxy)
-            }
+            rail
             infoArea
         }
         .onChange(of: releases) { _, releases in
@@ -94,22 +95,24 @@ struct HomeRail: View {
 
     // MARK: Rail
 
-    /// The horizontal strip. The reader around it exists for one thing only: Back on a card has to bring the
-    /// first poster under the eye before focus goes back there, and a lazy stack builds no view it has not
-    /// scrolled to.
-    private func rail(proxy: ScrollViewProxy) -> some View {
+    /// The horizontal strip. Its identity changes when Back has to bring the viewer home: `ScrollViewReader`
+    /// cannot scroll to a poster the lazy stack has already torn down, and a focus state can only name a view
+    /// that exists, so a new strip — one which starts at its leading edge with poster 0 built — is both the
+    /// scroll and the thing the focus engine needs. A `ScrollViewReader` around it would promise something it
+    /// cannot deliver on the far cards, so there is none.
+    private var rail: some View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: DesignTokens.railSpacing) {
                 ForEach(Array(releases.enumerated()), id: \.element.id) { index, release in
-                    posterCard(release: release, index: index, proxy: proxy)
+                    posterCard(release: release, index: index)
                         .frame(width: scale.metrics.width)
-                        // A stable scroll target per position. The feed only ever appends a page, so a
-                        // position keeps its index for the whole life of the rail.
+                        // The identity is pinned to the position, not to the release: the feed only ever
+                        // appends a page, so a position keeps its card for the whole life of the rail.
                         .id(index)
                 }
 
                 if let trailingTile {
-                    trailingTileView(trailingTile, proxy: proxy)
+                    trailingTileView(trailingTile)
                 }
             }
             .padding(.horizontal, DesignTokens.screenInset)
@@ -120,6 +123,7 @@ struct HomeRail: View {
         }
         .scrollClipDisabled()
         .accessibilityIdentifier(railIdentifier)
+        .id(stripGeneration)
     }
 
     /// One poster. Every card except the first answers Menu by going back to the start of the rail; the first
@@ -127,7 +131,7 @@ struct HomeRail: View {
     /// left (or «Расписание», which draws the same rail). Focus enters a rail on its first card, so the
     /// platform keeps its own Menu behaviour exactly where the viewer needs it.
     @ViewBuilder
-    private func posterCard(release: Release, index: Int, proxy: ScrollViewProxy) -> some View {
+    private func posterCard(release: Release, index: Int) -> some View {
         let card = PosterCard(
             release: release,
             style: .rail(scale),
@@ -148,14 +152,14 @@ struct HomeRail: View {
         if index == 0 {
             card
         } else {
-            card.onExitCommand { returnToStart(proxy) }
+            card.onExitCommand { returnToStart() }
         }
     }
 
     /// The arrow that ends the rail. It sits last, so it is never the first card: Back on it goes to the start
     /// of the rail as well.
     @ViewBuilder
-    private func trailingTileView(_ tile: HomeRailTrailingTile, proxy: ScrollViewProxy) -> some View {
+    private func trailingTileView(_ tile: HomeRailTrailingTile) -> some View {
         let view = HomeRailTrailingTileView(
             scale: scale,
             identifier: tile.identifier,
@@ -167,23 +171,31 @@ struct HomeRail: View {
             // Nothing to go back to: leaving Menu alone is the honest behaviour for a rail with no cards.
             view
         } else {
-            view.onExitCommand { returnToStart(proxy) }
+            view.onExitCommand { returnToStart() }
         }
     }
 
-    /// Sends the rail back to its first poster: scroll and focus in one step.
-    private func returnToStart(_ proxy: ScrollViewProxy) {
+    /// Sends the rail back to its first poster: a fresh strip starting at the leading edge, then focus.
+    private func returnToStart() {
         guard let first = releases.first else { return }
         // The panel is set here as well as in the card's focus callback. After a jump from the far end the
-        // first card is outside the lazy window and appears already focused, so its `onChange` reports no
-        // change and the panel would keep the caption of the card we just left.
+        // first card appears already focused, so its `onChange` would report nothing and the panel would keep
+        // the caption of the card we just left.
         focusedID = first.id
         trailingIsFocused = false
-        // Instant, not animated. From the sixtieth card an eased flight across the whole rail would keep the
-        // viewer waiting for seconds; Menu here means "give me the beginning", not a transition. The scroll
-        // comes before the focus state so the target view exists by the time the focus engine looks for it.
-        proxy.scrollTo(0, anchor: .leading)
-        focusedCard = 0
+        // The focus state is cleared before the strip is rebuilt: the reassignment afterwards has to be a real
+        // change for the focus engine, and the view it names must exist, which it does only after the rebuild.
+        focusedCard = nil
+        // `ScrollViewReader.scrollTo(0)` cannot reach a poster the lazy stack has torn down — measured on the
+        // owner's television and in the simulator from the seventh card on, where it did not scroll at all.
+        // A new identity is a strip whose content starts at the leading edge, with poster 0 built, and it is
+        // instant: nothing animates, and the panel lives outside the strip, so it never flickers.
+        stripGeneration += 1
+        // One main-actor turn later the new strip has been committed, so poster 0 is in the tree and can take
+        // focus. Without the hop the assignment names a view that does not exist yet and is silently dropped.
+        Task { @MainActor in
+            focusedCard = 0
+        }
     }
 
     /// The caption under the rail: the focused card's panel, or the trailing tile's own line while that tile
