@@ -192,6 +192,11 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **Build `202611300015` uploaded to TestFlight, 2026-11-30.** Version 0.1.0, archived from `79c213a` by
+      `scripts/release-testflight.sh` through the Xcode Apple ID route (`destination = upload`, no credentials);
+      `.build/release-upload.log` ends with «Upload succeeded», the archive is `.build/AniTV.xcarchive`. It
+      carries the rail geometry of ADR 0045 and the single-genre panel of ADR 0046. Apple still has to finish
+      processing before testers see it.
 - [x] **The rail panel names one genre, 2026-11-30 (ADR 0046).** The owner compared the build with the official
       AndroidTV client: that one names a single genre, so `RailInfoPanel` now prints the first entry of the
       release's `genres` array instead of the comma-joined list. The full list stays on the detail screen and in
