@@ -246,6 +246,12 @@
       distance, the focus write waits for it plus a frame and repeats three times. `HomeRailBackUITests` is now 8
       tests — 20 cards, both lower rails and the schedule tile — all green. Build `202611301714` (`6a884e6`,
       `VALID`) is the one to check on the television, together with the frame-rate work.
+      **The television agreed, with one artefact (ADR 0057, 2026-12-01):** the return works and the owner likes
+      its animation, but a white oval showed for about a second — the platform's focus platter around the parked
+      button, which `.focusEffectDisabled()` does not suppress for a control. The anchor is now `Color.clear` at
+      1 pt with `.focusable()`: nothing to draw, still a focus target. `HomeRailBackUITests` is 9 tests — the new
+      one photographs the flight (`-uiTestingRailReturnScale` stretches it, since a capture costs a second) and
+      counts near-white pixels where the oval sat: 9708 before, 0 after.
 - [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
       24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
       H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic

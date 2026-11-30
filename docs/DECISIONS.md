@@ -2053,3 +2053,47 @@ and instrumented:
 the viewer walked far. *Releasing focus without a holder* — the engine takes focus back in milliseconds.
 *Rebuilding the strip* (0052) — works, but swaps the content and costs frames. *Timing the focus write off the
 animation's completion* — measured, it fires at 30 ms.
+
+---
+
+## 0057 — The parked focus is a plain focusable view, not a button (2026-12-01)
+
+**Context.** Build `202611301714` returned the rail correctly on the owner's television («анимация возврата —
+супер»), but a small white oval appeared for about a second during the flight. It is the focus platter around
+``returnFocusAnchor``: the platform draws that around any focused **control**, from the focus engine rather than
+from the view's own content, so `.focusEffectDisabled()` — which the build already carried — did not suppress it.
+Reproduced in the simulator frame by frame: a ~113×50 pt white pill above the rail, 9708 of 20416 pixels in its
+box brighter than 0.55, maximum luminance 1.0.
+
+**Decision.**
+
+- ``returnFocusAnchor`` is `Color.clear` at 1×1 with `.focusable()` and `.focusEffectDisabled()`. A non-control
+  view has no platter of its own, so there is nothing to draw; 1 pt is the smallest size that still accepts focus
+  (a zero-size view is not a target).
+- The mechanism of ADR 0056 is untouched: focus leaves the strip for the flight, the strip scrolls to
+  ``railStartLandmark``, focus lands on card 0. Nothing else about the return changed.
+- A UI test can photograph the flight only if it lasts long enough: a screen capture costs 0.6–1.7 s, the return
+  0.25 s. The app reads `-uiTestingRailReturnScale N` and multiplies its animation, its landing wait and the focus
+  retry by `N`; without the argument the factor is 1, so production behaviour is unchanged and the route, anchors
+  and writes are the same.
+
+**Consequences.**
+
+- `HomeRailBackUITests+Flight.swift` walks twelve cards, presses Menu and counts near-white pixels in the box where
+  the oval sat, writing the frames to `/tmp/anitv-rail-glow-*.png`. With the button the same test fails (9708
+  bright pixels, max 1.0); with the focusable view it passes (0 bright pixels, max 0.098 = background), and no
+  element reports `hasFocus` during the flight.
+- Reduce Motion checked with the system switch actually flipped in the simulator: the instant jump draws no effect
+  either and lands on card 0.
+- `HomeRailBackUITests` is 9 tests, all green; `HomeUITests` 9/9, `RailGeometryUITests` 3/3, `swift test` 154/154,
+  build, `swiftformat --lint .`, `swiftlint --strict`.
+- Unverified: how the television's bloom and fade behave (the simulator proves the source and its absence, not the
+  hardware), and Select pressed during the flight — it now lands on a non-control and does nothing, where before it
+  «pressed» the invisible button.
+
+**Alternatives rejected.** *`.focusEffectDisabled()` on the button* — already in the shipped build, the oval
+remained. *`.opacity(0)`, `background(Color.clear)`, a smaller button* — the platter is drawn around the control's
+frame, not its content. *Moving the anchor outside the clip or off screen* — works, but a focused view outside the
+visible area can drag the parent vertical scroll view on the television; more brittle than removing the effect.
+*No anchor at all* — measured in ADR 0056: the engine takes focus back on a card within ~15 ms and the scroll is
+vetoed again.

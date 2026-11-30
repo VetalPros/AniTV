@@ -53,6 +53,19 @@ struct HomeRail: View {
     /// costs the same from the second card as from the sixtieth (ADR 0052, ADR 0054).
     private static let returnDuration: Double = 0.25
 
+    /// Launch argument a UI test uses to stretch the return (`-uiTestingRailReturnScale 60`): a screen capture costs
+    /// about a second, so a quarter-second flight would be over before the first frame existed. It multiplies the
+    /// animation and its waits — same route, same anchors, same writes, only slower; without it the factor is 1.
+    private static let returnScaleArgument = "-uiTestingRailReturnScale"
+
+    /// The flight's stretch: 1 in production, the test's factor under ``returnScaleArgument``.
+    private var returnScale: Double {
+        let arguments = ProcessInfo.processInfo.arguments
+        let next = arguments.firstIndex(of: Self.returnScaleArgument).map { arguments.index(after: $0) }
+        guard let next, next < arguments.endIndex, let scale = Double(arguments[next]), scale >= 1 else { return 1 }
+        return scale
+    }
+
     /// Identity of the landmark at the strip's start (``railStartLandmark``).
     private static let railStartID = "rail.start"
 
@@ -63,8 +76,7 @@ struct HomeRail: View {
             infoArea
         }
         .onChange(of: releases) { _, releases in
-            // A refreshed list that no longer holds the focused release must not leave a stranger's caption
-            // under the rail; the panel falls back to the first card.
+            // A refreshed list without the focused release must not leave a stranger's caption under the rail.
             if let focusedID, !releases.contains(where: { $0.id == focusedID }) {
                 self.focusedID = nil
             }
@@ -86,12 +98,8 @@ struct HomeRail: View {
         }
         // The probes sit in the header's corner rather than in the stack: they must not add a single point of
         // height to a header whose whole purpose is to be compact.
-        .overlay(alignment: .topLeading) {
-            refreshProbe
-        }
-        .overlay(alignment: .topLeading) {
-            loadedCountProbe
-        }
+        .overlay(alignment: .topLeading) { refreshProbe }
+        .overlay(alignment: .topLeading) { loadedCountProbe }
         // Beside the strip's scroll view, never inside it: see ``returnFocusAnchor``.
         .overlay(alignment: .topLeading) {
             if isReturning {
@@ -102,12 +110,9 @@ struct HomeRail: View {
 
     // MARK: Rail
 
-    /// The horizontal strip. Going back to the start is a programmatic scroll to ``railStartLandmark``, so the
-    /// strip keeps its identity and its cards.
-    ///
-    /// A card that holds focus vetoes the scroll, so ``returnToStart()`` parks focus on ``returnFocusAnchor``
-    /// for the flight, and the target is a landmark rather than card 0 because a card is only reachable while
-    /// the `LazyHStack` has it laid out.
+    /// The horizontal strip. Going back is a scroll to ``railStartLandmark``, so the strip keeps its identity and
+    /// its cards. A focused card vetoes that scroll, so ``returnToStart()`` parks focus on ``returnFocusAnchor`` for
+    /// the flight; the target is a landmark because a card is only reachable while the `LazyHStack` has it laid out.
     private var rail: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
@@ -155,21 +160,26 @@ struct HomeRail: View {
 
     /// The invisible point that holds focus for the flight home.
     ///
-    /// Releasing the card's focus is not enough to free the scroll: measured, the engine puts focus straight back
-    /// on the nearest visible card (from card 20 it landed on card 14 about 15 ms later) or drops focus and the
-    /// scroll commits after one frame, and in both cases the strip does not move. This 2 pt button parks focus
-    /// for the flight; it sits beside the strip, not inside its scroll view, and exists only during a return.
+    /// Releasing the card's focus is not enough to free the scroll: measured, the engine puts focus straight back on
+    /// the nearest visible card (from card 20 it chose card 14 about 15 ms later) or drops focus and the scroll
+    /// commits after one frame — the strip stands still either way. This 1 pt focusable view parks focus for the
+    /// flight; it sits beside the strip, not inside its scroll view, and exists only during a return.
+    ///
+    /// It is no `Button`: the platform draws its focus platter (the small white oval the owner saw on the television)
+    /// around any focused control, and `.focusEffectDisabled()` did not stop that for a button — the frames in
+    /// `HomeRailBackUITests` show the oval in the simulator too. A plain focusable view has nothing of its own to
+    /// draw. It must stay at least 1 pt: a zero-size view is not a focusable target.
     private var returnFocusAnchor: some View {
-        Button {} label: { Color.white.opacity(0.001).frame(width: 2, height: 2) }
-            .buttonStyle(.plain)
+        Color.clear
+            .frame(width: 1, height: 1)
+            .focusable()
             .focusEffectDisabled()
             .focused($returnFocus)
             .accessibilityHidden(true)
     }
 
-    /// One poster. Every card except the first answers Menu by returning to the start; the first card has no
-    /// handler on purpose, otherwise Menu would be swallowed and «Главная» (or «Расписание», which draws the
-    /// same rail) could never be left. Focus enters a rail on its first card.
+    /// One poster. Every card except the first answers Menu by returning to the start; the first has no handler on
+    /// purpose, otherwise Menu would be swallowed and «Главная» (or «Расписание») could never be left.
     @ViewBuilder
     private func posterCard(release: Release, index: Int, proxy: ScrollViewProxy) -> some View {
         let card = PosterCard(
@@ -218,38 +228,34 @@ struct HomeRail: View {
     /// once the scroll has landed.
     private func returnToStart(using proxy: ScrollViewProxy) {
         guard let first = releases.first else { return }
-        // The panel is set here as well as in the card's focus callback: after a jump the first card may appear
-        // already focused, so its `onChange` reports nothing and the panel would keep the previous caption.
+        // Set here as well as in the card's callback: after a jump the first card may appear already focused, so
+        // its `onChange` reports nothing and the panel would keep the previous caption.
         focusedID = first.id
         trailingIsFocused = false
         isReturning = true
         // Focus moves to the anchor before the strip travels: a held card and a released focus both end with the
-        // strip standing still. The anchor enters the tree in this update, so the focus write and the scroll
-        // happen one turn later, after SwiftUI has committed it.
+        // strip standing still. The anchor enters the tree in this update, so the write and the scroll wait a turn.
         Task { @MainActor in
             returnFocus = true
             // A turn for the anchor to take focus: a focus change during the scroll cancels it as well.
             try? await Task.sleep(for: .milliseconds(32))
-            // One constant duration, whatever the distance: the scroll itself is the return, not a flight whose
-            // length follows the walk (ADR 0054). Reduce Motion jumps without animating.
-            withAnimation(reduceMotion ? nil : .easeOut(duration: Self.returnDuration)) {
+            // One constant duration, whatever the distance (ADR 0054). Reduce Motion jumps without animating.
+            let duration = Self.returnDuration * returnScale
+            withAnimation(reduceMotion ? nil : .easeOut(duration: duration)) {
                 proxy.scrollTo(Self.railStartID, anchor: .leading)
             }
-            // The animation's own completion cannot time the focus write: measured, it fires about 30 ms after
-            // the scroll starts, the transaction is complete rather than the travel. The duration is a constant
-            // by design, so the wait is one too, with a frame to spare for the landing.
-            let flight = reduceMotion ? 0 : Self.returnDuration
+            // The animation's completion cannot time the focus write: measured, it fires ~30 ms after the scroll
+            // starts. The durations are constants by design, so the wait is one too, with a frame to spare.
+            let flight = reduceMotion ? 0 : duration
             try? await Task.sleep(for: .milliseconds(Int(flight * 1000) + 40))
             // The scroll has brought poster 0 on screen; the write names it.
             landFocusOnFirstCard()
         }
     }
 
-    /// Puts focus on poster 0 and repeats the write for a couple of short turns.
-    ///
-    /// A focus state that names a card SwiftUI has not committed yet is dropped, and the scroll can land a frame
-    /// before the card it brought on screen exists: measured once in eight runs from the sixth card, the engine
-    /// then settled on the **second** card. Repeating the write is idempotent once the card is there.
+    /// Puts focus on poster 0 and repeats the write: a focus state naming a card SwiftUI has not committed is dropped,
+    /// and the scroll can land a frame before its card exists — measured once in eight runs from the sixth card, the
+    /// engine then settled on the **second**. The repeat is idempotent.
     private func landFocusOnFirstCard(attempts: Int = 3) {
         focusedCard = 0
         guard attempts > 1 else {
@@ -259,7 +265,7 @@ struct HomeRail: View {
             return
         }
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(32))
+            try? await Task.sleep(for: .milliseconds(Int(32 * returnScale)))
             landFocusOnFirstCard(attempts: attempts - 1)
         }
     }
@@ -292,10 +298,7 @@ struct HomeRail: View {
     }
 
     private var infoRelease: Release? {
-        if let focusedID, let release = releases.first(where: { $0.id == focusedID }) {
-            return release
-        }
-        return releases.first
+        releases.first { $0.id == focusedID } ?? releases.first
     }
 
     // MARK: Prefetch
@@ -311,10 +314,7 @@ struct HomeRail: View {
     }
 
     private func focusedIndex(in releases: [Release]) -> Int {
-        if let focusedID, let index = releases.firstIndex(where: { $0.id == focusedID }) {
-            return index
-        }
-        return 0
+        releases.firstIndex { $0.id == focusedID } ?? 0
     }
 
     private func prefetchWindow(around index: Int, ahead: Int) {
