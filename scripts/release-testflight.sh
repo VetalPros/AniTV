@@ -18,6 +18,8 @@
 #   VALIDATE=0                  skip the pre-upload validation
 #   UPLOAD_VIA=xcode            upload through the Apple ID signed into Xcode instead of altool; no
 #                               credentials needed. This is the default when none are in the environment
+#   UPLOAD_VIA=apikey           export with Config/ExportOptions-apikey.plist and upload with the API key;
+#                               the default when APPLE_API_KEY_ID is set. Needs no Xcode account at all
 #   UPLOAD_VIA=altool           force the credential route even if the environment has no key (it will fail)
 #
 # See docs/RELEASE.md for what has to exist on the App Store Connect side first.
@@ -60,14 +62,20 @@ xcodebuild archive \
 	| tail -5
 
 # Which route carries the archive to App Store Connect:
-#   altool — export an .ipa, then validate and upload it with credentials from the environment (an API
-#            key, or an Apple ID plus an app-specific password). Explicit and scriptable.
+#   apikey — export with the explicit signature of Config/ExportOptions-apikey.plist, then validate and
+#            upload with an App Store Connect API key. Needs no account in Xcode at all: the distribution
+#            certificate and the profile are issued through the API once (docs/RELEASE.md §2).
+#   altool — export with automatic signing (Xcode's account supplies the certificate), then validate and
+#            upload with credentials from the environment: an API key, or an Apple ID plus an
+#            app-specific password.
 #   xcode  — hand the archive to the Apple ID signed into Xcode with `destination = upload`. No secret of
 #            any kind, but it needs that account on this Mac.
-# The default follows the environment: a key or an Apple ID means altool, nothing means xcode.
+# The default follows the environment: an API key means apikey, an Apple ID means altool, nothing means xcode.
 UPLOAD_VIA="${UPLOAD_VIA:-}"
 if [[ -z "$UPLOAD_VIA" ]]; then
-	if [[ -n "${APPLE_API_KEY_ID:-}${APPLE_ID:-}" ]]; then
+	if [[ -n "${APPLE_API_KEY_ID:-}" ]]; then
+		UPLOAD_VIA=apikey
+	elif [[ -n "${APPLE_ID:-}" ]]; then
 		UPLOAD_VIA=altool
 	else
 		UPLOAD_VIA=xcode
@@ -89,14 +97,24 @@ if [[ "$UPLOAD_VIA" == "xcode" && "${UPLOAD:-1}" != "0" ]]; then
 	exit 0
 fi
 
-echo "==> exporting for App Store Connect"
-rm -rf "$EXPORT_DIR"
-xcodebuild -exportArchive \
-	-archivePath "$ARCHIVE" \
-	-exportOptionsPlist Config/ExportOptions.plist \
-	-exportPath "$EXPORT_DIR" \
-	-allowProvisioningUpdates \
-	| tail -5
+if [[ "$UPLOAD_VIA" == "apikey" ]]; then
+	echo "==> exporting with the explicitly signed profile (no Xcode account involved)"
+	rm -rf "$EXPORT_DIR"
+	xcodebuild -exportArchive \
+		-archivePath "$ARCHIVE" \
+		-exportOptionsPlist Config/ExportOptions-apikey.plist \
+		-exportPath "$EXPORT_DIR" \
+		| tail -5
+else
+	echo "==> exporting for App Store Connect"
+	rm -rf "$EXPORT_DIR"
+	xcodebuild -exportArchive \
+		-archivePath "$ARCHIVE" \
+		-exportOptionsPlist Config/ExportOptions.plist \
+		-exportPath "$EXPORT_DIR" \
+		-allowProvisioningUpdates \
+		| tail -5
+fi
 
 IPA="$(find "$EXPORT_DIR" -maxdepth 1 -name '*.ipa' | head -1)"
 [[ -n "$IPA" ]] || fail "the export produced no .ipa in $EXPORT_DIR"

@@ -62,21 +62,48 @@ UPLOAD=0 ./scripts/release-testflight.sh        # stop after the export, inspect
 BUILD_NUMBER=202611271930 ./scripts/release-testflight.sh
 ```
 
-### Two routes to Apple
+### Three routes to Apple
 
 | Route | What it needs | What it does |
 | --- | --- | --- |
-| `altool` (default with credentials) | an API key or an Apple ID plus an app-specific password in the environment | exports an `.ipa`, runs `altool --validate-app`, then `altool --upload-app` |
+| `apikey` (default when `APPLE_API_KEY_ID` is set) | an API key **and** a distribution certificate with its private key in the login keychain, **and** the profile `AniTV App Store` installed (see below) | exports with `Config/ExportOptions-apikey.plist` (manual signing, no account), then `altool --validate-app` and `--upload-app` |
+| `altool` (default with an Apple ID) | an Apple ID plus an app-specific password in the environment; the certificate comes from Xcode's account | exports with automatic signing, then validates and uploads |
 | `xcode` (default without credentials) | only the Apple ID that is signed into Xcode on this Mac | one `xcodebuild -exportArchive` with `destination = upload`; no secret is read at all |
 
 ```bash
 ./scripts/release-testflight.sh                     # picks the route from the environment
 UPLOAD_VIA=xcode ./scripts/release-testflight.sh    # force the no-secret route
+UPLOAD_VIA=apikey ./scripts/release-testflight.sh   # force the accountless route
 ```
 
 The `xcode` route was verified on 2026-11-28 with build `202611282049` — *"Upload succeeded"* in
-`.build/release-upload.log`. Use it when the key material is not at hand; it is the only route that
-works from a machine whose shell carries no Apple credentials.
+`.build/release-upload.log`. Use it when the key material is not at hand.
+
+### When Xcode has no account
+
+Measured on 2026-11-30, after two successful uploads through the `xcode` route the same day: Xcode lost its
+Apple ID, and every route that leaned on it stopped with **`error: exportArchive No Accounts`** — and behind
+it, **`No "iOS Distribution" signing certificate ... with a private key was found`**, because the keychain
+held only a development identity. The archive itself was fine; only signing and the upload were blocked.
+
+The `apikey` route does not need the account, but it needs two things that Xcode would otherwise fetch
+itself. Both were issued through the App Store Connect API with the same `.p8`:
+
+```bash
+# 1. a distribution certificate (POST /v1/certificates, certificateType = DISTRIBUTION) for a CSR
+#    generated here, imported into the login keychain together with its private key;
+# 2. a profile for tv.anitv.client (POST /v1/profiles, profileType = TVOS_APP_STORE) that lists that
+#    certificate, written to ~/Library/MobileDevice/Provisioning Profiles/<UUID>.mobileprovision.
+```
+
+Both live on this Mac only and are not secrets to store: the certificate is public, its private key is in
+the keychain, and the profile is a signed file Apple can re-issue at any time. The names the export refers
+to — certificate `Apple Distribution`, profile `AniTV App Store` — are in `Config/ExportOptions-apikey.plist`;
+if either is replaced, change that file rather than the script.
+
+Rotate before they expire (`2027-11-30` for the certificate issued that day): the export fails with
+`Provisioning profile ... doesn't include signing certificate` when the profile and the certificate drift
+apart, which is a name mismatch to fix in Apple's portal or by re-running the two API calls above.
 
 After the upload, the build appears in App Store Connect → TestFlight within minutes to an hour. Add
 yourself to a group, install the TestFlight app on the Apple TV, sign in with the same Apple ID.

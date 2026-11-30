@@ -192,6 +192,22 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **Build `202611300239` uploaded to TestFlight, 2026-11-30 — the hard way.** The first two uploads of the day went
+      through the `xcode` route; the third found Xcode **signed out** (`exportArchive No Accounts`) and the login
+      keychain holding only a development identity, so there was no distribution certificate at all and every
+      route that leaned on the account failed. Fixed without signing in: a distribution certificate was issued
+      through the App Store Connect API (`POST /v1/certificates`, DISTRIBUTION, 1495 bytes DER, expires
+      2027-11-30), imported with its private key into the login keychain, a profile `AniTV App Store`
+      (`TVOS_APP_STORE`) was created for it (`POST /v1/profiles`) and installed under
+      `~/Library/MobileDevice/Provisioning Profiles/`, and the archive was exported with **manual signing**
+      (`Config/ExportOptions-apikey.plist`) and uploaded with `altool` and the API key. `docs/RELEASE.md` §2 now
+      describes the third route and the failure that forced it. Upload: delivery UUID
+      `c6d20ec6-9e09-4c3d-a565-5147814d5ced`, 2.97 MB, `UPLOAD SUCCEEDED`.
+- [x] **`scripts/release-testflight.sh` grew an accountless route, 2026-11-30.** `UPLOAD_VIA=apikey` (the default when
+      `APPLE_API_KEY_ID` is set) exports with `Config/ExportOptions-apikey.plist` — manual signing, no Xcode
+      account — and then validates and uploads with the API key. The `altool` name now means "automatic signing
+      plus altool", and `xcode` stays the no-secret route. Untested end to end after the manual upload: the
+      branch's export was proven by hand with the same plist, the script itself was not re-run through it.
 - [x] **The player moves between episodes, 2026-11-30 (ADR 0048).** `PlaybackRequest` now carries the release's
       playable episode list (it had a single `nextEpisode`, which stopped being the answer after one switch), and
       `EpisodeSequence` in the Kit answers previous/next. The transport bar carries two plain `UIAction`s with the
