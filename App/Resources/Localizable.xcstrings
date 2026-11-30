@@ -2215,6 +2215,75 @@
         }
       }
     },
+    "settings.matchesFrameRate": {
+      "comment": "Fourth switch on «Настройки»: the television follows the frame rate of the video.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match the video's frame rate"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Согласовывать частоту кадров"
+          }
+        }
+      }
+    },
+    "settings.matchesFrameRate.caption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The player asks the Apple TV to switch to the rate the video was made in — usually 24 Hz. The switch shows as a short black frame. It only works with “Match frame rate” turned on on the Apple TV itself."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Плеер просит Apple TV перейти на частоту, в которой снято видео, — обычно 24 Гц. Переключение видно как короткий чёрный кадр. Работает только при включённом «Согласовать частоту кадров» на самой приставке."
+          }
+        }
+      }
+    },
+    "settings.matchesFrameRate.status.on": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frame rate matching is on on the Apple TV"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На Apple TV согласование включено"
+          }
+        }
+      }
+    },
+    "settings.matchesFrameRate.status.off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frame rate matching is off on the Apple TV — turn it on in Settings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На Apple TV согласование выключено — включите его в Настройках"
+          }
+        }
+      }
+    },
     "settings.openings": {
       "extractionState": "manual",
       "localizations": {

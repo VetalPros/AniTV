@@ -122,6 +122,12 @@ Geo/copyright flags matter: a blocked release can still be listed, so the UI mus
 - The playlist is `#EXT-X-VERSION:6`, `#EXT-X-PLAYLIST-TYPE:VOD`, `TARGETDURATION:12`, with
   **absolute** `.ts` segment URLs.
 - **No `#EXT-X-KEY`** → plain MPEG-TS, no DRM, no AES. `AVPlayer` plays it as-is.
+- **Measured on a real 1080p segment, 2026-11-30** (release 10339, episode 8): H.264 `avc1`, 1920×1080,
+  **23.974 fps** nominal. The media playlist carries **no `FRAME-RATE`** — there is no `#EXT-X-STREAM-INF`
+  at all, each quality is its own URL — so AVFoundation cannot derive a display mode from the playlist and
+  `AVPlayerViewController`'s automatic frame-rate matching never fires. The app therefore builds
+  `AVDisplayCriteria` from the video track itself (ADR 0050).
+- Segment URLs answer with a `302` to a `cache8.libria.fun` host; `AVPlayer` follows it, as does `curl -L`.
 - Segment responses are `video/mp2t` and may arrive via HTTP redirects; `AVPlayer` follows them.
 - The query parameters (`countryIso`, `isAuthorized`, `isWithVideoAds`) are cosmetic for playback:
   they are not needed for the segments themselves. Do not attempt to strip or bypass geo/ads

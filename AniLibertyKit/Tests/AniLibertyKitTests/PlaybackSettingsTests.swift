@@ -57,4 +57,63 @@ struct PlaybackSettingsTests {
         await store.save(.defaults)
         #expect(await store.load().autoplaysNextEpisode)
     }
+
+    @Test("Frame-rate matching ships on")
+    func frameRateMatchingDefault() async throws {
+        #expect(PlaybackSettings.defaults.matchesDisplayFrameRate)
+        #expect(try await store().load().matchesDisplayFrameRate)
+    }
+
+    @Test("Frame-rate matching survives a round trip")
+    func frameRateMatchingRoundTrip() async throws {
+        let store = try store()
+        await store.save(
+            PlaybackSettings(skipsOpenings: false, skipsEndings: false, matchesDisplayFrameRate: false)
+        )
+        #expect(await store.load().matchesDisplayFrameRate == false)
+
+        await store.save(PlaybackSettings(skipsOpenings: false, skipsEndings: false))
+        #expect(await store.load().matchesDisplayFrameRate)
+    }
+
+    @Test("A domain that never wrote the frame-rate key reads as on")
+    func frameRateMatchingMissingKey() async throws {
+        let suite = try #require(UserDefaults(suiteName: "tv.anitv.tests.settings.\(UUID().uuidString)"))
+        #expect(suite.object(forKey: PlaybackSettingsStore.Key.matchesDisplayFrameRate) == nil)
+        // `bool(forKey:)` answers `false` for a missing key, which is the bug this load path exists to avoid.
+        #expect(suite.bool(forKey: PlaybackSettingsStore.Key.matchesDisplayFrameRate) == false)
+        #expect(await PlaybackSettingsStore(defaults: suite).load().matchesDisplayFrameRate)
+    }
+
+    @Test("Turning frame-rate matching off leaves the other three switches alone")
+    func frameRateMatchingIndependence() async throws {
+        let store = try store()
+        await store.save(
+            PlaybackSettings(
+                skipsOpenings: true,
+                skipsEndings: true,
+                autoplaysNextEpisode: false,
+                matchesDisplayFrameRate: false
+            )
+        )
+        let off = await store.load()
+        #expect(off.skipsOpenings)
+        #expect(off.skipsEndings)
+        #expect(off.autoplaysNextEpisode == false)
+        #expect(off.matchesDisplayFrameRate == false)
+
+        await store.save(
+            PlaybackSettings(
+                skipsOpenings: false,
+                skipsEndings: false,
+                autoplaysNextEpisode: false,
+                matchesDisplayFrameRate: true
+            )
+        )
+        let on = await store.load()
+        #expect(on.skipsOpenings == false)
+        #expect(on.skipsEndings == false)
+        #expect(on.autoplaysNextEpisode == false)
+        #expect(on.matchesDisplayFrameRate)
+    }
 }

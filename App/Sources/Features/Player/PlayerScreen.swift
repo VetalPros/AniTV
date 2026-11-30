@@ -44,6 +44,7 @@ struct PlayerScreen: View {
     private func player(for model: PlayerModel) -> some View {
         PlayerViewController(
             player: model.player,
+            matchesDisplayFrameRate: model.settings.matchesDisplayFrameRate,
             qualities: model.sources.map(\.quality),
             selectedQuality: model.selectedQuality,
             onSelectQuality: model.selectQuality,

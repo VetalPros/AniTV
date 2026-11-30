@@ -9,6 +9,10 @@ import Foundation
 /// Autoplay is the opposite kind of promise: it is on by default, because watching a series means watching the
 /// next episode. Turning it off makes the player stop at the end of an episode, exactly as it did before the
 /// switch existed.
+///
+/// Frame-rate matching is on by default too: asking the television to switch to the rate the video was made in
+/// is what makes a 23.976 fps film look like a film instead of stuttering at 60 Hz. Turning it off leaves the
+/// display exactly as the viewer set it.
 public struct PlaybackSettings: Sendable, Equatable {
     /// Seek past every opening automatically.
     public var skipsOpenings: Bool
@@ -16,12 +20,16 @@ public struct PlaybackSettings: Sendable, Equatable {
     public var skipsEndings: Bool
     /// Start the next episode by itself when the current one reaches its end.
     public var autoplaysNextEpisode: Bool
+    /// Ask the television to switch its refresh rate to the frame rate of the video being played.
+    public var matchesDisplayFrameRate: Bool
 
-    /// Settings a fresh install starts with: nothing is skipped, and the next episode continues by itself.
+    /// Settings a fresh install starts with: nothing is skipped, the next episode continues by itself, and the
+    /// display follows the video.
     public static let defaults = PlaybackSettings(
         skipsOpenings: false,
         skipsEndings: false,
-        autoplaysNextEpisode: true
+        autoplaysNextEpisode: true,
+        matchesDisplayFrameRate: true
     )
 
     /// Creates settings.
@@ -31,10 +39,18 @@ public struct PlaybackSettings: Sendable, Equatable {
     ///   - skipsEndings: Whether endings are skipped without asking.
     ///   - autoplaysNextEpisode: Whether the next episode starts when the current one ends. Defaults to the
     ///     shipped behaviour, so a caller that predates the switch keeps it.
-    public init(skipsOpenings: Bool, skipsEndings: Bool, autoplaysNextEpisode: Bool = true) {
+    ///   - matchesDisplayFrameRate: Whether the display follows the video's frame rate. Defaults to the shipped
+    ///     behaviour, so a caller that predates the switch keeps it.
+    public init(
+        skipsOpenings: Bool,
+        skipsEndings: Bool,
+        autoplaysNextEpisode: Bool = true,
+        matchesDisplayFrameRate: Bool = true
+    ) {
         self.skipsOpenings = skipsOpenings
         self.skipsEndings = skipsEndings
         self.autoplaysNextEpisode = autoplaysNextEpisode
+        self.matchesDisplayFrameRate = matchesDisplayFrameRate
     }
 }
 
@@ -63,6 +79,8 @@ public final class PlaybackSettingsStore: PlaybackSettingsStoring {
         public static let skipsEndings = "tv.anitv.playback.skipsEndings"
         /// Whether the next episode starts when the current one ends.
         public static let autoplaysNextEpisode = "tv.anitv.playback.autoplaysNextEpisode"
+        /// Whether the display follows the video's frame rate.
+        public static let matchesDisplayFrameRate = "tv.anitv.playback.matchesDisplayFrameRate"
     }
 
     private let defaults: DefaultsBox
@@ -84,7 +102,11 @@ public final class PlaybackSettingsStore: PlaybackSettingsStoring {
             // `bool(forKey:)` cannot tell "never written" from "written as false", and autoplay ships on, so
             // the default is applied here instead of becoming a value the viewer did not choose.
             autoplaysNextEpisode: defaults.value.object(forKey: Key.autoplaysNextEpisode) as? Bool
-                ?? PlaybackSettings.defaults.autoplaysNextEpisode
+                ?? PlaybackSettings.defaults.autoplaysNextEpisode,
+            // Same reasoning for frame-rate matching: it ships on, so an absent key must read as `true`
+            // rather than as the `false` that `bool(forKey:)` would invent.
+            matchesDisplayFrameRate: defaults.value.object(forKey: Key.matchesDisplayFrameRate) as? Bool
+                ?? PlaybackSettings.defaults.matchesDisplayFrameRate
         )
     }
 
@@ -95,5 +117,6 @@ public final class PlaybackSettingsStore: PlaybackSettingsStoring {
         defaults.value.set(settings.skipsOpenings, forKey: Key.skipsOpenings)
         defaults.value.set(settings.skipsEndings, forKey: Key.skipsEndings)
         defaults.value.set(settings.autoplaysNextEpisode, forKey: Key.autoplaysNextEpisode)
+        defaults.value.set(settings.matchesDisplayFrameRate, forKey: Key.matchesDisplayFrameRate)
     }
 }

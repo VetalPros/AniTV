@@ -200,6 +200,24 @@
       Both jobs now ask for `xcode-27` (GA since 2026-10-15, Xcode 27 by default, tvOS 27.0 runtime and
       simulators), and the simulator picker already chooses the newest runtime, so it lands on tvOS 27 without
       changes.
+- [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
+      24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
+      H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic
+      criteria had nothing to read and never asked the display for anything. The app now derives the request
+      itself: `DisplayMode` (`App/Sources/Features/Player/`) loads the video track, normalises the measured rate
+      through `FrameRateMatching` (Kit: 23.974428 → 23.976, garbage or anything past 1 % left alone) and writes
+      `window.avDisplayManager.preferredDisplayCriteria`; `appliesPreferredDisplayCriteriaAutomatically` is off so
+      the criteria have one owner; the request is re-made when the item changes (episode or quality), taken back
+      on leaving the player and when the switch is off, and the skip hint stays hidden while
+      `AVDisplayManagerModeSwitchStart/EndNotification` say the picture is black. «Настройки» gained the fourth
+      switch «Согласовывать частоту кадров» (`tv.anitv.playback.matchesDisplayFrameRate`, **on**, a missing key
+      reads as on) and a status line read from `isDisplayCriteriaMatchingEnabled`, because tvOS cannot be asked
+      to open its own settings. `QualityPlayerViewController` moved to its own file — the additions pushed
+      `PlayerViewController.swift` past the `file_length` limit that `swiftlint --strict` turns into an error.
+      Verified: 148 Kit tests, simulator build, `SettingsUITests` (new switch, persistence) and
+      `PlayerSkipUITests` green, `swiftformat --lint .` and `swiftlint --strict` clean. **Not verified:** the
+      switch itself — a simulator reports `isDisplayCriteriaMatchingEnabled == false` and never changes mode, so
+      the television is the only judge.
 - [x] **Build `202611300239` uploaded to TestFlight, 2026-11-30 — the hard way.** The first two uploads of the day went
       through the `xcode` route; the third found Xcode **signed out** (`exportArchive No Accounts`) and the login
       keychain holding only a development identity, so there was no distribution certificate at all and every

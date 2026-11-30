@@ -1741,3 +1741,58 @@ nothing in the repository could say so, because nothing in it knows what Apple t
 every upload depend on a session that expires. *Transporter by hand* — the same missing certificate, with a GUI.
 *Reporting the build after a successful upload without asking Apple* — that is exactly how "uploaded" gets confused
 with "delivered".
+
+---
+
+## 0050 — The player asks the television for the video's frame rate itself (2026-11-30)
+
+**Context.** The owner asked for AFR — the television following the frame rate of the film — and reported what
+made the question concrete: «Согласовать частоту кадров» is on on his Apple TV, other apps do switch it, but
+AniTV never has, in any build. tvOS has no API to set a display mode; the only lever is a *request* through
+`AVDisplayManager.preferredDisplayCriteria`, honoured while the owner allows matching
+(`isDisplayCriteriaMatchingEnabled`). `AVPlayerViewController` fills that request in by itself, and its
+`appliesPreferredDisplayCriteriaAutomatically` is `true` by default (verified by instantiating the controller in
+the tvOS 27.2 simulator). It stayed silent for one reason: AniLiberty serves MPEG-TS through a **media** playlist
+that carries no `FRAME-RATE` (each quality is its own URL, there is no `#EXT-X-STREAM-INF`), so AVFoundation has
+nothing to derive criteria from. Measured on a real segment: H.264, 1920×1080, **23.974 fps**.
+
+**Decision.**
+
+- The player publishes the criteria itself. `DisplayMode` reads the item's video track
+  (`load(.nominalFrameRate)`, `load(.formatDescriptions)`), normalises the rate with
+  `FrameRateMatching.refreshRate(forNominalFrameRate:)` — nearest broadcast rate within 1 %, otherwise `nil` — and
+  writes `AVDisplayCriteria(refreshRate:formatDescription:)` to `view.window?.avDisplayManager`. `nil` means
+  "change nothing": a rate the app cannot place is not guessed at.
+- `appliesPreferredDisplayCriteriaAutomatically` is switched **off** on our controller, so the criteria have one
+  owner and the screen cannot be switched twice or flipped back by AVKit's empty answer.
+- The request is made when the window appears and re-made when `player.currentItem` changes (another episode,
+  another quality — same rate, so no second black frame), and taken back on `viewDidDisappear`, on
+  `dismantleUIViewController` and when the viewer turns matching off. «Главная» is never left in the film's mode.
+- The switch is the viewer's, in the app: «Согласовывать частоту кадров»,
+  `tv.anitv.playback.matchesDisplayFrameRate`, **on** by default, applied from the next player start like the
+  other playback switches. «Настройки» also show whether the Apple TV itself allows matching, read from
+  `isDisplayCriteriaMatchingEnabled`; tvOS cannot be asked to open its own settings, so that line is text.
+- The skip hint is hidden from `AVDisplayManagerModeSwitchStartNotification` to `…EndNotification`: the picture is
+  black during the switch, and a control hovering on it is worse than a second of nothing.
+- `QualityPlayerViewController` moved to its own file: the additions pushed `PlayerViewController.swift` past the
+  `file_length` limit that `swiftlint --strict` turns into an error. The code moved unchanged.
+
+**Consequences.**
+
+- What the app can promise is a request, not a mode. With matching off on the box nothing happens, and the app
+  says so instead of pretending. The status line is the answer to "why did nothing change".
+- The first seconds of an episode can be black while the television re-syncs; that is the system, not the player.
+  The app keeps its own controls off the screen until the switch ends, and leaves the transport bar to AVKit.
+- Only rates within 1 % of a broadcast rate are requested. A stream with an unusable measurement leaves the screen
+  alone — the same behaviour as before this ADR, so the feature cannot make playback worse than it was.
+- The switch is unverified on hardware until a build is watched on the owner's Apple TV: a simulator reports
+  `isDisplayCriteriaMatchingEnabled == false` and never changes mode. The evidence available here is the measured
+  frame rate, the build, the tests and the logs (`category: DisplayMode`).
+
+**Alternatives rejected.** *Trust AVKit* — it has done nothing for a year because the playlist gives it nothing;
+the owner's report is the measurement. *Read `FRAME-RATE` from the playlist* — the attribute is not there, and the
+API returns one playlist per quality rather than a master playlist. *Ask for 24 Hz unconditionally* — wrong for
+25 fps (PAL) material and for anything the service adds later; the track already says what it is. *A switch that
+turns the Apple TV setting on* — no app can write another app's (or the system's) settings. *Switching the mode
+without asking the owner* — the device is theirs, and a black frame on every episode is exactly the kind of thing
+a viewer must be able to turn off.

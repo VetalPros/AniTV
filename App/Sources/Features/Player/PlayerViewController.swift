@@ -1,6 +1,5 @@
 import AniLibertyKit
 import AVKit
-import os
 import SwiftUI
 import UIKit
 
@@ -11,6 +10,8 @@ import UIKit
 /// sanctioned `transportBarCustomMenuItems` hook.
 struct PlayerViewController: UIViewControllerRepresentable {
     let player: AVPlayer
+    /// Whether the viewer wants the television to follow the video's frame rate («Настройки»).
+    let matchesDisplayFrameRate: Bool
     /// Every quality of the episode, best first.
     let qualities: [StreamQuality]
     let selectedQuality: StreamQuality
@@ -33,6 +34,13 @@ struct PlayerViewController: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> QualityPlayerViewController {
         let controller = QualityPlayerViewController()
+        // The display criteria must have exactly one owner, and it is `DisplayMode`, not AVKit: AVKit
+        // publishes the criteria of the asset it plays, but an AniLiberty playlist carries no FRAME-RATE, so
+        // AVKit derives nothing and has never asked the television for anything. Our layer reads the video
+        // track instead. Leaving AVKit's own matching on would mean two writers taking turns, and the screen
+        // would switch twice — or flip back to its default mode the moment AVKit's empty answer landed.
+        controller.appliesPreferredDisplayCriteriaAutomatically = false
+        controller.matchesDisplayFrameRate = matchesDisplayFrameRate
         controller.player = player
         controller.showsPlaybackControls = true
         controller.view.backgroundColor = .black
@@ -45,8 +53,20 @@ struct PlayerViewController: UIViewControllerRepresentable {
         if controller.player !== player {
             controller.player = player
         }
+        // The setting is read once per playback session; handing it over on every update keeps the controller
+        // — which owns the live criteria — in step when the representable is rebuilt around it.
+        controller.matchesDisplayFrameRate = matchesDisplayFrameRate
         context.coordinator.updateOverlay(on: controller, from: self)
         context.coordinator.updateMenu(on: controller, from: self)
+    }
+
+    /// Takes the display request back as the controller goes away, so the screen it returns to — «Главная» —
+    /// is drawn in the mode the television's owner chose, not in the film's.
+    static func dismantleUIViewController(
+        _ controller: QualityPlayerViewController,
+        coordinator _: Coordinator
+    ) {
+        controller.clearDisplayMode()
     }
 
     @MainActor
@@ -91,20 +111,13 @@ struct PlayerViewController: UIViewControllerRepresentable {
         func updateOverlay(on controller: QualityPlayerViewController, from representable: PlayerViewController) {
             guard let overlay else { return }
             overlay.onSkip = representable.onHintAction
-
-            guard let action = representable.hint else {
-                overlay.isHidden = true
-                controller.overlayIsVisible = false
-                return
+            controller.hintIsWanted = representable.hint != nil
+            if let action = representable.hint {
+                overlay.configure(title: Self.title(for: action), isProminent: action == .nextEpisode)
             }
-            overlay.configure(title: Self.title(for: action), isProminent: action == .nextEpisode)
-            overlay.isHidden = false
-            if !controller.overlayIsVisible {
-                controller.overlayIsVisible = true
-                // Ask for focus once, then leave the focus engine alone: keeping the overlay as the preferred
-                // environment would trap focus inside it and the transport bar could never open.
-                controller.requestOverlayFocus()
-            }
+            // The controller decides whether the hint may be on screen: it also has to hide it while the
+            // television switches its display mode, when the picture is black (see `syncOverlayVisibility`).
+            controller.syncOverlayVisibility()
         }
 
         private static func title(for action: PlayerModel.SkipAction) -> String {
@@ -217,92 +230,5 @@ struct PlayerViewController: UIViewControllerRepresentable {
             }
             return image.withRenderingMode(.alwaysOriginal)
         }
-    }
-}
-
-/// `AVPlayerViewController` that keeps its custom transport-bar entry in place.
-///
-/// AVKit builds the transport bar lazily and drops items assigned before it exists, so the entry is
-/// re-applied for the first seconds after the view appears.
-final class QualityPlayerViewController: AVPlayerViewController {
-    private static let logger = Logger(subsystem: "tv.anitv.client", category: "TransportBar")
-
-    private static let settleTicks = 6
-
-    var menuProvider: (() -> (items: [UIMenuElement], signature: String))?
-
-    // Called when focus enters or leaves the custom overlay.
-
-    /// The skip hint, used to tell "our controls have focus" from "the player's own controls have it".
-    weak var overlayView: SkipHintOverlayView?
-
-    /// Whether the hint is currently shown.
-    var overlayIsVisible = false
-
-    /// Preferred focus: the hint, while it is on screen.
-    ///
-    /// There is one control now, so keeping the hint focused is what makes Select press it — the owner's
-    /// report that Right only scrubbed was exactly this: the hint never held focus. Nothing else lives in the
-    /// overlay, so there is no second control to reach and no reason to hand focus back.
-    override var preferredFocusEnvironments: [UIFocusEnvironment] {
-        if overlayIsVisible, let overlayView {
-            return [overlayView]
-        }
-        return super.preferredFocusEnvironments
-    }
-
-    /// Routes a focus request to the hint.
-    ///
-    /// This happens once per appearance of the hint. The controller does **not** keep the overlay as its
-    /// preferred focus environment: doing that traps focus inside the hint, the transport bar never opens and
-    /// the focus engine has nothing to report.
-    func requestOverlayFocus() {
-        setNeedsFocusUpdate()
-        updateFocusIfNeeded()
-    }
-
-    private var appliedSignature: String?
-
-    private var remainingTicks = 0
-    private var refreshTimer: Timer?
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        applyMenuItems()
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        remainingTicks = Self.settleTicks
-        applyMenuItems()
-        refreshTimer?.invalidate()
-        refreshTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.applyMenuItems()
-            }
-        }
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        refreshTimer?.invalidate()
-        refreshTimer = nil
-    }
-
-    func applyMenuItems() {
-        guard let payload = menuProvider?() else { return }
-        // While the bar is being built the entry is re-applied unconditionally; afterwards only when
-        // what it shows changed, so the menu does not close under the viewer's finger.
-        guard remainingTicks > 0 || payload.signature != appliedSignature else { return }
-        transportBarCustomMenuItems = payload.items
-        appliedSignature = payload.signature
-        if remainingTicks > 0 {
-            remainingTicks -= 1
-        }
-        if remainingTicks == 0 {
-            refreshTimer?.invalidate()
-            refreshTimer = nil
-        }
-        Self.logger.info("Transport bar quality menu applied (\(payload.signature, privacy: .public))")
     }
 }

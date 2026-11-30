@@ -1,6 +1,6 @@
 import XCTest
 
-/// «Настройки» tab: the two playback switches must exist, flip, and survive a relaunch; the poster size must
+/// «Настройки» tab: the playback switches must exist, flip, and survive a relaunch; the poster size must
 /// reach «Главная» and survive a relaunch too.
 ///
 /// The switches are read by the player from the same `UserDefaults` domain, so persistence here is what makes
@@ -75,6 +75,47 @@ final class SettingsUITests: XCTestCase {
         // Leave the app as it was found: the other suites assume the shipped default.
         XCTAssertTrue(flip(persisted, in: relaunched), "The autoplay switch never took focus after relaunch")
         XCTAssertTrue(isOn(persisted), "The autoplay switch did not turn back on")
+    }
+
+    /// Frame-rate matching ships **on** too: the television should follow the film's rate, turning the switch
+    /// off must stick after the app is gone, and the switch has to be put back because the player tests and the
+    /// next viewer start from the shipped default. The status row only has to exist — a simulator never allows
+    /// a mode switch, so its text can only say «выключено» here and must not be asserted as "on".
+    @MainActor
+    func testMatchesFrameRateSwitchStartsOnFlipsAndSurvivesRelaunch() {
+        continueAfterFailure = false
+        let app = launch(reset: true)
+        openSettings(in: app)
+
+        let matches = app.descendants(matching: .any)
+            .matching(identifier: "settings.matchesFrameRate").firstMatch
+        XCTAssertTrue(matches.waitForExistence(timeout: screenTimeout), "No frame-rate switch in the settings tab")
+        XCTAssertTrue(isOn(matches), "A fresh install should ask the television to follow the video's rate")
+        let status = app.descendants(matching: .any)
+            .matching(identifier: "settings.matchesFrameRate.status").firstMatch
+        XCTAssertTrue(
+            status.exists,
+            "The settings do not say whether the Apple TV itself allows frame-rate matching"
+        )
+        attach(app, named: "settings-matches-frame-rate-on")
+
+        XCTAssertTrue(flip(matches, in: app), "The frame-rate switch never took focus")
+        XCTAssertFalse(isOn(matches), "The frame-rate switch did not turn off")
+
+        app.terminate()
+        let relaunched = launch(reset: false)
+        openSettings(in: relaunched)
+        let persisted = relaunched.descendants(matching: .any)
+            .matching(identifier: "settings.matchesFrameRate").firstMatch
+        XCTAssertTrue(persisted.waitForExistence(timeout: screenTimeout), "The settings tab lost its switches")
+        XCTAssertFalse(isOn(persisted), "The frame-rate switch did not survive a relaunch")
+
+        // Leave the app as it was found: the player assumes the shipped default.
+        XCTAssertTrue(
+            flip(persisted, in: relaunched),
+            "The frame-rate switch never took focus after relaunch"
+        )
+        XCTAssertTrue(isOn(persisted), "The frame-rate switch did not turn back on")
     }
 
     /// A fresh install must show 130 % — the shipped default — and that default must reach «Главная» with the
