@@ -131,4 +131,44 @@ struct DisplayModeDecisionTests {
             ) == .withdraw
         )
     }
+
+    /// ADR 0059: the owner's Apple TV rebooted when a mode switch landed in the middle of an episode change, so
+    /// a request is never written while the player is between two items or while the screen is already
+    /// switching. Both states can hold at once, and neither loses the request: the caller asks again later.
+    @Test("Nothing is written while the item is being replaced or a switch is running")
+    func blockedWritesAnswerNothing() {
+        let blocks: [DisplayWriteBlock] = [.replacingItem, .switchingMode, [.replacingItem, .switchingMode]]
+        for block in blocks {
+            // A measured rate that would otherwise be asked for.
+            #expect(
+                DisplayModeDecision.make(
+                    frameRate: 23.974428,
+                    matchesDisplayFrameRate: true,
+                    hasRequest: true,
+                    isMeasuring: false,
+                    blockedBy: block
+                ) == .none
+            )
+            // A request that would otherwise be taken back: a withdraw is a mode switch as well.
+            #expect(
+                DisplayModeDecision.make(
+                    frameRate: nil,
+                    matchesDisplayFrameRate: true,
+                    hasRequest: true,
+                    isMeasuring: false,
+                    blockedBy: block
+                ) == .none
+            )
+            // Even the viewer's switch waits for the road to clear instead of writing mid-replacement.
+            #expect(
+                DisplayModeDecision.make(
+                    frameRate: 23.974428,
+                    matchesDisplayFrameRate: false,
+                    hasRequest: true,
+                    isMeasuring: false,
+                    blockedBy: block
+                ) == .none
+            )
+        }
+    }
 }

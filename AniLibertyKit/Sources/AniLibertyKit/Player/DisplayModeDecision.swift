@@ -29,13 +29,18 @@ public enum DisplayModeDecision: Equatable, Sendable {
     ///   - hasRequest: Whether this app has already asked the window for a mode.
     ///   - isMeasuring: Whether a new item is still being read. Until it answers, the standing request is the
     ///     best thing on the screen: dropping it would switch the television back and then forward again.
+    ///   - blockedBy: Why the window must not be written right now — an item being replaced, a switch already
+    ///     running. Anything but an empty set answers ``none``: the caller asks again once the block is gone,
+    ///     which is one switch instead of two, and never a write in the middle of a replacement.
     /// - Returns: What to write to `AVDisplayManager.preferredDisplayCriteria`.
     public static func make(
         frameRate: Float?,
         matchesDisplayFrameRate: Bool,
         hasRequest: Bool,
-        isMeasuring: Bool
+        isMeasuring: Bool,
+        blockedBy: DisplayWriteBlock = []
     ) -> DisplayModeDecision {
+        guard blockedBy.isEmpty else { return .none }
         guard matchesDisplayFrameRate else {
             // The viewer said no. Nothing new is asked for, and a request made before the switch was flipped
             // is taken back — otherwise the switch would only take effect from the next episode.

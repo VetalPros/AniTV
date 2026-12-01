@@ -264,6 +264,15 @@
       gives the app's `Logger` on this machine, through a `TVOS_APP_DEVELOPMENT` profile (`AniTV Development`) issued
       by the App Store Connect API — no Xcode account. Device `00008150-000C62CA0101401C` («Гостиная», paired).
       Recipe in `docs/RELEASE.md` §2.
+      **But the box restarted on every episode change (ADR 0059, 2026-12-01)** while the owner switched episodes —
+      sometimes on a quality change too — a regression of the tap that landed next to a mode switch. The device was
+      off the network before a panic report could be pulled (`CoreDeviceError 4016`), so the fix is reasoned from
+      code: **one tap, reserved** (`FrameRateSession`, keyed by release + quality, so a typical episode change never
+      taps), removed **synchronously before** `replaceCurrentItem` (`DisplaySafePlayer`), display writes deferred
+      while an item is being replaced or a switch is in flight (`DisplayWriteBlock` → `DisplayModeDecision`), and
+      **the switch off now touches nothing** — no read, no tap. `swift test` 163/163; `SettingsUITests`,
+      `PlayerEpisodeNavigationUITests` (drives `replaceCurrentItem`) and `PlayerSkipUITests` green. No run on the
+      television yet: the box is unavailable.
 - [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
       24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
       H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic

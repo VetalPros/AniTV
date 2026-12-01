@@ -2154,3 +2154,62 @@ cause was then measured on a real stream instead of guessed:
 **Alternatives rejected.** *Keep reading the asset* — it has no tracks for this playlist. *`currentVideoFrameRate`* —
 an average with 2 % error, too coarse to snap to a broadcast family. *Withdraw while measuring* — measured as two
 black flashes per episode change. *Query the stream's `FRAME-RATE`* — the playlist does not carry it.
+
+---
+
+## 0059 — The frame tap is rationed, and a display write waits for a clear road (2026-12-01)
+
+**Context.** ADR 0058 worked on the owner's Apple TV — but **the box restarted on every episode change and
+sometimes on a quality change** while he was switching episodes. That is a regression of the new code: build
+`202611301714` carried the old AFR layer, which never measured, and never restarted. The television went off the
+network before a panic report could be pulled (`devicectl … systemCrashLogs` → `CoreDeviceError 4016`, and no
+synced `.ips` on the Mac), so the cause below is code, not a crash log. The audit found the shape such a restart
+usually has:
+
+- `DisplayMode.apply(item:)` started a measurement for **every** new item, so every episode change and every quality
+  change opened a frame tap. With no session cache, `ItemFrameRate` could tap once per retry — up to 24 taps on one
+  item, and the device's own log showed the third attempt succeeding, i.e. three attach/remove pairs in 750 ms.
+- `AVPlayerItemVideoOutput` was added without checking that the item was still `player.currentItem`, and
+  `remove` ran in a `defer` that could fire **after** `replaceCurrentItem` had detached the item — removing a tap
+  from a detached item is exactly what the API forbids.
+- Nothing stopped a criteria write landing inside a replacement: KVO on `currentItem` is delivered *after* the
+  replacement, so the whole write path had no "before" point at all.
+- The viewer's switch did not gate the pipeline: with «Согласовывать частоту кадров» off the app still read the
+  track and still tapped the frames, so there was no safe mode and no way to isolate the cause.
+
+**Decision.**
+
+- **One tap, reserved.** `FrameRateSession` (Kit) keeps the rates measured in this playback session by
+  **release + quality** — episodes of one release at one quality share a rate, so a typical episode change never
+  reaches a tap at all — and hands out a single tap only while the switch is on and the item is the player's
+  current one.
+- **The tap comes off before the replacement.** `DisplaySafePlayer` is an `AVPlayer` that reports
+  `replaceCurrentItem(with:)` synchronously, before calling `super`; `FrameRateReader.stop()` removes the tap there
+  and nowhere later. A main-thread hop is made, never a drop.
+- **Writes wait for a clear road.** `DisplayWriteBlock` (`.replacingItem`, `.switchingMode`) is an `OptionSet` fed
+  into `DisplayModeDecision`, which answers `.none` while any bit is set: the question is **deferred, not lost**, and
+  asked once when the block clears. `DisplayWriter` is the only writer: it never rewrites the same request, never
+  writes during an in-flight switch, reads the manager back and rewrites at most twice.
+- **The switch is a safe mode.** With it off, `apply` returns before reading anything, no tap is reserved (two
+  independent refusals), and a standing request is withdrawn once.
+
+**Consequences.**
+
+- `swift test` 163/163 (8 new tests in `FrameRateSessionTests`: cache by release+quality, another quality or
+  release, a URL without that shape, query strings, switch off → no reservation, one tap at a time, replaced item →
+  tap given back and writes blocked; plus `blockedBy` in `DisplayModeDecisionTests`).
+- `SettingsUITests` 4/4, `PlayerEpisodeNavigationUITests` 4/4 — the latter drives `replaceCurrentItem` itself
+  (next/previous, autoplay, end of episode) — and `PlayerSkipUITests` 3/3 with 1 skip, on the simulator.
+- **Unverified on hardware:** the box is off the network, so no run on the television was made; the AFR behaviour and
+  the absence of restarts are reasoned from the code and from the untouched publish path, not measured. What settles
+  it: switch **on**, two episodes — expect `Item is being replaced: the frame tap is off` → `Tapping the presented
+  frames: tap 1 of 2` → `Measured … from presentation` → `Display mode switch started/ended`, and on the **second**
+  episode `Measured … from session cache` with no `Asked for`; then switch **off**, two episodes — only
+  `Frame-rate matching is off`, no `Tapping`, no `Asked for`, no restart. Restarts with the switch off mean the tap
+  was never the cause and the `replaceCurrentItem` path is next; restarts with it on but no `Tapping` line before
+  the reboot mean the same.
+
+**Alternatives rejected.** *Keep measuring every item and only fix the removal timing* — leaves a tap and a mode
+switch landing together on each episode change, which is the reported trigger. *Drop the tap entirely and use
+`AVPlayerItemTrack.currentVideoFrameRate`* — an average with ~2 % error, too coarse to snap to 23.976 (ADR 0058).
+*Silence writes for the whole session* — one episode change would then never switch at all.

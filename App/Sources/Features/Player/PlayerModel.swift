@@ -107,7 +107,7 @@ final class PlayerModel {
         // tvOS carries the info-panel metadata on the item, not on the view controller.
         item.externalMetadata = PlayerMetadata.items(for: request, quality: request.source.quality)
         timecodes = TimecodeResolver.timecodes(for: request.episode)
-        player = AVPlayer(playerItem: item)
+        player = DisplaySafePlayer(playerItem: item)
         player.allowsExternalPlayback = false
         player.actionAtItemEnd = .pause
         observeStatus(of: item)
