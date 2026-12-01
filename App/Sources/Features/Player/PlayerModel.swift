@@ -23,7 +23,7 @@ final class PlayerModel {
 
     /// How often the position is persisted while playback runs. Five seconds is short enough to
     /// survive a crash and long enough not to write on every poll.
-    private static let progressSaveInterval: TimeInterval = 5
+    static let progressSaveInterval: TimeInterval = 5
 
     /// The episode in the player and the release's playable list it is switched from.
     var request: PlaybackRequest
@@ -81,11 +81,14 @@ final class PlayerModel {
     @ObservationIgnored var timecodes: [SkipTimecode]
 
     /// Where the position is persisted; injected so tests and previews can use a fake.
-    @ObservationIgnored private let progressStore: PlaybackProgressStoring
+    @ObservationIgnored let progressStore: PlaybackProgressStoring
 
     /// When the position was written last, so the periodic observer writes at most every
     /// ``progressSaveInterval`` seconds.
     @ObservationIgnored var lastSavedAt = Date.distantPast
+
+    /// Set once the session has been torn down, so a second ``stop()`` cannot write again.
+    @ObservationIgnored private var hasStopped = false
 
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored var statusObservation: NSKeyValueObservation?
@@ -156,10 +159,21 @@ final class PlayerModel {
         Self.logger.info("Playback started at \(self.selectedQuality.rawValue, privacy: .public)p")
     }
 
-    func stop() {
+    /// Stops the session and writes the final position.
+    ///
+    /// The last write is **awaited**: the release screen reads the progress the moment this cover is gone, and
+    /// a fire-and-forget write can land after that read — «Продолжить» then stays hidden until the screen is
+    /// opened again. Periodic writes during playback stay fire-and-forget, and a second call does nothing.
+    func stop() async {
+        guard !hasStopped else { return }
+        hasStopped = true
         // Persist before tearing the player down: the last periodic save can be seconds behind, and a
         // viewer who leaves right after rewinding would otherwise lose the position.
-        saveProgress(at: player.currentTime().seconds)
+        await writeProgress(at: player.currentTime().seconds)
+        teardown()
+    }
+
+    private func teardown() {
         player.pause()
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
@@ -175,43 +189,6 @@ final class PlayerModel {
         hintExpiryTask = nil
         hint = nil
         Self.logger.info("Playback stopped")
-    }
-
-    // MARK: Progress
-
-    /// Writes the current position when the last write is older than ``progressSaveInterval``.
-    private func saveProgressIfDue(at playhead: Double) {
-        guard Date().timeIntervalSince(lastSavedAt) >= Self.progressSaveInterval else { return }
-        lastSavedAt = .now
-        saveProgress(at: playhead)
-    }
-
-    /// Persists `playhead` together with the item duration when it is known.
-    ///
-    /// The position is stored as it is, even when the Kit's ``PlaybackProgress/isResumable`` would
-    /// refuse it: the detail screen decides whether to offer «Продолжить», and an unfinished episode
-    /// keeps an honest record of where it stopped.
-    func saveProgress(at playhead: Double) {
-        guard playhead.isFinite, playhead > 0 else { return }
-        let progress = PlaybackProgress(
-            releaseAlias: request.releaseAlias,
-            episodeID: request.episode.id,
-            position: playhead,
-            duration: itemDuration()
-        )
-        let store = progressStore
-        Task {
-            await store.save(progress)
-        }
-        Self.logger.debug("Saved progress at \(playhead, privacy: .public)s")
-    }
-
-    /// Length of the current item, or `nil` while it is still indefinite.
-    private func itemDuration() -> Double? {
-        guard let duration = player.currentItem?.duration, duration.isNumeric else { return nil }
-        let seconds = duration.seconds
-        guard seconds.isFinite, seconds > 0 else { return nil }
-        return seconds
     }
 
     // MARK: Skip intro / outro

@@ -756,9 +756,11 @@ the simulator — so both reported defects are closed against a real account, no
       «Коллекции» (the six `added_in_*` counters, grouped digits). `EpisodeSection` and `EpisodePickerScreen` are
       gone. 174 Kit tests, all detail UI suites green.
       **Two findings from the tests:** the player saves its position fire-and-forget while the detail screen reads
-      it once, so leaving the player just after the 15 s threshold can show «Смотреть» instead of «Продолжить»
-      until the screen reopens (not fixed); and on «Поиск» focus never leaves the text field, so results are
-      unreachable from the remote (todo).
+      it once, so leaving the player just after the 15 s threshold could show «Смотреть» instead of «Продолжить»
+      until the screen reopened — **fixed (ADR 0061):** `PlayerModel.stop()` now awaits the final write and
+      `PlayerScreen.leave()` dismisses only after it, so one Menu press both saves and leaves; `DetailResumeUITests`
+      leaves at 16 s to sit exactly on that race. Also found and still open: on «Поиск» focus never leaves the text
+      field, so results are unreachable from the remote (todo).
 
 ## Next steps (ordered)
 

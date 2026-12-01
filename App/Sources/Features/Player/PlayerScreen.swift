@@ -8,6 +8,8 @@ struct PlayerScreen: View {
     /// Episode, source and the release's playable episode list, resolved by the detail screen.
     private let request: PlaybackRequest
     @State private var model: PlayerModel?
+    /// Set while the exit path is writing the final position, so the screen cannot be dismissed twice.
+    @State private var isLeaving = false
 
     init(request: PlaybackRequest) {
         self.request = request
@@ -27,8 +29,12 @@ struct PlayerScreen: View {
         .task {
             await prepareModel()
         }
-        .onDisappear { model?.stop() }
-        .onExitCommand { dismiss() }
+        .onDisappear {
+            // A dismissal this screen did not start (the system, the app going away): save what can be saved.
+            guard !isLeaving else { return }
+            Task { await model?.stop() }
+        }
+        .onExitCommand(perform: leave)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.screen")
         // Announced by VoiceOver and asserted by the UI tests: the stream the player is running.
@@ -56,6 +62,22 @@ struct PlayerScreen: View {
             onHintAction: model.performHintAction
         )
         .ignoresSafeArea()
+    }
+
+    /// Leaves the player once the final position is in the store.
+    ///
+    /// The release screen reads the progress the moment this cover is gone, so the last write has to be
+    /// finished before the dismissal starts: a write left running behind the dismissal can land after the
+    /// screen has asked, and «Продолжить» then stays hidden until the screen is opened again. The wait is the
+    /// store write itself, not a delay.
+    @MainActor
+    private func leave() {
+        guard !isLeaving else { return }
+        isLeaving = true
+        Task {
+            await model?.stop()
+            dismiss()
+        }
     }
 
     /// Reads the settings once and starts the session with them.
@@ -99,7 +121,7 @@ struct PlayerScreen: View {
                     .font(DesignTokens.Typography.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                Button("player.close") { dismiss() }
+                Button("player.close", action: leave)
                     .buttonStyle(.glassProminent)
             }
             .padding(.horizontal, 56)

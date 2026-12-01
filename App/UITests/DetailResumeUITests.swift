@@ -25,11 +25,11 @@ final class DetailResumeUITests: XCTestCase {
 
     /// Seconds of the **stream** the first pass has to play.
     ///
-    /// The Kit's resume threshold is 15 s and the player writes a position every 5 s, so 25 s guarantees that
-    /// at least one periodic save past the threshold is already in the store before the player is left. The
-    /// check is then about the detail screen reading that position, not about the very last write of the player,
-    /// which is asynchronous and can land after the screen has asked.
-    let resumeThreshold = 25
+    /// The Kit's resume threshold is 15 s, and the player writes a position every 5 s, so leaving just past it
+    /// means the last *periodic* save is usually still under the threshold: «Продолжить» can then only appear
+    /// if the player's **final** write is in the store before the screen reads it. That is the race this test
+    /// guards — the player writes the last position and dismisses itself only after that write is finished.
+    let resumeThreshold = 16
 
     @MainActor
     func testPlayingEpisodeOffersResumeAtTheSavedPosition() {

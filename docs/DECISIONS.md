@@ -2268,3 +2268,44 @@ user; the six `added_in_*` counters come with it too, so neither block costs a r
 columns in the panel* — would need smaller cards, which the owner ruled out. *A `NavigationStack` push for related
 releases through the host* — the hosts (`HomeView`, `CatalogView`, `ScheduleView`, `ProfileView`) already own a
 `NavigationStack`, and `.navigationDestination(item:)` on the screen itself needs no plumbing through them.
+
+---
+
+## 0061 — The player finishes its last write before it dismisses (2026-12-01)
+
+**Context.** Found while testing the release page (ADR 0060): `PlayerModel.saveProgress` wrote fire-and-forget, and
+the release screen reads the resume position **once**, when the player's cover is gone. So leaving the player just
+after the 15 s resume threshold could lose the position entirely — the screen read the previous periodic save, which
+was still under the threshold, and «Продолжить» stayed hidden until the screen was reopened. Measured:
+
+```
+Saved progress at 20.33s            ← logged before the write happened
+progress refresh: resumable=16.61s  ← the screen read the older periodic save
+progress refresh: resumable=20.33s  ← the next read saw it
+```
+
+**Decision.**
+
+- `PlayerModel.stop()` is `async` and **awaits** the final `writeProgress` before tearing the player down; a second
+  call is a no-op. Periodic saves during playback stay fire-and-forget, as they should.
+- `PlayerScreen` gains `leave()`: `await model?.stop()` and only then `dismiss()`. Both the Menu command and the
+  close button on the error overlay go through it; `onDisappear` remains as a best-effort path for dismissals the
+  screen did not start.
+- Nothing about the storage format or `PlaybackProgressStoring` changed, and the write itself caches nothing: if it
+  fails, the store keeps the previous position and the screen shows exactly that.
+
+**Consequences.**
+
+- `DetailResumeUITests` now leaves the player at **16 s** — just past the threshold, where the last periodic save is
+  usually not yet «resumable» — and requires «Продолжить» on the same, not reloaded screen. Against the old code it
+  fails (`playhead reached 18s` → no «Продолжить»); two runs green with the fix (`17s` → offered without relaunching
+  → resumed at `19s`).
+- `PlayerEpisodeNavigationUITests` 4/4 and `PlayerSkipUITests` 3/3 (+1 skip) still pass — the episode-switch and
+  autoplay paths share `stop()`.
+- Unverified: a dismissal the screen did not start (system, app going away) can only be best-effort — the last
+  second may still be lost if the app is killed, which is accepted because the screen then shows only what the store
+  really holds. A failed store write is reasoned from code, not reproduced in a test.
+
+**Alternatives rejected.** *Sleep before dismissing* — a guess at how long a write takes. *Read the progress
+repeatedly on the detail screen* — hides the loss instead of preventing it, and reopens the door to the two-flash
+behaviour the display work already had to fix.
