@@ -15,6 +15,7 @@
 | Stage | **Vertical slice 1 is end-to-end verified.** Feed, release detail and player driven by XCUITest on the tvOS simulator |
 | Target platform | tvOS 27.0 (single target for now; raised on 2026-11-27, ADR 0029) |
 | Distribution | **TestFlight** (ADR 0033). App Store listing out of scope. `scripts/release-testflight.sh` + `docs/RELEASE.md`; the first upload is blocked on the paid team and an App Store Connect account (see Environment facts) |
+| Latest TestFlight build | **`202612011556`** (`58f5b3f`, `VALID` since 2026-12-01 17:59), uploaded on the owner's request — the release page with the episode panel, the three blocks and the second round of his notes (ADR 0060–0064) |
 | Apple Developer | **Paid membership since 2026-11-27** (ADR 0033): profiles last a year, 100 devices per type; App Groups/Push/CloudKit are *available* but not configured |
 | License | **MIT** — confirmed 2026-11-10 (`LICENSE`) |
 | Product name | Marketing name still provisional (`AniTV`); bundle ID **fixed at `tv.anitv.client`** by the owner on 2026-11-27, before the first App Store Connect record |
