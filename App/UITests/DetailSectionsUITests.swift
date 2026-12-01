@@ -7,9 +7,10 @@ import XCTest
 /// A release there is opened, and if its page has no franchise the test goes back and takes the next
 /// poster — the related block only exists for a release the service grouped into a multi-part franchise,
 /// and the feed's order belongs to the service, not to this test. On the first release that does have one,
-/// everything is asserted: the staff grid, the six counters, the aggregate line of the franchise, the
-/// focus walk through the rail, the «Вы здесь» mark on the part the page is on, and the reachability of
-/// the last block (the counters are focus stops, which is what lets the scroll view bring them on screen).
+/// everything is asserted, block by block in the order the page draws them: the staff grid, the six counters
+/// and then the franchise — the aggregate line, the focus walk through the rail and the «Вы здесь» mark on the
+/// part the page is on. The counters are focus stops, which is what lets the scroll view bring the last block
+/// on screen.
 ///
 /// The pages are real: nothing here is stubbed, so the feed's content decides which release is proven.
 final class DetailSectionsUITests: XCTestCase {
@@ -32,8 +33,8 @@ final class DetailSectionsUITests: XCTestCase {
         )
 
         captureStaff(in: app)
-        captureRelatedRail(in: app)
         captureCollections(in: app)
+        captureRelatedRail(in: app)
     }
 
     // MARK: Opening
@@ -65,7 +66,8 @@ final class DetailSectionsUITests: XCTestCase {
                 if element(identifier: "detail.relatedTitle", in: app).exists {
                     return
                 }
-                for _ in 0 ..< 3 {
+                // The related block closes the page now, after the collections: walk down through them.
+                for _ in 0 ..< 8 {
                     XCUIRemote.shared.press(.down)
                     Thread.sleep(forTimeInterval: settle)
                     if element(identifier: "detail.relatedTitle", in: app).exists {

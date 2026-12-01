@@ -13,6 +13,8 @@ struct StaffSection: View {
     /// Five cards to a row: a credit is small, and five fit the 1080p canvas without shrinking the
     /// nickname to a whisper.
     private static let columns = 5
+    /// Gap of the grid, wide enough for the focus lift of a card.
+    private static let spacing: CGFloat = 36
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -36,14 +38,16 @@ struct StaffSection: View {
         }
     }
 
+    /// 36 pt both ways: the platform's lift grows a focused card by about 7.7 % (≈ 12 pt a side on these
+    /// cards), and at the old 20 pt the neighbour of the focused credit was overlapped.
     private var grid: some View {
         LazyVGrid(
             columns: Array(
-                repeating: GridItem(.flexible(), spacing: 20, alignment: .leading),
+                repeating: GridItem(.flexible(), spacing: Self.spacing, alignment: .leading),
                 count: Self.columns
             ),
             alignment: .leading,
-            spacing: 20
+            spacing: Self.spacing
         ) {
             ForEach(members) { member in
                 StaffCard(member: member)

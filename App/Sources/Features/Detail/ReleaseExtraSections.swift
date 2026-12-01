@@ -3,8 +3,9 @@ import Observation
 import os
 import SwiftUI
 
-/// The three extras of the release page, as one block: «Работа над релизом», «Связанные релизы» and
-/// «Коллекции», in that order.
+/// The three extras of the release page, as one block: «Работа над релизом», «Коллекции» and «Связанные
+/// релизы», in that order — the counters arrive with the release, and the franchise, the only one that costs a
+/// request, closes the page.
 ///
 /// The staff list and the collection counters come inline with the release, so they cost nothing. The
 /// franchise does not: it is fetched once, lazily, when this view appears. A failure of that one request
@@ -40,15 +41,15 @@ struct ReleaseExtraSections: View {
             if !release.members.isEmpty {
                 StaffSection(members: release.members)
             }
+            if hasCollectionCounters {
+                CollectionsSection(release: release)
+            }
             if let franchise = model.franchise {
                 RelatedReleasesSection(
                     franchise: franchise,
                     currentReleaseID: release.id,
                     onSelect: onSelect
                 )
-            }
-            if hasCollectionCounters {
-                CollectionsSection(release: release)
             }
         }
         .task(id: release.id) {

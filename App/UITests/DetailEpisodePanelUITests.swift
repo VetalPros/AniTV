@@ -7,14 +7,14 @@ import XCTest
 /// The chosen episode is checked by its title in the system player's info panel, so nothing here depends on
 /// coordinates or on private state.
 final class DetailEpisodePanelUITests: XCTestCase {
-    private let feedTimeout: TimeInterval = 60
-    private let screenTimeout: TimeInterval = 30
-    private let focusAttempts = 6
-    private let settleTimeout: TimeInterval = 1.0
+    let feedTimeout: TimeInterval = 60
+    let screenTimeout: TimeInterval = 30
+    let focusAttempts = 6
+    let settleTimeout: TimeInterval = 1.0
 
     /// Directory the report can point at. The runner writes into the host file system, which is how the
     /// layout captures already travel out of the simulator.
-    private let evidenceDirectory = "/tmp"
+    let evidenceDirectory = "/tmp"
 
     // MARK: Tests
 
@@ -49,42 +49,123 @@ final class DetailEpisodePanelUITests: XCTestCase {
             focusedCard.waitForExistence(timeout: 10),
             "The episode panel never focused one of its cards"
         )
-        // The card is 500 pt wide (16:9, so 281.25 pt tall) inside the panel's 30 pt padding and the list's
-        // 20 pt of lift room; the panel is 600 pt with 28 pt to the screen frame. The focused card is measured
+        // The card is 440 pt wide (16:9, so 247.5 pt tall) inside the panel's 30 pt padding and the list's
+        // 20 pt of lift room; the panel is 540 pt with 28 pt to the screen frame. The focused card is measured
         // on its neighbour: the platform's lift grows the focused frame by about 7 %.
         let restingCardWidth = cards.element(boundBy: 1).frame.width
         let focusedCardWidth = focusedCard.frame.width
         let panelWidth = panel.frame.width
-        let panelFrame = panel.frame
+        // SwiftUI reports the container of a scrolling list with the list's own overflow on tvOS (the scroll
+        // view itself answers 538 × 1080 for a 540 × 1024 panel), so the panel is proven through the card it
+        // holds: 440 pt wide at x = 1402 means 28 + 30 + 20 pt of margin on the leading side and 540 pt of glass.
         let restingFrame = cards.element(boundBy: 1).frame
         let focusedFrame = focusedCard.frame
         print(
-            "EPISODE_PANEL geometry panel=\(panelWidth)x\(panelFrame.height) at x=\(panelFrame.minX) "
-                + "y=\(panelFrame.minY) card=\(restingCardWidth) focused=\(focusedCardWidth)"
+            "EPISODE_PANEL geometry panel(ax)=\(panelWidth)x\(panel.frame.height) at x=\(panel.frame.minX) "
+                + "card=\(restingCardWidth) focused=\(focusedCardWidth)"
         )
-        print(
-            "EPISODE_PANEL frames resting=\(restingFrame) focused=\(focusedFrame) "
-                + "hint=\(element(identifier: "detail.episodePanel.hint", in: app).frame)"
+        print("EPISODE_PANEL frames resting=\(restingFrame) focused=\(focusedFrame)")
+        XCTAssertFalse(
+            element(identifier: "detail.episodePanel.hint", in: app).exists,
+            "The panel still draws the remote hint line"
         )
         for (index, scroll) in app.scrollViews.allElementsBoundByIndex.enumerated() {
             print("EPISODE_PANEL scroll[\(index)]=\(scroll.frame)")
         }
         XCTAssertEqual(
             restingCardWidth,
-            500,
+            440,
             accuracy: 2,
-            "The card is \(restingCardWidth) pt wide instead of the 500 pt the owner asked for"
+            "The card is \(restingCardWidth) pt wide instead of the 440 pt the owner asked for"
         )
-        XCTAssertEqual(panelWidth, 600, accuracy: 2, "The panel is \(panelWidth) pt wide instead of 600")
         XCTAssertEqual(
-            panelFrame.height,
-            1024,
+            restingFrame.minX,
+            1402,
             accuracy: 2,
-            "The panel is \(panelFrame.height) pt tall instead of filling the screen minus 2 × 28 pt"
+            "The card starts at \(restingFrame.minX) pt: the panel is not 540 pt wide with 28 pt to the frame"
+        )
+        XCTAssertEqual(
+            restingFrame.height,
+            247.5,
+            accuracy: 2,
+            "The card is \(restingFrame.height) pt tall instead of 16:9 at 440 pt wide"
         )
         Thread.sleep(forTimeInterval: 1)
         attach(app, named: "episode-panel-focused")
         save(screenshot: XCUIScreen.main.screenshot(), as: "episode-panel-focused")
+    }
+
+    /// The same card with and without focus, for the question about the shadow under it.
+    ///
+    /// Nothing is asserted here: the frames are the evidence, compared pixel by pixel outside the test.
+    @MainActor
+    func testCaptureFocusedAndRestingCard() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        openFirstRelease(in: app)
+        focusPlayButton(in: app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(
+            element(identifier: "detail.episodePanel", in: app).waitForExistence(timeout: screenTimeout),
+            "«Смотреть» did not open the episode panel"
+        )
+        Thread.sleep(forTimeInterval: 1.5)
+        // Second card focused.
+        XCUIRemote.shared.press(.down)
+        Thread.sleep(forTimeInterval: 1.5)
+        save(screenshot: XCUIScreen.main.screenshot(), as: "episode-card-second-focused")
+        // First card focused again, so the second one is at rest.
+        XCUIRemote.shared.press(.up)
+        Thread.sleep(forTimeInterval: 1.5)
+        save(screenshot: XCUIScreen.main.screenshot(), as: "episode-card-second-resting")
+    }
+
+    /// Scrolling must not paint anything outside the panel's glass.
+    ///
+    /// The list is a scroll view, and on tvOS a scroll view does not clip what it scrolls: without the panel's
+    /// own clip the cards travelled over the top edge and were drawn on the page behind it. The proof is a
+    /// pixel comparison of two frames — above the panel the strip has to stay identical, while the same
+    /// comparison inside the list has to change, which is the control showing the check can see movement.
+    @MainActor
+    func testScrolledListStaysInsideThePanel() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        openFirstRelease(in: app)
+        focusPlayButton(in: app)
+        XCUIRemote.shared.press(.select)
+        let panel = element(identifier: "detail.episodePanel", in: app)
+        XCTAssertTrue(panel.waitForExistence(timeout: screenTimeout), "«Смотреть» did not open the episode panel")
+        // The lift of the first card has to settle before the baseline is taken.
+        Thread.sleep(forTimeInterval: 1.5)
+        let before = XCUIScreen.main.screenshot()
+
+        for _ in 0 ..< 5 {
+            XCUIRemote.shared.press(.down)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        Thread.sleep(forTimeInterval: 1.5)
+        let after = XCUIScreen.main.screenshot()
+        attach(app, named: "episode-panel-scrolled")
+        save(screenshot: after, as: "episode-panel-scrolled")
+
+        // Above the glass: the panel starts 28 pt from the frame (see ``EpisodePanelMetrics``), so the strip
+        // from the top of the screen to 22 pt belongs to the page and nothing else.
+        let outside = CGRect(x: 1360, y: 0, width: 520, height: 22)
+        // Inside the list, over the artwork of the first cards: this strip has to change when the list scrolls.
+        let inside = CGRect(x: 1410, y: 120, width: 420, height: 120)
+        let leak = difference(before, after, in: outside)
+        let control = difference(before, after, in: inside)
+        print("EPISODE_PANEL clip outside=\(leak.map { String(format: "%.2f", $0) } ?? "no image") "
+            + "inside=\(control.map { String(format: "%.2f", $0) } ?? "no image")")
+
+        guard let leak, let control else {
+            XCTFail("The frames could not be compared")
+            return
+        }
+        XCTAssertGreaterThan(control, 4, "The list did not scroll, so the clipping check proves nothing")
+        XCTAssertLessThan(leak, 1, "Content was drawn above the panel's glass while the list scrolled")
     }
 
     @MainActor
@@ -277,57 +358,5 @@ final class DetailEpisodePanelUITests: XCTestCase {
             Thread.sleep(forTimeInterval: settleTimeout)
         }
         XCTAssertTrue(isFocused(identifier: "detail.playButton", in: app), "«Смотреть» cannot be focused")
-    }
-
-    // MARK: Queries
-
-    @MainActor
-    private func element(identifier: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
-    }
-
-    @MainActor
-    private func isFocused(identifier: String, in app: XCUIApplication) -> Bool {
-        app.descendants(matching: .any)
-            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", identifier))
-            .firstMatch.exists
-    }
-
-    /// Label of whatever currently holds focus — cheap, unlike walking every static text.
-    @MainActor
-    private func focusedLabel(in app: XCUIApplication) -> String {
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == 1")).firstMatch
-        guard focused.exists else { return "unknown" }
-        return focused.label
-    }
-
-    /// Accessibility identifier of whatever currently holds focus, or `nil` when nothing does.
-    @MainActor
-    private func focusedIdentifier(in app: XCUIApplication) -> String? {
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == 1")).firstMatch
-        guard focused.exists else { return nil }
-        return focused.identifier
-    }
-
-    // MARK: Evidence
-
-    @MainActor
-    private func attach(_ app: XCUIApplication, named name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
-    /// Keeps the frame where the report can point at it: a screen capture on disk next to the test result.
-    @MainActor
-    private func save(screenshot: XCUIScreenshot, as name: String) {
-        let url = URL(fileURLWithPath: evidenceDirectory).appendingPathComponent("anitv-\(name).png")
-        do {
-            try screenshot.pngRepresentation.write(to: url)
-            print("EPISODE_PANEL shot=\(url.path)")
-        } catch {
-            XCTFail("The panel frame could not be written to \(url.path): \(error)")
-        }
     }
 }

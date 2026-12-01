@@ -7,6 +7,10 @@ import SwiftUI
 /// the page does not already show. The part the viewer is on is marked «Вы здесь» instead of inviting a
 /// press that would reload the same screen; every other part calls ``onSelect`` so the host screen can
 /// push its page.
+///
+/// The rail carries no caption under each poster, the same shape the «Главная» rails have (ADR 0043): one
+/// block under the rail prints the title and one metadata line of the card the focus is on. It is built
+/// from the release the franchise response already carries, so following the focus costs no request.
 struct RelatedReleasesSection: View {
     let franchise: Franchise
     /// Release the viewer is on; its card carries the «Вы здесь» mark.
@@ -14,19 +18,39 @@ struct RelatedReleasesSection: View {
     /// Opens another part of the franchise.
     let onSelect: (Release) -> Void
 
-    /// One card's width. 220 pt keeps three full posters and a hint of the fourth on the 1080p canvas,
-    /// which reads as a rail rather than a grid.
-    private static let cardWidth: CGFloat = 220
+    /// Part the rail's focus is on; the panel under the rail follows it. `nil` until the rail is walked.
+    @State private var focusedReleaseID: Int?
+
+    /// One card's width: 300 pt shows four full posters on the 1080p canvas, the size of a rail on
+    /// «Главная» rather than a row of thumbnails.
+    private static let cardWidth: CGFloat = 300
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             header
             summaryLine
             rail
+            infoPanel
+                // 16 pt from the stack plus these 10 are the 26 pt the «Главная» panel keeps above itself.
+                .padding(.top, 10)
         }
         // One focus section, like every block of the page: Down and Up jump between blocks instead of
         // hunting for the geometrically nearest neighbour.
         .focusSection()
+    }
+
+    /// The release the panel describes: the focused part, or the one the page is on before the rail is touched.
+    private var panelRelease: Release? {
+        let focused = franchise.releases.first { $0.releaseID == focusedReleaseID }?.release
+        let current = franchise.releases.first { $0.releaseID == currentReleaseID }?.release
+        return focused ?? current ?? franchise.releases.first?.release
+    }
+
+    @ViewBuilder
+    private var infoPanel: some View {
+        if let release = panelRelease {
+            RelatedInfoPanel(release: release)
+        }
     }
 
     private var header: some View {
@@ -98,11 +122,12 @@ struct RelatedReleasesSection: View {
     /// this short (a handful of parts) needs no paging, prefetching or hand-driven scroll.
     private var rail: some View {
         ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: DesignTokens.gridSpacing) {
+            LazyHStack(alignment: .top, spacing: DesignTokens.railSpacing) {
                 ForEach(franchise.releases) { entry in
                     RelatedReleaseCard(
                         release: entry.release,
                         isCurrent: entry.releaseID == currentReleaseID,
+                        focusedReleaseID: $focusedReleaseID,
                         action: { select(entry) }
                     )
                     .frame(width: Self.cardWidth)
@@ -125,10 +150,15 @@ struct RelatedReleasesSection: View {
     }
 }
 
-/// One part of the franchise: its poster, its title, and the «Вы здесь» mark on the current release.
+/// One part of the franchise: its poster and the «Вы здесь» mark on the current release.
+///
+/// The title lives in the panel under the rail, not under the poster: a rail of captions reads as a wall of
+/// text at ten-foot distance (ADR 0043).
 private struct RelatedReleaseCard: View {
     let release: Release
     let isCurrent: Bool
+    /// Part the rail's focus is on, published for the panel under it.
+    var focusedReleaseID: Binding<Int?>
     let action: () -> Void
 
     @FocusState private var isFocused: Bool
@@ -137,13 +167,14 @@ private struct RelatedReleaseCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                artwork
-                caption
-            }
+            artwork
         }
         .buttonStyle(PosterCardButtonStyle())
         .focused($isFocused)
+        .onChange(of: isFocused) { _, focused in
+            guard focused else { return }
+            focusedReleaseID.wrappedValue = release.id
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(release.title). \(release.subtitle)"))
         .accessibilityValue(isCurrent ? Text("detail.related.here") : Text(verbatim: ""))
@@ -155,7 +186,7 @@ private struct RelatedReleaseCard: View {
     private var artwork: some View {
         RemoteImage(url: release.posterURL)
             .aspectRatio(DesignTokens.posterAspectRatio, contentMode: .fit)
-            .overlay(alignment: .topLeading) {
+            .overlay(alignment: .topTrailing) {
                 if isCurrent {
                     hereBadge
                         .padding(12)
@@ -193,19 +224,98 @@ private struct RelatedReleaseCard: View {
                 .strokeBorder(Color.white.opacity(0.9), lineWidth: 3)
         }
     }
+}
 
-    private var caption: some View {
-        VStack(alignment: .leading, spacing: 3) {
+/// One block under the related rail: the title and one metadata line of the card the focus is on.
+///
+/// It follows the «Главная» panel (ADR 0043) — same fonts, same 26 pt of clearance, same inert behaviour:
+/// it takes no focus, lets presses through and stays out of the accessibility tree, because the card already
+/// carries the title in its own label. Everything it prints comes from the release the franchise response
+/// carries: no request is spent on a card the viewer merely walks over.
+private struct RelatedInfoPanel: View {
+    let release: Release
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: release.title)
-                .font(DesignTokens.Typography.cardTitle)
+                .font(RailInfoPanel.titleFont)
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            Text(verbatim: release.subtitle)
-                .font(DesignTokens.Typography.cardMeta)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            metadata
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityHidden(true)
+        // The remote must never stop on the panel: it follows the focus, it does not take it.
+        .allowsHitTesting(false)
+    }
+
+    private enum Piece {
+        case text(String)
+        case rating(String)
+        case episodes(String)
+    }
+
+    private var pieces: [Piece] {
+        var pieces: [Piece] = []
+        let season = [release.year.map(String.init), release.season?.description]
+            .compactMap(\.self)
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+        if !season.isEmpty {
+            pieces.append(.text(season))
+        }
+        // The main genre only, in the service's editorial order — the same rule the rails follow.
+        if let mainGenre = release.genres.first?.name, !mainGenre.isEmpty {
+            pieces.append(.text(mainGenre))
+        }
+        if let rating = release.averageRating, rating > 0 {
+            pieces.append(.rating(rating.formatted(.number.precision(.fractionLength(1)))))
+        }
+        // Published episodes are not in the franchise payload; the announced count is what it carries, and the
+        // piece is printed only when the service sent it.
+        if let episodes = release.episodesTotal, episodes > 0 {
+            pieces.append(.episodes(String(episodes)))
+        }
+        return pieces
+    }
+
+    @ViewBuilder
+    private var metadata: some View {
+        if pieces.isEmpty {
+            RailInfoPanel.reservedMetadataLine
+        } else {
+            HStack(spacing: 10) {
+                ForEach(Array(pieces.enumerated()), id: \.offset) { index, piece in
+                    if index > 0 {
+                        Text(verbatim: "·")
+                            .foregroundStyle(.tertiary)
+                    }
+                    view(for: piece)
+                }
+            }
+            .font(RailInfoPanel.metaFont)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+        }
+    }
+
+    @ViewBuilder
+    private func view(for piece: Piece) -> some View {
+        switch piece {
+        case let .text(text):
+            Text(verbatim: text)
+        case let .rating(text):
+            HStack(spacing: 4) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundStyle(Palette.accent)
+                Text(verbatim: text)
+                    .monospacedDigit()
+            }
+        case let .episodes(text):
+            Text("home.info.episodes \(text)")
+        }
     }
 }

@@ -2353,3 +2353,53 @@ line was drawn under the bar.
   was not captured (the setting cannot be switched from a UI test in the simulator).
 - The lift slack equals the measured growth (20 pt for 20 pt): if the platform ever grows a card more, `listInset`
   has to rise with it.
+
+---
+
+## 0063 — The panel is a window, and the page's grids leave room for the lift (2026-12-01)
+
+**Context.** Second round of notes from the owner, on frames he took in the simulator (ADR 0062):
+
+- scrolled episodes were painted **outside** the panel, above its glass edge;
+- he wants **3.5 cards** visible in the panel's height, the episode title and number a little bigger, both the title
+  and the length pill clear of the progress bar, and no «Select — смотреть, Menu — закрыть» line at the bottom;
+- a faint shadow under a focused card, which he asked to remove;
+- «Работа над релизом» and «Коллекции» overlap horizontally when one of their cards takes focus;
+- «Связанные релизы»: bigger cards, wider gap, captions in one block under the rail like «Главная», «Вы здесь» on
+  the right of the card, and the whole section below «Коллекции».
+
+**Measured, not guessed.** A tvOS `ScrollView` does **not** clip what it scrolls: the cards escaped the list's frame
+and the panel had no clip of its own, so they were drawn over the page. The lift grows a grid card by ~12 pt a side,
+so the 20 pt gap of the staff grid was smaller than two growths (24 pt) and neighbours had to overlap.
+
+**Decision.**
+
+- **The panel content is clipped to its own rounded rectangle** (`clipShape` before `glassEffect`). The list still
+  keeps 20 pt of side room and 24 pt of lift room, so the focused card's ring stays closed inside the clip.
+- **Card 440 × 247.5, panel 540 × 1024**: 964 pt of content, 48 pt of lift room and a 267.5 pt step give 3.5 rows.
+- **Type 25 / 19 / 18** (title / ordinal / pill) and the text block **34 pt** from the bottom. The pill moved from 14
+  to **24 pt**: at 14 it sat inside the watched bar's own 10–16 pt band — the bar and the pill overlapped by design.
+- **The hint line is gone**, with its string in the catalogue.
+- **Grid gaps follow the lift**: 36 pt for staff (both axes) and 32 pt for the collection tiles; a UI test now asserts
+  that the focused frame does not intersect its neighbours instead of trusting the look.
+- **Related releases read like a rail on «Главная»**: 300 pt posters, `railSpacing` 48, no per-card captions, one
+  inert 40 / 30 pt panel under the rail fed by the franchise's own `Release` (no request per focused card), the
+  «Вы здесь» capsule at the top-trailing corner, and the section moved below «Коллекции» — the only block that costs
+  a request now closes the page.
+
+**Consequences.**
+
+- `DetailEpisodePanelUITests` 6/6, including a pixel test for the clip: two frames, before scrolling and mid-list,
+  differ by **0.00** in the band above the glass while the list inside moved by **68.8** — the check sees motion and
+  proves the clip. `DetailSectionSpacingUITests` prints measured frames: staff focused card ends at 466.5 with the
+  neighbour at 482.5 (16 pt), a collection tile at 689.5 against 701.5 (12 pt). `DetailSectionsUITests`,
+  `DetailFocusUITests`, `DetailLayoutUITests`, `DetailAndPlayerUITests`, `DetailResumeUITests` and `ReadmeShotsUITests`
+  are green; README shots re-taken.
+- **The shadow does not exist in the build**: the same card focused and at rest, compared row by row under its bottom
+  edge, is identical to the pixel (delta 0.00 at 620/640/650 pt). What reads as a shadow is the card's edge against
+  the glass plus the lift itself; a real shadow would mean replacing the platform effect with our own (ADR 0042).
+- Unverified: the television and overscan (28 pt to the bezel), the Reduce Motion ring (the setting cannot be
+  switched from a UI test), and the info panel following the rail's focus — it is `accessibilityHidden` like the one on
+  «Главная», so it was checked by eye, not by a test.
+- The «Серии: N» piece is `episodes_total`, the announced count: the franchise response carries no published episode
+  list, and the owner ruled out a request per card.

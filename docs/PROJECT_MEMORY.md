@@ -770,6 +770,15 @@ the simulator — so both reported defects are closed against a real account, no
       episode title 23 pt, «N эпизод» 17, length pill 16.
       **Note for whoever touches this next:** the panel's numbers are asserted by `DetailEpisodePanelUITests`
       (600 / 500 / 1024) and the lift slack is exactly the measured growth — a bigger lift needs a bigger `listInset`.
+- [x] **Panel and page blocks, second round, 2026-12-01 (ADR 0063).** The panel **clips its content** to its own
+      rounded shape — a tvOS `ScrollView` does not clip what it scrolls, so scrolled episodes were painted over the
+      page. Card **440 × 247.5**, panel **540 × 1024**, 3.5 rows visible; title/ordinal/pill **25 / 19 / 18**; text
+      block 34 pt from the bottom and the length pill at 24 (it used to sit inside the watched bar's 10–16 band); the
+      bottom hint is gone. Grid gaps now follow the lift: **36 pt** staff, **32 pt** collections, asserted by
+      `DetailSectionSpacingUITests` (no intersection of the focused frame). «Связанные релизы»: **300 pt** posters,
+      48 pt gap, no per-card captions — one inert 40/30 pt panel under the rail fed by the franchise payload,
+      «Вы здесь» at the top-right, and the section moved **below «Коллекции»**. Measured: no shadow is drawn under a
+      focused card (pixel-identical frames); what reads as one is the card's edge on the glass.
 
 ## Next steps (ordered)
 

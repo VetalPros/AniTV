@@ -3,20 +3,20 @@ import SwiftUI
 
 /// Geometry of the episode panel behind «Смотреть».
 ///
-/// The panel is one column: a 500 pt card (16:9, so 281.25 pt tall) inside 30 pt of padding on both sides,
+/// The panel is one column: a 440 pt card (16:9, so 247.5 pt tall) inside 30 pt of padding on both sides,
 /// and inside the list another 20 pt of side room for the focus lift. It ignores the safe area and keeps
 /// 28 pt to the screen frame, so the glass reaches almost to the bezel and the content still clears it —
-/// 28 (``outerInset``) + 30 (``inset``) on every side.
+/// 28 (``outerInset``) + 30 (``inset``) on every side. Three and a half cards fit the height.
 enum EpisodePanelMetrics {
     /// Width of the whole panel: the card, the padding on both sides and the lift's side room.
-    static let width: CGFloat = 600
+    static let width: CGFloat = 540
     /// Padding between the panel's glass edge and its content.
     static let inset: CGFloat = 30
     /// Side room between a card and the edge of the scrolling list.
     ///
-    /// The platform's lift grows a card by about 7.7 %: 500 × 0.0385 ≈ 19.25 pt on every side. A list whose
+    /// The platform's lift grows a card by about 7.7 %: 440 × 0.0385 ≈ 17 pt on every side. A list whose
     /// cards are exactly as wide as its content clips that growth at its leading edge — measured: the left
-    /// corners came out square while the right ones were rounded — so the card is 500 pt inside 540 pt of
+    /// corners came out square while the right ones were rounded — so the card is 440 pt inside 480 pt of
     /// content instead of filling it.
     static let listInset: CGFloat = 20
     static let cornerRadius: CGFloat = 36
@@ -103,6 +103,11 @@ struct EpisodePanel: View {
 
     @FocusState private var focusedEpisodeID: UUID?
 
+    /// Outline of the panel: the glass, and the clip the scrolling list is held inside.
+    private var panelShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: EpisodePanelMetrics.cornerRadius, style: .continuous)
+    }
+
     var body: some View {
         GlassEffectContainer(spacing: EpisodePanelMetrics.inset) {
             VStack(alignment: .leading, spacing: 18) {
@@ -114,15 +119,15 @@ struct EpisodePanel: View {
                 } else {
                     episodeList
                 }
-                hint
             }
             .padding(EpisodePanelMetrics.inset)
             .frame(width: EpisodePanelMetrics.width)
             .frame(maxHeight: .infinity, alignment: .top)
-            .glassEffect(
-                .regular,
-                in: RoundedRectangle(cornerRadius: EpisodePanelMetrics.cornerRadius, style: .continuous)
-            )
+            // The list scrolls, and a scroll view does not clip what it scrolls on tvOS: without this the
+            // cards travel over the glass edge and paint outside the panel. The clip follows the panel's own
+            // rounding, and the list's 20 pt side room plus 24 pt of lift room keep the focused card inside it.
+            .clipShape(panelShape)
+            .glassEffect(.regular, in: panelShape)
         }
         // Menu is the panel's only exit and must never reach the page behind it.
         .onExitCommand(perform: onClose)
@@ -148,15 +153,6 @@ struct EpisodePanel: View {
             .padding(.horizontal, EpisodePanelMetrics.listInset)
             .padding(.vertical, EpisodePanelMetrics.liftRoom)
         }
-    }
-
-    /// One line of remote help: what Select and Menu do while the panel is up.
-    private var hint: some View {
-        Text("detail.episodes.hint")
-            .font(DesignTokens.Typography.callout)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .accessibilityIdentifier("detail.episodePanel.hint")
     }
 
     /// Claims focus for the episode «Продолжить» would resume, or the first playable one.

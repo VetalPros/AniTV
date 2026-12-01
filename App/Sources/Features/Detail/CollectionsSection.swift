@@ -11,13 +11,17 @@ import SwiftUI
 struct CollectionsSection: View {
     let release: Release
 
+    /// Gap between the tiles: the focus lift grows a tile by about 7.7 %, and the old 20 pt let the focused
+    /// tile touch its neighbours.
+    private static let spacing: CGFloat = 32
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("detail.collections.title")
                 .font(DesignTokens.Typography.sectionTitle)
                 .foregroundStyle(.white)
                 .accessibilityIdentifier("detail.collectionsTitle")
-            HStack(alignment: .top, spacing: 20) {
+            HStack(alignment: .top, spacing: Self.spacing) {
                 ForEach(tiles) { tile in
                     CollectionsTile(
                         value: tile.value,

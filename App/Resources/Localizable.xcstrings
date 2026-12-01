@@ -562,23 +562,6 @@
         }
       }
     },
-    "detail.episodes.hint": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select — watch, Menu — close"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select — смотреть, Menu — закрыть"
-          }
-        }
-      }
-    },
     "detail.failed.title": {
       "extractionState": "manual",
       "localizations": {

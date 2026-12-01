@@ -121,7 +121,7 @@ struct EpisodeCard: View {
         .padding(.top, 16)
         .padding(.leading, 16)
         .padding(.trailing, 80)
-        .padding(.bottom, 26)
+        .padding(.bottom, 34)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -166,7 +166,8 @@ struct EpisodeCard: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(.black.opacity(0.7), in: Capsule())
-                .padding(14)
+                // Above the watched bar (10 pt inset, 6 pt tall), not through it.
+                .padding(24)
         }
     }
 
