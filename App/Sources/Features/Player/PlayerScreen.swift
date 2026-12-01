@@ -54,6 +54,7 @@ struct PlayerScreen: View {
             qualities: model.sources.map(\.quality),
             selectedQuality: model.selectedQuality,
             onSelectQuality: model.selectQuality,
+            staff: model.request.info?.members ?? [],
             canPlayPrevious: model.canPlayPrevious,
             canPlayNext: model.canPlayNext,
             onPlayPrevious: model.playPrevious,

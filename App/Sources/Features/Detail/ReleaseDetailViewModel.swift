@@ -102,7 +102,8 @@ final class ReleaseDetailViewModel {
             episode: episode,
             source: source,
             startAt: startAt,
-            episodes: playableEpisodes
+            episodes: playableEpisodes,
+            info: PlaybackInfo(release: release)
         )
     }
 

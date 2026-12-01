@@ -21,6 +21,8 @@ struct PlaybackRequest: Identifiable {
     let startAt: TimeInterval?
     /// Every playable episode of the release, in broadcast order.
     let episodes: [Episode]
+    /// Release facts for the system's «Сведения» panel and its staff tab, `nil` for a host that has none.
+    var info: PlaybackInfo?
 
     /// The list, ready to answer "what comes before and after this episode".
     private var sequence: EpisodeSequence {
@@ -56,7 +58,8 @@ struct PlaybackRequest: Identifiable {
             episode: episode,
             source: source,
             startAt: startAt,
-            episodes: episodes
+            episodes: episodes,
+            info: info
         )
     }
 }

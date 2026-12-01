@@ -1535,6 +1535,23 @@
         }
       }
     },
+    "player.info.staff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Staff"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работа над релизом"
+          }
+        }
+      }
+    },
     "player.previousEpisode": {
       "extractionState": "manual",
       "localizations": {

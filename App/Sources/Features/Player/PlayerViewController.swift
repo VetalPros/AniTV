@@ -16,6 +16,8 @@ struct PlayerViewController: UIViewControllerRepresentable {
     let qualities: [StreamQuality]
     let selectedQuality: StreamQuality
     let onSelectQuality: (StreamQuality) -> Void
+    /// People credited on the release, drawn as the «Работа над релизом» tab of the info panel.
+    let staff: [PlaybackInfo.Member]
     /// Whether the release has an episode on either side of this one.
     let canPlayPrevious: Bool
     /// Whether another episode follows this one.
@@ -46,6 +48,7 @@ struct PlayerViewController: UIViewControllerRepresentable {
         controller.view.backgroundColor = .black
         context.coordinator.installOverlay(on: controller, from: self)
         context.coordinator.updateMenu(on: controller, from: self)
+        context.coordinator.updateInfoTabs(on: controller, from: self)
         return controller
     }
 
@@ -58,6 +61,7 @@ struct PlayerViewController: UIViewControllerRepresentable {
         controller.matchesDisplayFrameRate = matchesDisplayFrameRate
         context.coordinator.updateOverlay(on: controller, from: self)
         context.coordinator.updateMenu(on: controller, from: self)
+        context.coordinator.updateInfoTabs(on: controller, from: self)
     }
 
     /// Takes the display request back as the controller goes away, so the screen it returns to — «Главная» —
@@ -75,6 +79,11 @@ struct PlayerViewController: UIViewControllerRepresentable {
         private var overlay: SkipHintOverlayView?
         /// Trailing inset of the hint.
         private static let overlayInset: CGFloat = 120
+        /// Credits the info tab was last built from, so the strip is left alone while an episode changes.
+        private var appliedStaffSignature: String?
+
+        /// The staff tab, kept alive between rebuilds of the bar.
+        private var staffTab: UIViewController?
         /// How far the hint sits above the bottom edge.
         ///
         /// The transport bar is drawn over the bottom ~200 pt of the screen (scrubber, elapsed time, the
@@ -130,8 +139,22 @@ struct PlayerViewController: UIViewControllerRepresentable {
             }
         }
 
+        /// Hands the info panel its own tab, or removes it for a release without credits.
+        ///
+        /// The tab strip is built by the system from `customInfoViewControllers`; AVKit takes the tab's title
+        /// from the controller and aligns every tab by the tallest one. The controller is rebuilt only when the
+        /// credits change, so walking through episodes does not disturb the strip under the viewer.
+        func updateInfoTabs(on controller: QualityPlayerViewController, from representable: PlayerViewController) {
+            let signature = representable.staff.map(\.id).joined(separator: ",")
+            guard signature != appliedStaffSignature else { return }
+            appliedStaffSignature = signature
+            staffTab = PlayerStaffInfo.controller(for: representable.staff)
+            controller.customInfoViewControllers = staffTab.map { [$0] } ?? []
+        }
+
         func updateMenu(on controller: QualityPlayerViewController, from representable: PlayerViewController) {
             controller.menuProvider = { Self.payload(from: representable) }
+            controller.infoTabsProvider = { [weak self] in self?.staffTab.map { [$0] } ?? [] }
             controller.applyMenuItems()
         }
 

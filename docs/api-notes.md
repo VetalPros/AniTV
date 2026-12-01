@@ -349,3 +349,41 @@ own: the weekday lives in `release.publish_day.value` (1…7).
 - the catalogue item carries `year`, `season`, `genres`, `rating`, `fresh_at`, `updated_at`, `notification`
   and `publish_day`, but **no `latest_episode`** (the feed has it) and no `episodes`, so an episode range is
   only ever available from `GET /anime/releases/{id}`.
+
+## The player's «Сведения» panel: which metadata it draws (2026-12-01, verified on the simulator)
+
+`AVPlayerItem.externalMetadata` is the only input the system player's info sheet takes, and it is far more
+selective than its docs suggest. Every identifier below was set with a unique probe value on tvOS 27.2 and the
+panel was read back on screen:
+
+| Identifier | What the sheet does with it |
+| --- | --- |
+| `commonIdentifierTitle` | **not in the sheet** — it is the title of the transport strip («Некий ITEM тёмной стороны» над таймлайном) |
+| `iTunesMetadataTrackSubTitle` | the sheet's heading; also joined into the strip's small line as `<creationDate> • <subtitle>` |
+| `commonIdentifierDescription` | the body text under the heading, drawn in full with a «ЕЩЕ» expansion |
+| `quickTimeMetadataGenre` | first piece of the metadata line |
+| `commonIdentifierCreationDate` | second piece of the metadata line |
+| `iTunesMetadataContentRating` | third piece of the metadata line (a rating fits it — no label is printed) |
+| `commonIdentifierArtwork` | **silently ignored**: bytes are accepted, no poster is drawn anywhere in the sheet |
+| `commonIdentifierCreator`, `commonIdentifierSubject`, `commonIdentifierPublisher`, `commonIdentifierContributor`, `commonIdentifierType`, `commonIdentifierFormat`, `commonIdentifierLanguage`, `commonIdentifierCopyrights`, `commonIdentifierAlbumName`, `commonIdentifierArtist`, `commonIdentifierAuthor`, `commonIdentifierAccessibilityDescription`, `quickTimeMetadataYear`, `quickTimeMetadataCreationDate`, `quickTimeMetadataTitle`, `quickTimeMetadataArtist`, `quickTimeMetadataAuthor`, `iTunesMetadataReleaseDate`, `iTunesMetadataUserGenre`, `iTunesMetadataTrackNumber`, `iTunesMetadataAlbum`, `iTunesMetadataDescription`, `iTunesMetadataCredits`, `iTunesMetadataCopyright`, `iTunesMetadataUserComment`, `id3MetadataTrackNumber`, and a custom `key`/`keySpace` item | **silently swallowed** — nothing appears |
+
+Consequences, all of them in the shipped code:
+
+- the metadata line is three values joined by «·», with the asset's own duration and the HD badge appended by
+  the system: «Фантастика, Экшен · 2026 · 23 мин · 8,9 ▽HD»;
+- a year and an episode count cannot be shown as separate rows — only `creationDate` prints one value, so the
+  year goes there and the episode count has no slot at all;
+- the episode duration needs no item: the sheet takes it from the asset;
+- the poster is not shown by this panel, so the player does not spend a request on it.
+
+The sheet is **not in the accessibility tree**: only the strip's title and small line are (inside
+`player.screen`), while the heading, description and metadata line are drawn by private views. A UI test can
+therefore assert the strip's title and «N эпизод» line, the tab strip's behaviour and the content of the app's
+own info tab — and has to fall back to a screenshot for the description.
+
+`AVPlayerViewController.customInfoViewControllers` (tvOS 15+) is the way to add a tab. Two facts cost a round
+of debugging: the tab's label comes from the controller's `title` (a missing string-catalogue entry shows the
+raw key), and AVKit **drops the list** when it is handed over before the info menu is built — exactly like
+`transportBarCustomMenuItems`. Re-applying it when the transport settles is what makes the tab appear; the tab
+strip itself is `AVInfoMenuCollection` and is empty in the accessibility tree, so the remote walks into it by
+dead reckoning (down from the timeline onto the strip, right along it, Select).

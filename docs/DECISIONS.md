@@ -2427,3 +2427,49 @@ bottom corners cut by the block below, and the episodes in the panel sat too clo
 - `DetailEpisodePanelUITests` measures the rhythm: `steps=[273.5 × 6]`, `visible=4`, the fourth at 60 %.
 - The clearance is 2 pt: if the platform ever grows a card more, both rail paddings have to rise together.
 - Unverified, unchanged from 0063: the television and overscan, and Reduce Motion.
+
+---
+
+## 0065 — The player's «Сведения» describe the release, and a second tab names who made it (2026-12-01)
+
+**Context.** The owner asked for two things in the player: the system's «Сведения» sheet to be filled instead of
+showing «ITEM / 1080p · HLS», and a tab about the people who worked on the release, «как актёры в приложении Apple
+TV». He also confirmed the sheet opens with plain presses on the remote, which makes it testable.
+
+**What the sheet actually draws** (probed on tvOS 27.2 with unique values, recorded in `docs/api-notes.md`): the
+heading is `iTunesMetadataTrackSubTitle`, the body is `commonIdentifierDescription`, the metadata line takes
+`quickTimeMetadataGenre`, `commonIdentifierCreationDate` and `iTunesMetadataContentRating` in that order, and the
+system appends the asset's duration and the HD badge. `commonIdentifierTitle` is **not** drawn in the sheet (it is
+the transport strip's title), **artwork is accepted and never painted**, and a dozen other identifiers are swallowed
+silently — including the release date, so the year travels inside the creation-date slot and the episode count has
+no slot at all.
+
+**Decision.**
+
+- **`PlaybackInfo`** in the Kit: a compact copy of the release facts (synopsis, poster, year, genres, rating,
+  episode count, credits), built by the detail screen it already has, carried by `PlaybackRequest.info`. A host with
+  no release passes `nil` and the sheet keeps its old shape.
+- Metadata: subtitle «N эпизод · название эпизода», description = the release synopsis, plus the genre / year /
+  rating slots. No artwork request: the sheet does not paint it.
+- **The crew tab** is `AVPlayerViewController.customInfoViewControllers` (tvOS 15+), a `UIHostingController` whose
+  `title` names the tab — «Работа над релизом», the same name the page's block carries. Rows are
+  «avatar or letter · nickname · role», sized by `preferredContentSize` (capped at 560 pt) and rebuilt only when
+  the credits change, so switching episodes does not disturb the strip.
+- Two AVKit behaviours cost a round and are written down: a list handed over **before** the info menu is built is
+  dropped (so the tabs are re-applied on the same ticks as the transport menu), and the tab's label comes from the
+  string catalogue (a missing entry shows the raw key).
+- Avatars load through the Kit's `ImageCache`, the same actor as the posters, and the member's letter stands in
+  until the bytes arrive — no `AsyncImage`, no second networking path, one `User-Agent`.
+
+**Consequences.**
+
+- `PlayerInfoUITests` finds a release that credits somebody, opens the sheet with presses, and asserts what the
+  accessibility tree actually carries: the strip's title and «N эпизод» line, the existence of both tabs, and the
+  first three nicknames inside the app's own tab.
+- The sheet's heading, description and metadata line are **not in the accessibility tree** (only the strip is), so
+  those are proven by frame (`/tmp/player-info-details.png`) — stated as such rather than claimed as tested.
+- 177 Kit tests (three new: a full release, credits with roles and avatars, a release without credits);
+  `PlayerEpisodeNavigationUITests` 4/4, `PlayerSkipUITests` 3 (+1 skip), `DetailResumeUITests` green.
+- Unverified: the television (row size and network priority on the device) and Reduce Motion.
+- Deliberate trade-off the owner can reverse in one line: the sheet's heading is the episode, not the release, so
+  the release title lives only in the transport strip.

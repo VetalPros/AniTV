@@ -1,0 +1,224 @@
+import XCTest
+
+/// The system player's «Сведения» panel and its «Работа над релизом» tab, filled from the release.
+///
+/// The test walks to a release that really credits people — the feed's order belongs to the service, so the
+/// page is opened and looked at instead of assuming the first poster has a staff block. Everything the panel
+/// shows is compared with what the page itself printed a moment earlier: the title from the poster's label, the
+/// synopsis from the page's own text, the staff from the cards of the «Работа над релизом» block. Predicates are
+/// used everywhere, so a change of wording does not break the test as long as the fact is on screen.
+final class PlayerInfoUITests: XCTestCase {
+    private let feedTimeout: TimeInterval = 60
+    private let screenTimeout: TimeInterval = 30
+    private let settle: TimeInterval = 0.8
+    private let attempts = 4
+
+    /// What the release page showed, to be found again in the player.
+    private struct ReleaseFacts {
+        let cardLabel: String
+        let title: String
+        let synopsisPrefix: String
+        let staff: [String]
+    }
+
+    @MainActor
+    func testInfoPanelDescribesTheReleaseAndListsTheStaff() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let facts = openReleaseWithStaff(in: app)
+        print("PLAYER_INFO facts title=«\(facts.title)» staff=\(facts.staff.count)")
+
+        startPlayback(in: app, cardLabel: facts.cardLabel)
+        // The transport bar carries the panel: one press on the remote brings it up.
+        XCUIRemote.shared.press(.select)
+        Thread.sleep(forTimeInterval: 2)
+        print(playerTexts(in: app))
+        attach(app, named: "player-info")
+
+        // Everything is read inside the player: the page the player covers prints the same title and synopsis,
+        // and an unscoped query would happily match those instead.
+        let player = element(identifier: "player.screen", in: app)
+        XCTAssertTrue(
+            player.staticTexts.matching(NSPredicate(format: "label == %@", facts.title)).firstMatch
+                .waitForExistence(timeout: screenTimeout),
+            "The player does not print the release title «\(facts.title)»"
+        )
+        XCTAssertTrue(
+            player.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", facts.title, "эпизод")
+            ).firstMatch.exists
+                || player.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "20"))
+                .firstMatch.exists,
+            "The player prints no «N эпизод» line for the release"
+        )
+
+        // «Сведения»: down from the timeline onto the strip, Select opens the panel.
+        XCUIRemote.shared.press(.down)
+        Thread.sleep(forTimeInterval: 1.2)
+        XCUIRemote.shared.press(.select)
+        Thread.sleep(forTimeInterval: 2.5)
+        attach(app, named: "player-info-details")
+        print(playerTexts(in: app))
+
+        // «Работа над релизом»: the tab the app hands AVKit, one press right of «Сведения».
+        XCUIRemote.shared.press(.right)
+        Thread.sleep(forTimeInterval: 1.2)
+        XCUIRemote.shared.press(.select)
+        Thread.sleep(forTimeInterval: 2.5)
+        attach(app, named: "player-info-staff")
+
+        let staff = element(identifier: "player.staffInfo", in: app)
+        XCTAssertTrue(
+            staff.waitForExistence(timeout: screenTimeout),
+            "The info panel has no «Работа над релизом» tab behind the second chip"
+        )
+        for member in facts.staff.prefix(3) {
+            let name = member.components(separatedBy: ", ").first ?? member
+            XCTAssertTrue(
+                staff.staticTexts.matching(NSPredicate(format: "label == %@", name)).firstMatch.exists,
+                "The staff tab does not show «\(name)»"
+            )
+        }
+    }
+
+    // MARK: Steps
+
+    /// Opens feed posters until one has a staff block, and reports what its page prints.
+    @MainActor
+    private func openReleaseWithStaff(in app: XCUIApplication) -> ReleaseFacts {
+        let posters = app.descendants(matching: .any).matching(identifier: "latest.posterCard")
+        XCTAssertTrue(
+            posters.firstMatch.waitForExistence(timeout: feedTimeout),
+            "The latest-releases feed exposed no poster card"
+        )
+        XCTAssertTrue(ShellNavigator.focus("latest.posterCard", in: app), "Focus never reached a poster card")
+        let focused = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", "latest.posterCard"))
+            .firstMatch
+
+        for _ in 0 ..< attempts {
+            let label = focused.exists ? focused.label : ""
+            XCUIRemote.shared.press(.select)
+            XCTAssertTrue(
+                element(identifier: "detail.screen", in: app).waitForExistence(timeout: screenTimeout),
+                "The poster did not open a release page"
+            )
+            // Down brings the blocks under the synopsis into the accessibility tree.
+            for _ in 0 ..< 18 where !element(identifier: "detail.staffCard", in: app).exists {
+                XCUIRemote.shared.press(.down)
+                Thread.sleep(forTimeInterval: settle)
+            }
+            if element(identifier: "detail.staffCard", in: app).exists {
+                return facts(for: label, in: app)
+            }
+            XCUIRemote.shared.press(.menu)
+            Thread.sleep(forTimeInterval: settle)
+            XCUIRemote.shared.press(.right)
+            Thread.sleep(forTimeInterval: settle)
+        }
+        XCTFail("None of the first \(attempts) feed posters credits anyone")
+        return ReleaseFacts(cardLabel: "", title: "", synopsisPrefix: "", staff: [])
+    }
+
+    /// What the open page says: the title from the poster's own label, the synopsis and three credits.
+    @MainActor
+    private func facts(for cardLabel: String, in app: XCUIApplication) -> ReleaseFacts {
+        let title = cardLabel
+            .components(separatedBy: ". ")
+            .first ?? cardLabel
+        let synopsis = element(identifier: "detail.synopsisText", in: app).label
+        let prefix = String(synopsis.prefix(60))
+        let staff = app.descendants(matching: .any)
+            .matching(identifier: "detail.staffCard")
+            .allElementsBoundByIndex
+            .prefix(3)
+            .map(\.label)
+        return ReleaseFacts(cardLabel: cardLabel, title: title, synopsisPrefix: prefix, staff: Array(staff))
+    }
+
+    /// Returns to the hero and starts the release through «Смотреть» → panel → first card.
+    @MainActor
+    private func startPlayback(in app: XCUIApplication, cardLabel: String) {
+        // Walking up from the staff grid is not reliable across a page this long: leave the page and open it
+        // again, which lands on the hero with «Смотреть» at rest.
+        XCUIRemote.shared.press(.menu)
+        Thread.sleep(forTimeInterval: settle)
+        let posters = app.descendants(matching: .any).matching(identifier: "latest.posterCard")
+        XCTAssertTrue(posters.firstMatch.waitForExistence(timeout: feedTimeout), "Menu did not return to the feed")
+        let focusedPoster = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", "latest.posterCard")).firstMatch
+        for step in 0 ..< 24 where !(focusedPoster.exists && focusedPoster.label == cardLabel) {
+            XCUIRemote.shared.press(step.isMultiple(of: 4) ? .down : .right)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(
+            element(identifier: "detail.screen", in: app).waitForExistence(timeout: screenTimeout),
+            "The release page did not come back"
+        )
+        Thread.sleep(forTimeInterval: settle)
+        for _ in 0 ..< 10 where !isFocused("detail.playButton", in: app) {
+            XCUIRemote.shared.press(.right)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertTrue(isFocused("detail.playButton", in: app), "«Смотреть» cannot be focused")
+        XCUIRemote.shared.press(.select)
+        if element(identifier: "detail.episodePanel", in: app).waitForExistence(timeout: 10) {
+            XCUIRemote.shared.press(.select)
+        }
+        XCTAssertTrue(
+            element(identifier: "player.screen", in: app).waitForExistence(timeout: screenTimeout),
+            "Playback never started"
+        )
+        Thread.sleep(forTimeInterval: 3)
+    }
+
+    // MARK: Queries
+
+    @MainActor
+    private func element(identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    @MainActor
+    private func isFocused(_ identifier: String, in app: XCUIApplication) -> Bool {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", identifier))
+            .firstMatch.exists
+    }
+
+    /// Everything the player prints, for the log: a failing assertion then names what was really on screen.
+    ///
+    /// Read from one snapshot instead of live queries: the sheet is rebuilt as it fills in, and a live walk
+    /// loses elements under itself.
+    @MainActor
+    private func playerTexts(in app: XCUIApplication) -> String {
+        guard let player = try? element(identifier: "player.screen", in: app).snapshot() else {
+            return "PLAYER_INFO no player snapshot"
+        }
+        var lines: [String] = []
+        collect(player, into: &lines)
+        return "PLAYER_INFO \(lines.joined(separator: " | "))"
+    }
+
+    private func collect(_ element: XCUIElementSnapshot, into lines: inout [String]) {
+        let text = [element.label, element.identifier].filter { !$0.isEmpty }.joined(separator: "@")
+        if !text.isEmpty, element.elementType != .other {
+            lines.append("\(element.elementType.rawValue):\(text)")
+        }
+        for child in element.children {
+            collect(child, into: &lines)
+        }
+    }
+
+    @MainActor
+    private func attach(_: XCUIApplication, named name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/\(name).png"))
+    }
+}

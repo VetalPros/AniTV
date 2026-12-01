@@ -23,6 +23,12 @@ final class QualityPlayerViewController: AVPlayerViewController {
 
     var menuProvider: (() -> (items: [UIMenuElement], signature: String))?
 
+    /// The info panel's own tabs, asked for whenever the bar is (re)built.
+    ///
+    /// AVKit builds the info menu lazily, exactly like the transport entries, and a list handed over before it
+    /// exists is dropped: this provider is therefore re-asked on the same ticks as the menu.
+    var infoTabsProvider: (() -> [UIViewController])?
+
     // Called when focus enters or leaves the custom overlay.
 
     /// The skip hint, used to tell "our controls have focus" from "the player's own controls have it".
@@ -121,6 +127,9 @@ final class QualityPlayerViewController: AVPlayerViewController {
 
     private var appliedSignature: String?
 
+    /// Titles of the info tabs currently handed to AVKit.
+    private var appliedInfoTabTitles: [String] = []
+
     private var remainingTicks = 0
     private var refreshTimer: Timer?
 
@@ -135,6 +144,7 @@ final class QualityPlayerViewController: AVPlayerViewController {
         observeDisplayModeSwitching()
         observeAppLifecycle()
         installWindowProbe()
+        applyInfoTabs()
     }
 
     /// Takes the request back while the app is not on the screen, and makes it again on the way back.
@@ -251,6 +261,7 @@ final class QualityPlayerViewController: AVPlayerViewController {
     }
 
     func applyMenuItems() {
+        applyInfoTabs()
         guard let payload = menuProvider?() else { return }
         // While the bar is being built the entry is re-applied unconditionally; afterwards only when
         // what it shows changed, so the menu does not close under the viewer's finger.
@@ -265,6 +276,23 @@ final class QualityPlayerViewController: AVPlayerViewController {
             refreshTimer = nil
         }
         Self.logger.info("Transport bar quality menu applied (\(payload.signature, privacy: .public))")
+    }
+
+    /// Hands the info panel its own tabs.
+    ///
+    /// AVKit builds the info menu lazily, exactly like the transport entries, and a list handed over before it
+    /// exists is dropped: the provider is asked again on the same ticks as the menu, and re-applied only when the
+    /// set of tabs really changed.
+    func applyInfoTabs() {
+        guard let tabs = infoTabsProvider?() else { return }
+        let titles = tabs.map { $0.title ?? "" }
+        guard titles != appliedInfoTabTitles else { return }
+        appliedInfoTabTitles = titles
+        customInfoViewControllers = tabs
+        Self.logger
+            .info(
+                "Info panel tabs applied (\(titles.count, privacy: .public)): \(titles.joined(separator: ","), privacy: .public)"
+            )
     }
 
     // MARK: Display mode
