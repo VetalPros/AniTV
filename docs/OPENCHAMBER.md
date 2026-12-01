@@ -85,3 +85,6 @@ Each of these is already understood — check `docs/HANDOFF.md` §5 before re-de
 - Icon stacks need two layers at 400×240 and 1280×768, plus `2x` top-shelf images.
 - Build numbers must be numeric (`yyyymmddHHMM`); `altool` rejects anything else.
 - The UI suite is timing-fragile; a test that fails only in a full run may still be hiding a real bug.
+- A screenshot proves nothing until its timestamp is checked against the build that produced it: a child
+  once handed over a frame cropped before its own fix landed, and it showed the defect the report called
+  fixed. Crop the frame from a run the Lead started, or compare `mtime` with the last build.
