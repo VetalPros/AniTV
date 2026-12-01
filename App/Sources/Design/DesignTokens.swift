@@ -66,11 +66,18 @@ enum DesignTokens {
         static let callout = Font.system(size: 17, weight: .medium)
         static let cardTitle = Font.system(size: 17, weight: .semibold)
         static let cardMeta = Font.system(size: 15, weight: .regular)
+        /// Episode card of the panel: a narrower card read at ten-foot distance, so its title needs its own
+        /// size instead of the shared ``cardTitle`` the grids and the profile use.
+        static let episodeTitle = Font.system(size: 23, weight: .semibold)
+        /// «N эпизод» under the episode title.
+        static let episodeMeta = Font.system(size: 17, weight: .regular)
+        /// Length pill in the episode card's corner.
+        static let episodePill = Font.system(size: 16, weight: .regular)
         /// Only `GlassBadge` draws at this size: the detail chips and the access flags on posters.
         static let badge = Font.system(size: 22, weight: .semibold)
         // Posters take their caption sizes from the Kit's ``PosterMetrics`` instead: the viewer picks the
-        // rail size in «Настройки». The `cardTitle`/`cardMeta` pair above stays for episode cards and the
-        // profile, which do not scale.
+        // rail size in «Настройки». The `cardTitle`/`cardMeta` pair above stays for the extra blocks of the
+        // release and the profile, which do not scale; the episode panel has its own trio below.
     }
 
     enum Motion {

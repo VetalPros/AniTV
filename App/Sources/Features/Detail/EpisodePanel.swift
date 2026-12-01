@@ -3,22 +3,30 @@ import SwiftUI
 
 /// Geometry of the episode panel behind «Смотреть».
 ///
-/// The card is deliberately **not** shrunk for the panel: it is the same card the detail screen and the
-/// old picker drew, 578.67 pt wide on the 1920 pt canvas — `(1920 − 2·72 − 2·20) / 3`. The panel is one
-/// column of those cards, so it is about a third of the screen wide.
+/// The panel is one column: a 500 pt card (16:9, so 281.25 pt tall) inside 30 pt of padding on both sides,
+/// and inside the list another 20 pt of side room for the focus lift. It ignores the safe area and keeps
+/// 28 pt to the screen frame, so the glass reaches almost to the bezel and the content still clears it —
+/// 28 (``outerInset``) + 30 (``inset``) on every side.
 enum EpisodePanelMetrics {
-    /// Width of the whole panel, a third of the 1920 pt canvas.
-    static let width: CGFloat = 640
+    /// Width of the whole panel: the card, the padding on both sides and the lift's side room.
+    static let width: CGFloat = 600
     /// Padding between the panel's glass edge and its content.
     static let inset: CGFloat = 30
+    /// Side room between a card and the edge of the scrolling list.
+    ///
+    /// The platform's lift grows a card by about 7.7 %: 500 × 0.0385 ≈ 19.25 pt on every side. A list whose
+    /// cards are exactly as wide as its content clips that growth at its leading edge — measured: the left
+    /// corners came out square while the right ones were rounded — so the card is 500 pt inside 540 pt of
+    /// content instead of filling it.
+    static let listInset: CGFloat = 20
     static let cornerRadius: CGFloat = 36
-    /// Gap between the panel and the screen edges. The panel floats rather than touching the bezel, the
-    /// same way the other glass surfaces on the app do.
-    static let outerInset: CGFloat = 32
+    /// Gap between the panel and the frame of the screen. The panel ignores the safe area, so this is the
+    /// whole distance to the bezel: on the 1920 × 1080 canvas the panel is 600 × 1024 and starts 28 pt in.
+    static let outerInset: CGFloat = 28
     /// Room above the first card and below the last one. The platform's focus lift grows a card by about
     /// 7.7 % and overhangs its frame; without this reserve the scroll view would clip the focused card at
     /// the ends of the list, because there is nothing left to scroll.
-    static let liftRoom: CGFloat = 36
+    static let liftRoom: CGFloat = 24
 }
 
 /// The panel and the scrim that dims the page under it, ready to be presented over the release screen.
@@ -56,8 +64,11 @@ struct EpisodePanelOverlay: View {
                 onSelect: onSelect,
                 onClose: onClose
             )
-            .padding(.vertical, EpisodePanelMetrics.outerInset)
-            .padding(.trailing, EpisodePanelMetrics.outerInset)
+            .padding(EpisodePanelMetrics.outerInset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            // The panel hangs 28 pt from the bezel, not from the safe area: the space the owner asked to
+            // stop losing lives exactly there.
+            .ignoresSafeArea()
             .offset(x: isPresented ? 0 : EpisodePanelMetrics.width + EpisodePanelMetrics.outerInset)
         }
         .onAppear {
@@ -95,7 +106,6 @@ struct EpisodePanel: View {
     var body: some View {
         GlassEffectContainer(spacing: EpisodePanelMetrics.inset) {
             VStack(alignment: .leading, spacing: 18) {
-                header
                 if episodes.isEmpty {
                     Text("detail.episodes.empty")
                         .font(DesignTokens.Typography.detailBody)
@@ -121,20 +131,8 @@ struct EpisodePanel: View {
         .onAppear(perform: takeInitialFocus)
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("detail.episodes.title")
-                .font(DesignTokens.Typography.sectionTitle)
-                .foregroundStyle(.white)
-            Text("detail.episodes.count \(episodes.count)")
-                .font(DesignTokens.Typography.detailCallout)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("detail.episodePanel.count")
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// One column of the usual cards. The padding above and below the list is the focus lift's reserve.
+    /// One column of the usual cards. The padding around the list is the focus lift's reserve: above and
+    /// below for its height, on the sides so the grown card is not clipped by the list's own edge.
     private var episodeList: some View {
         ScrollView(.vertical) {
             EpisodeGrid(
@@ -147,6 +145,7 @@ struct EpisodePanel: View {
                 currentEpisodeID: currentEpisodeID,
                 onSelect: onSelect
             )
+            .padding(.horizontal, EpisodePanelMetrics.listInset)
             .padding(.vertical, EpisodePanelMetrics.liftRoom)
         }
     }

@@ -2309,3 +2309,47 @@ progress refresh: resumable=20.33s  ← the next read saw it
 **Alternatives rejected.** *Sleep before dismissing* — a guess at how long a write takes. *Read the progress
 repeatedly on the detail screen* — hides the loss instead of preventing it, and reopens the door to the two-flash
 behaviour the display work already had to fix.
+
+---
+
+## 0062 — The episode panel takes the space the screen gives it (2026-12-01)
+
+**Context.** The owner looked at the panel in the simulator (ADR 0060) and asked for six things: drop its «Серии /
+9 серий» heading, halve the distance to the screen edges («мы теряем полезное пространство»), keep the corners of
+the focused card, stop the watched bar from running through the episode number, make the episode title bigger, and
+make the cards themselves a little smaller.
+
+Measured on the 1920 × 1080 canvas: the panel sat 92 pt from the top and bottom and 114 pt from the trailing edge —
+the tvOS safe area (60 / 80) plus the panel's own 32 pt — 640 × 896, with 578.67 pt cards, two of them visible. The
+focus lift of the platform's `.hoverEffect(.lift)` grows a card by about 7.7 % and takes a **snapshot that ignores
+`clipShape`**, so a focused card lost its rounding and its accent ring stayed behind at the resting size, looking
+inset. The watched bar sat 10–16 pt from the bottom while the text block ended exactly 16 pt from it, so the ordinal
+line was drawn under the bar.
+
+**Decision.**
+
+- **The panel ignores the safe area and keeps 28 pt to the frame** (`outerInset`), so the glass nearly touches the
+  bezel while the content stays clear of it (28 + 30 pt of inset). 600 × 1024.
+- **Card 500 pt** (16:9 → 281.25) instead of 578.67, one column; the list keeps **20 pt of side room** (`listInset`)
+  on top of the panel's 30 pt padding. That room is not decoration: the lift needs 500 × 0.0385 ≈ 19.25 pt per side,
+  and a card as wide as the list's content was clipped at the list's leading edge — measured, the left corners came
+  out square while the right ones were rounded, and the ring's left segment vanished.
+- **Corners come back through `.contentShape(.hoverEffect, cardShape)`** with the same rounded rectangle as the clip:
+  the system takes that as the shape of the effect. No custom scale was needed, so ADR 0042 stands.
+- **The «Продолжить» ring and the Reduce Motion ring moved inside the lifted subtree**, so they rise with the card and
+  sit on its edge. The watched bar, the length pill and the grey-out stay outside it.
+- **The heading is gone** — the page already says «Серии: 9 из 13». The panel now opens straight into the list.
+- **Type:** episode title 23 pt semibold (`episodeTitle`), «N эпизод» 17 (`episodeMeta`), length pill 16
+  (`episodePill`). The text block ends 26 pt from the bottom, above the bar's 10–16 pt band.
+
+**Consequences.**
+
+- Rendered geometry, measured by the test: `panel=600x1024 at x=1292 y=28`, resting card `500 × 281.5`, focused
+  `540 × 304`, list `x=1322` — the focused card's left edge now coincides with the list's, so nothing is cut.
+- `DetailEpisodePanelUITests` asserts the new numbers and that `detail.episodePanel.count` does **not** exist;
+  `DetailLayoutUITests`, `DetailAndPlayerUITests`, `DetailResumeUITests` and `ReadmeShotsUITests` are green, and the
+  README shot of the panel was taken again.
+- Unverified: the television — 28 pt to the bezel may meet overscan on a set that crops, and the Reduce Motion ring
+  was not captured (the setting cannot be switched from a UI test in the simulator).
+- The lift slack equals the measured growth (20 pt for 20 pt): if the platform ever grows a card more, `listInset`
+  has to rise with it.

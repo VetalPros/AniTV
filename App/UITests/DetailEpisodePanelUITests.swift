@@ -32,12 +32,14 @@ final class DetailEpisodePanelUITests: XCTestCase {
         attach(app, named: "episode-panel")
         save(screenshot: XCUIScreen.main.screenshot(), as: "episode-panel")
 
-        // The panel draws the release's episodes in one column of the usual cards.
+        // The panel draws the release's episodes in one column, with no heading of its own.
         let cards = app.descendants(matching: .any).matching(identifier: "detail.episodeCard")
         XCTAssertGreaterThan(cards.count, 0, "The episode panel rendered no episodes")
-        let count = element(identifier: "detail.episodePanel.count", in: app)
-        XCTAssertTrue(count.exists, "The panel does not state how many episodes it holds")
-        print("EPISODE_PANEL cards=\(cards.count) count=\(count.label)")
+        XCTAssertFalse(
+            element(identifier: "detail.episodePanel.count", in: app).exists,
+            "The panel still draws its «Серии» heading"
+        )
+        print("EPISODE_PANEL cards=\(cards.count)")
 
         // A card owns focus as soon as the panel is up, so Select is never a wasted press.
         let focusedCard = app.descendants(matching: .any)
@@ -47,24 +49,38 @@ final class DetailEpisodePanelUITests: XCTestCase {
             focusedCard.waitForExistence(timeout: 10),
             "The episode panel never focused one of its cards"
         )
-        // The card is not shrunk for the panel: 578.67 pt is the width it has in a three-column grid on the
-        // 1920 pt canvas, ((1920 − 2·72 − 2·20) / 3), and the panel is a third of the screen around it.
-        // The focused card is measured on its neighbour: the platform's lift grows the focused frame.
+        // The card is 500 pt wide (16:9, so 281.25 pt tall) inside the panel's 30 pt padding and the list's
+        // 20 pt of lift room; the panel is 600 pt with 28 pt to the screen frame. The focused card is measured
+        // on its neighbour: the platform's lift grows the focused frame by about 7 %.
         let restingCardWidth = cards.element(boundBy: 1).frame.width
         let focusedCardWidth = focusedCard.frame.width
         let panelWidth = panel.frame.width
-        print("EPISODE_PANEL geometry panel=\(panelWidth) card=\(restingCardWidth) focused=\(focusedCardWidth)")
+        let panelFrame = panel.frame
+        let restingFrame = cards.element(boundBy: 1).frame
+        let focusedFrame = focusedCard.frame
+        print(
+            "EPISODE_PANEL geometry panel=\(panelWidth)x\(panelFrame.height) at x=\(panelFrame.minX) "
+                + "y=\(panelFrame.minY) card=\(restingCardWidth) focused=\(focusedCardWidth)"
+        )
+        print(
+            "EPISODE_PANEL frames resting=\(restingFrame) focused=\(focusedFrame) "
+                + "hint=\(element(identifier: "detail.episodePanel.hint", in: app).frame)"
+        )
+        for (index, scroll) in app.scrollViews.allElementsBoundByIndex.enumerated() {
+            print("EPISODE_PANEL scroll[\(index)]=\(scroll.frame)")
+        }
         XCTAssertEqual(
             restingCardWidth,
-            578.67,
+            500,
             accuracy: 2,
-            "The panel resized the episode card to \(restingCardWidth) pt instead of keeping the grid's width"
+            "The card is \(restingCardWidth) pt wide instead of the 500 pt the owner asked for"
         )
+        XCTAssertEqual(panelWidth, 600, accuracy: 2, "The panel is \(panelWidth) pt wide instead of 600")
         XCTAssertEqual(
-            panelWidth,
-            640,
+            panelFrame.height,
+            1024,
             accuracy: 2,
-            "The panel is \(panelWidth) pt wide instead of a third of the canvas"
+            "The panel is \(panelFrame.height) pt tall instead of filling the screen minus 2 × 28 pt"
         )
         Thread.sleep(forTimeInterval: 1)
         attach(app, named: "episode-panel-focused")

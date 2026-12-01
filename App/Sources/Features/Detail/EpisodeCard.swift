@@ -9,9 +9,14 @@ import SwiftUI
 /// which the panel passes and the other screens leave `nil`.
 ///
 /// Focus is the platform's lift on the **preview**, the same treatment a poster card gets (ADR 0042). The
-/// watched bar, the length pill, the «Продолжить» ring and the grey-out of an unplayable episode are drawn
-/// outside the hovered subtree, so the effect can neither move nor wash them; the card itself no longer
-/// scales or draws a white ring.
+/// watched bar, the length pill and the grey-out of an unplayable episode are drawn outside the hovered
+/// subtree, so the effect can neither move nor wash them; the card itself no longer scales or draws a white
+/// ring. The «Продолжить» ring and the Reduce Motion ring *are* inside it: they have to travel with the card
+/// and sit exactly on its edge, which only holds while they rise with it.
+///
+/// The lift takes a snapshot of the hovered view, and that snapshot does not inherit `clipShape` — a focused
+/// card came out with square corners while its neighbours kept the rounding. `.contentShape(.hoverEffect:)`
+/// hands the system the same rounded rectangle as the shape of the effect, so the lift keeps the corners.
 struct EpisodeCard: View {
     let episode: Episode
     let playableQuality: StreamQuality?
@@ -53,14 +58,17 @@ struct EpisodeCard: View {
         }
     }
 
+    /// Outline of the card: the preview, every overlay inside the lift and the focus effect share it.
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
+    }
+
     private var card: some View {
         Button(action: action) {
             poster
                 .overlay { unavailableDim }
                 .overlay(alignment: .bottom) { progressBar }
                 .overlay(alignment: .bottomTrailing) { durationPill }
-                .overlay { currentRing }
-                .overlay { focusRing }
         }
         .buttonStyle(PosterCardButtonStyle())
         .disabled(!isPlayable)
@@ -82,17 +90,21 @@ struct EpisodeCard: View {
                 endPoint: .bottom
             )
             labels
+            currentRing
+            focusRing
         }
         .aspectRatio(Self.aspectRatio, contentMode: .fit)
         .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous))
+        .clipShape(cardShape)
+        // The snapshot behind the lift follows this shape instead of the view's square bounds.
+        .contentShape(.hoverEffect, cardShape)
         .hoverEffect(.lift, isEnabled: !reduceMotion)
     }
 
     private var labels: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(verbatim: episode.displayTitle)
-                .font(DesignTokens.Typography.cardTitle)
+                .font(DesignTokens.Typography.episodeTitle)
                 .foregroundStyle(.white)
                 .lineLimit(1)
             // "N эпизод" with the number emphasised, like the catalogue: the two parts are separate
@@ -102,11 +114,14 @@ struct EpisodeCard: View {
                     .fontWeight(.bold)
                 Text("detail.episodeLabel")
             }
-            .font(DesignTokens.Typography.cardMeta)
+            .font(DesignTokens.Typography.episodeMeta)
             .foregroundStyle(.white.opacity(0.8))
         }
-        .padding(16)
-        .padding(.trailing, 72)
+        // The bottom padding leaves 10 pt of air above the watched bar, which sits at the bottom edge.
+        .padding(.top, 16)
+        .padding(.leading, 16)
+        .padding(.trailing, 80)
+        .padding(.bottom, 26)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -115,7 +130,7 @@ struct EpisodeCard: View {
     private var unavailableDim: some View {
         if !isPlayable {
             Color.black.opacity(0.55)
-                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous))
+                .clipShape(cardShape)
         }
     }
 
@@ -133,7 +148,7 @@ struct EpisodeCard: View {
                 }
             }
             .frame(height: 6)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 16)
             .padding(.bottom, 10)
             .frame(maxHeight: .infinity, alignment: .bottom)
             // The card is one accessibility element, so the bar's state travels in its value.
@@ -145,7 +160,7 @@ struct EpisodeCard: View {
     private var durationPill: some View {
         if let duration = episode.localizedDuration {
             Text(verbatim: duration)
-                .font(DesignTokens.Typography.cardMeta)
+                .font(DesignTokens.Typography.episodePill)
                 .foregroundStyle(.white)
                 .monospacedDigit()
                 .padding(.horizontal, 10)
@@ -158,7 +173,7 @@ struct EpisodeCard: View {
     /// The episode «Продолжить» would open is marked, so the grid keeps telling the viewer where they
     /// actually are without a per-release position lie.
     private var currentRing: some View {
-        RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
+        cardShape
             .strokeBorder(Palette.accent.opacity(isCurrent ? 0.95 : 0), lineWidth: 3)
     }
 
@@ -167,7 +182,7 @@ struct EpisodeCard: View {
     @ViewBuilder
     private var focusRing: some View {
         if reduceMotion, isFocused {
-            RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
+            cardShape
                 .strokeBorder(Color.white.opacity(0.9), lineWidth: 3)
         }
     }

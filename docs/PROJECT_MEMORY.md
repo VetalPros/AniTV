@@ -761,6 +761,15 @@ the simulator — so both reported defects are closed against a real account, no
       `PlayerScreen.leave()` dismisses only after it, so one Menu press both saves and leaves; `DetailResumeUITests`
       leaves at 16 s to sit exactly on that race. Also found and still open: on «Поиск» focus never leaves the text
       field, so results are unreachable from the remote (todo).
+- [x] **Episode panel polished to the owner's notes, 2026-12-01 (ADR 0062).** «Серии / N серий» heading gone; the
+      panel ignores the safe area and keeps **28 pt** to the frame (was 92/92/114 as safe area plus 32), 600 × 1024;
+      cards **500** pt instead of 578.67, with **20 pt of side room in the list** — the lift grows a card ~7.7 % and
+      was being clipped at the list's leading edge, which squared the left corners and cut the accent ring. Corners
+      are back via `.contentShape(.hoverEffect, cardShape)`; the current-episode ring moved inside the lifted subtree;
+      the watched bar no longer runs through «N эпизод» (text ends 26 pt from the bottom, bar occupies 10–16);
+      episode title 23 pt, «N эпизод» 17, length pill 16.
+      **Note for whoever touches this next:** the panel's numbers are asserted by `DetailEpisodePanelUITests`
+      (600 / 500 / 1024) and the lift slack is exactly the measured growth — a bigger lift needs a bigger `listInset`.
 
 ## Next steps (ordered)
 
