@@ -2473,3 +2473,70 @@ no slot at all.
 - Unverified: the television (row size and network priority on the device) and Reduce Motion.
 - Deliberate trade-off the owner can reverse in one line: the sheet's heading is the episode, not the release, so
   the release title lives only in the transport strip.
+
+
+---
+
+## 0066 — The frame rate comes from the stream's PES timestamps, and nothing touches the video pipeline (2026-12-02)
+
+**Context.** The owner's Apple TV restarted on quality changes and episode changes (build `202612011556`, commit
+`58f5b3f`, which already carried the rationing of ADR 0059). Five `panic-full` logs were still on the device and
+all five are the same fault:
+
+```
+panic: PMGR CLLT Escalated
+  SSW name:PMGR
+  @AppleSoCErrorHandlerT8150.cpp:3059
+```
+
+`bug_type 210`, `com.apple.driver.AppleT8150` in the backtrace, the panicked thread is a kernel `thread call` of
+the SoC error handler, and there is **no userspace frame** in any log — no `AVFoundation`, no `VideoToolbox`, no
+AniTV process stack. AniTV was alive 41–182 s in every case, so the escalation happens during playback but it is
+not a crash of the app. `ResetCounter` shows `rst wdog,reset_in_1`: the box resets by watchdog after the panic.
+The same signature appears on other Apple silicon, which makes it a platform-class fault that our code can only
+trigger, not cause.
+
+The isolating runs on the owner's box:
+
+| Build | Criteria writes | Frame tap | Result |
+| --- | --- | --- | --- |
+| `202612011556` | on | on | restarts on 480→1080 and on an episode change (green lower half of the picture) |
+| switch off in «Настройки» | — | — | 1080→480→1080, an episode change and a whole episode: clean |
+| D1 | **off** | on | restart again (`PMGR CLLT Escalated`), journal shows nothing from the app for the 54 s before it |
+| D2 | on | **off** | clean; proved the tap is the trigger and the write is not |
+| D3 | on | off, rate from `currentVideoFrameRate` | clean but no request: that average ramps 0 → 25 and jitters ±2.5 %, so no four samples ever agree within 0.35 % |
+| D5 | on | off, rate from PES DTS | clean, one switch per session, picture steady |
+
+**Decision.**
+
+- **`AVPlayerItemVideoOutput` is not used at all.** The tap — one attach and remove at the start was enough — is
+  what escalated the PMGR fault. `FrameTap.swift`, `ItemFrameRate.swift` and the `FrameRateSession` reservation
+  are deleted; `AVPlayerItemVideoOutput` has no occurrence in the sources.
+- **The rate comes from the stream itself.** `PESFrameRate` (Kit) parses 188-byte TS packets, finds video PES
+  headers (`stream_id 0xE0…0xEF`), takes PTS/DTS at 90 kHz, uses the median step after dropping double-frame
+  jumps and outliers, and normalises through `FrameRateMatching`. `PESRateProbe` (app) is the only network side:
+  one request per `host + release + quality`, read as a byte stream and abandoned after ten intervals or 300 KB,
+  five-second budget, our `User-Agent`, cached in memory.
+- **One request per playback session.** `DisplayMode.rateLocked` is set after the write and makes an item
+  replacement neither re-measure nor re-ask; the request is withdrawn when the player leaves the screen and when
+  the viewer's switch goes off, and restored **at most once per session** if the screen dropped it.
+- The segment URL is derived from the playlist (`…/{hash}.m3u8` → `…/{hash}_00000.ts`), which saves a second
+  request; a stream of another shape simply yields no rate and the screen is left alone.
+
+**Why not the obvious alternatives.** *Keep the tap* — it is the trigger of the panic. *`currentVideoFrameRate`* —
+measured on the box: it ramps from 0 to 25 and jitters ±2.5 %, which cannot separate 23.976 from 25. *SPS VUI
+timing* — verified absent: `timing_info_present_flag = 0` in every SPS of 1080p, 720p and 480p segments, and the
+media playlist has no `EXT-X-FRAME-RATE`. *Hard-code 23.976* — true for the catalogue today and dishonest for the
+day a 25 fps stream appears; the PES read costs 300 KB once per quality.
+
+**Consequences.**
+
+- Verified on the owner's television (2026-12-02): `pes rate=23.976 steps=12 took=969 ms from
+  cache.libria.fun/1080p`, one `Asked for 23.976 Hz`, seven item replacements (480 ↔ 1080, episode 2 and back)
+  **without a second switch or a black frame**, `Request withdrawn` on leaving the player, and no restarts.
+- The switch lands about a second after playback starts — the price of reading the stream instead of the picture,
+  and the owner sees only a short flash at the beginning.
+- `swift test` 174 (five new `PESFrameRateTests`, fixture: the first 100 KB of a real 480p segment); simulator
+  build, `swiftformat --lint .` (0/200) and `swiftlint --strict` (0) clean.
+- Unverified: leaving the app altogether while a request stands (the code path exists, the run did not cover it),
+  Reduce Motion, and a stream from another host.

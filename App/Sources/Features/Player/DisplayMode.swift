@@ -65,9 +65,19 @@ final class DisplayMode {
     /// Latest usable measurement of that item: the rate and the format description it belongs to.
     private var measurement: (rate: Float, format: CMFormatDescription)?
 
+    /// Whether the item was read and produced no usable rate. In that case nothing is written: the screen keeps
+    /// the mode its owner chose instead of being switched on a guess.
+    private var rateIsUnknown = false
+
+    /// Whether this playback session already has its rate and its request. Once true, replacing an item (a
+    /// quality, an episode, autoplay) neither measures again nor asks again: one switch per session.
+    private var rateLocked = false
+
+    /// Whether the one allowed restore after an item replacement has been used.
+    private var didRestoreRequest = false
+
     /// Whether the viewer lets the display follow the video's frame rate («Настройки»).
     private var matchesFrameRate = true
-
     /// What keeps the screen from being written right now.
     private var blocks: DisplayWriteBlock = []
 
@@ -80,70 +90,71 @@ final class DisplayMode {
     /// Work that lets the screen be written again after a mode switch whose end never came.
     private var switchHold: Task<Void, Never>?
 
+    /// Work that checks, shortly after an item replacement, whether the screen still holds the session's request.
+    private var restoreCheck: Task<Void, Never>?
+
     /// Creates the layer.
     ///
     /// - Parameter window: Reads the window that draws the player. Evaluated on every use, never captured.
     init(window: @escaping @MainActor () -> UIWindow?) {
         writer = DisplayWriter(window: window)
-        reader.onMeasured = { [weak self] rate, format, source, attempt in
-            self?.measured(rate: rate, format: format, source: source, attempt: attempt)
+        reader.onMeasured = { [weak self] rate, format, source in
+            self?.measured(rate: rate, format: format, source: source)
         }
-        reader.onNoTrack = { [weak self] in
-            self?.update(reason: "no video track")
+        reader.onUnknownRate = { [weak self] in
+            self?.rateUnknown()
         }
     }
 
     // MARK: - Request
 
-    /// Asks the display to follow `newItem`'s frame rate.
+    /// Asks the display to follow `newItem`'s frame rate, once per playback session.
     ///
     /// Returns immediately: the track is read asynchronously, and whatever the answer is, it is applied only
-    /// while `newItem` is still the item this layer follows. Asking again for the item already followed only
-    /// repairs a request the screen dropped; it never starts a second read.
+    /// while `newItem` is still the item this layer follows.
     ///
-    /// The rate already on the screen is deliberately **kept** while the new item is measured. The owner's
-    /// Apple TV showed what dropping it costs: an episode change withdrew the request, the television switched
-    /// back to its own mode, and one second later it was asked for 24 Hz again — two black flashes for one
-    /// change. Episodes of a release share a rate, so keeping the standing request is both cheaper and right.
+    /// Once a rate has been measured and the screen asked, replacing the item — another quality, the next
+    /// episode, autoplay — neither reads nor writes again: the request belongs to the playback session and is
+    /// kept standing. That is what stops a black flash on every change. The request is taken back only
+    /// when the player goes away or the viewer turns the switch off.
     ///
-    /// With the viewer's switch off this method reads nothing, taps nothing and writes nothing for the item.
+    /// With the viewer's switch off this method reads nothing and writes nothing for the item.
     ///
     /// - Parameters:
     ///   - newItem: The item that is now in the player.
     ///   - player: The player it is in, which is what "still current" is checked against.
     func apply(item newItem: AVPlayerItem, in player: AVPlayer) {
         self.player = player
-        guard item !== newItem else {
-            writer.reassertIfLost(reason: "same item asked for again")
-            return
-        }
+        guard item !== newItem else { return }
         item = newItem
-        measurement = nil
         blocks.remove(.replacingItem)
         replacementHold?.cancel()
         replacementHold = nil
         guard matchesFrameRate else {
             reader.stop()
-            Self.logger.info("Frame-rate matching is off: the new item is not read and its frames are not tapped")
             update(reason: "frame-rate matching is off")
             return
         }
-        reader.follow(newItem, in: player)
+        if rateLocked {
+            // The session already has its rate: keep the measurement and the standing request, and only make
+            // sure the screen did not drop the request under the replacement.
+            checkRequestAfterReplacement()
+            return
+        }
+        measurement = nil
+        rateIsUnknown = false
+        reader.follow(newItem)
         releaseDeferredWrite()
     }
 
-    /// Takes the frame tap off before the player detaches the item it sits on.
+    /// Stops the rate read before the player detaches the item it was reading.
     ///
     /// Called from ``DisplaySafePlayer`` synchronously, inside `replaceCurrentItem(with:)` and before the
-    /// replacement happens. That order is the whole point: a tap removed after the item is gone is a tap on an
-    /// item that is no longer the player's, which is both unsupported and — on the owner's Apple TV — a reboot.
-    ///
-    /// The screen is not written until the new item is followed, so a mode switch can never land in the middle
-    /// of a replacement.
+    /// replacement happens. The screen is not written until the new item is followed, so a mode switch can
+    /// never land in the middle of a replacement.
     func itemWillBeReplaced() {
         blocks.insert(.replacingItem)
         reader.stop()
-        Self.logger.info("Item is being replaced: the frame tap is off and the screen is left alone until it is")
         replacementHold?.cancel()
         replacementHold = Task { [weak self] in
             try? await Task.sleep(for: Self.replacementHoldTimeout)
@@ -155,8 +166,8 @@ final class DisplayMode {
 
     /// Mirrors the viewer's switch and re-evaluates the request when it changed.
     ///
-    /// Turning it off is the safe mode and takes effect at once: whatever was being read is cancelled and its
-    /// tap taken off, and no new item is measured while the switch stays off.
+    /// Turning it off is the safe mode and takes effect at once: whatever was being read is cancelled, and no
+    /// new item is measured while the switch stays off.
     ///
     /// - Parameter matches: Whether «Согласовывать частоту кадров» is on in «Настройки».
     func setMatchesFrameRate(_ matches: Bool) {
@@ -164,27 +175,29 @@ final class DisplayMode {
         matchesFrameRate = matches
         reader.setMatchesFrameRate(matches)
         if !matches {
+            // The switch is the one control that may take the request back; turning it on again is a new
+            // measurement, not a re-use of the session's request.
             measurement = nil
+            rateIsUnknown = false
+            rateLocked = false
+            didRestoreRequest = false
         }
         Self.logger.info("Viewer put the frame-rate switch \(matches ? "on" : "off", privacy: .public)")
         update(reason: matches ? "switch on" : "switch off")
         // Switched on for the item already in the player: measure it now instead of at the next episode.
-        if matches, !reader.isReading, let item, let player, player.currentItem === item {
-            reader.follow(item, in: player)
+        if matches, !reader.isReading, !rateLocked, let item, let player, player.currentItem === item {
+            reader.follow(item)
         }
     }
 
     /// Called whenever the player may have moved to another window — AVKit's full-screen presentation, and
     /// the way back out of it.
     ///
-    /// Only a real move re-publishes the request; a layout pass in the same window only checks that the
-    /// request is still there.
+    /// Only a real move re-evaluates the request; a layout pass in the same window does nothing at all, so a
+    /// lost request cannot cause a write on every layout.
     func windowDidChange() {
-        guard writer.noteWindow() else {
-            writer.reassertIfLost(reason: "window re-check")
-            return
-        }
-        Self.logger.info("Player moved to another window; re-publishing the request")
+        guard writer.noteWindow() else { return }
+        Self.logger.info("Player moved to another window; re-checking the request")
         update(reason: "window changed")
     }
 
@@ -198,15 +211,19 @@ final class DisplayMode {
     /// Removes the request: the window returns to the mode its owner chose.
     ///
     /// Called when the viewer leaves the player, when the setting is switched off and when the controller is
-    /// torn down, so «Главная» is never left in a film's mode. Everything asynchronous is cancelled and the
-    /// frame tap is off when this returns: no work of this layer may outlive the player.
+    /// torn down, so «Главная» is never left in a film's mode. Everything asynchronous is cancelled when this
+    /// returns: no work of this layer may outlive the player.
     ///
     /// - Parameter reason: What took the request back, for the log line.
     func clear(reason: String = "cleared") {
         item = nil
         measurement = nil
+        rateIsUnknown = false
+        rateLocked = false
+        didRestoreRequest = false
         reader.stop()
-        writer.stopVerifying()
+        restoreCheck?.cancel()
+        restoreCheck = nil
         replacementHold?.cancel()
         replacementHold = nil
         switchHold?.cancel()
@@ -239,7 +256,6 @@ final class DisplayMode {
             switchHold?.cancel()
             switchHold = nil
             blocks.remove(.switchingMode)
-            writer.verifyLater()
             releaseDeferredWrite()
         }
     }
@@ -250,6 +266,20 @@ final class DisplayMode {
     ///
     /// - Parameter reason: What led here, for the log line — never user-facing.
     private func update(reason: String) {
+        // One request per playback session. Once the rate is known and asked for, an item replacement does
+        // not re-ask; the single allowed restore is handled where the replacement is observed.
+        if rateLocked {
+            guard !matchesFrameRate else { return }
+            writer.withdraw(reason: reason)
+            return
+        }
+        // A rate that never normalised means no request at all. The one exception is the viewer's switch:
+        // turning it off must still release a request that is standing from an earlier item.
+        if rateIsUnknown {
+            guard !matchesFrameRate else { return }
+            writer.withdraw(reason: reason)
+            return
+        }
         let decision = DisplayModeDecision.make(
             frameRate: measurement?.rate,
             matchesDisplayFrameRate: matchesFrameRate,
@@ -267,6 +297,8 @@ final class DisplayMode {
             }
             if !writer.ask(rate: refreshRate, format: format, reason: reason) {
                 deferredReason = reason
+            } else {
+                rateLocked = true
             }
         case .withdraw:
             writer.withdraw(reason: reason)
@@ -276,9 +308,6 @@ final class DisplayMode {
                 deferredReason = reason
                 return
             }
-            Self.logger.debug(
-                "Nothing written (\(reason, privacy: .public)): matching is off and nothing was asked for"
-            )
         }
     }
 
@@ -289,16 +318,48 @@ final class DisplayMode {
         update(reason: reason)
     }
 
+    /// Checks, right after an item replacement, that the screen still holds the session's request.
+    ///
+    /// An immediate check catches a request AVKit dropped with the old item; a second one 700 ms later catches
+    /// a drop that lands with the new item. At most one restore is written per playback session, and its own
+    /// journal line is what tells the owner whether a flash came from it.
+    private func checkRequestAfterReplacement() {
+        restoreCheck?.cancel()
+        if !writer.screenHoldsRequest {
+            restoreRequestIfAllowed()
+            return
+        }
+        restoreCheck = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled, let self else { return }
+            restoreRequestIfAllowed()
+        }
+    }
+
+    /// The single restore of the session.
+    private func restoreRequestIfAllowed() {
+        guard rateLocked, matchesFrameRate, !didRestoreRequest, !writer.screenHoldsRequest,
+              writer.restore()
+        else { return }
+        didRestoreRequest = true
+    }
+
     /// Publishes a measurement.
     ///
     /// - Parameters:
-    ///   - rate: Frames per second measured from the video.
-    ///   - format: Format description of the video track it was measured on.
+    ///   - rate: Normalised broadcast rate the screen can be asked for.
+    ///   - format: Format description of the video track it was read on.
     ///   - source: Where the rate came from, for the log line.
-    ///   - attempt: Which read produced it, for the log line.
-    private func measured(rate: Float, format: CMFormatDescription, source: String, attempt: Int) {
+    private func measured(rate: Float, format: CMFormatDescription, source: String) {
         guard matchesFrameRate else { return }
+        rateIsUnknown = false
         measurement = (rate, format)
-        update(reason: "measured at attempt \(attempt) from \(source)")
+        update(reason: "measured from \(source)")
+    }
+
+    /// The item was read and never produced a broadcast rate: nothing is written.
+    private func rateUnknown() {
+        rateIsUnknown = true
+        Self.logger.info("No usable rate for this item: the screen is left alone")
     }
 }

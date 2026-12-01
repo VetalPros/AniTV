@@ -387,3 +387,24 @@ raw key), and AVKit **drops the list** when it is handed over before the info me
 `transportBarCustomMenuItems`. Re-applying it when the transport settles is what makes the tab appear; the tab
 strip itself is `AVInfoMenuCollection` and is empty in the accessibility tree, so the remote walks into it by
 dead reckoning (down from the timeline onto the strip, right along it, Select).
+
+## AniLiberty streams: where the frame rate really lives (2026-12-02, verified on live segments)
+
+- **The media playlist carries no `EXT-X-FRAME-RATE`** (0 occurrences; only `EXT-X-VERSION:6`,
+  `TARGETDURATION:12`, `PLAYLIST-TYPE:VOD`).
+- **SPS has no VUI timing.** Parsed the SPS of the first segment for `10308/6/1080` (12 SPS), `10308/6/720` (12),
+  `10308/6/480` (10) and `10322/9/1080` (13): H.264 High profile, level 4.0 / 3.1 / 3.0, VUI present with an
+  aspect ratio, but `timing_info_present_flag = 0` in **every** one. There is no `num_units_in_tick`/`time_scale`
+  to read.
+- **PES timestamps are exact.** In the first segment the video PES (`stream_id 0xE0…0xEF`, 90 kHz) steps by
+  `3754` ticks (13 times), `3753` (4), `7508` (2) and `7507` (1); the median `3754 / 90000` = **23.974427 fps**,
+  which matches the tap's earlier `23.974428` to 0.007 %. Ten PES headers fit in 249 KB, twenty in 445 KB, so a
+  256–300 KB prefix of `…/{hash}_00000.ts` is enough.
+- **`cache.libria.fun` answers 302 and loses `Range` on the redirect** (a full 200 download); the signed
+  `cache6.libria.fun` in `Location` honours it (`206`, `Content-Range: bytes 0-262143/5917488`). A streaming read
+  that stops after N bytes needs one request and no Range at all.
+- **`AVPlayerItemTrack.currentVideoFrameRate` is unusable as a source:** it ramps with playback (0 → 5 → 11 → 16
+  → 22 → 25) and then jitters between 23.83 and 25.13 (±2.5 %), so it cannot separate 23.976 from 25.
+- **`AVPlayerItemVideoOutput` on these items is dangerous:** one attach/remove pair during a session was enough
+  for the Apple TV to escalate `PMGR CLLT Escalated` in the SoC error handler and reset by watchdog, 54 s later,
+  with no application activity in between. Do not tap these streams.

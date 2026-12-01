@@ -20,6 +20,7 @@ same thing as «recorded from the API».
 | `otp_login_pending.json` | `POST /api/v1/accounts/otp/login` for a code nobody had accepted yet — the service answers **HTTP 500** `{"message":"Server Error"}`; the body is recorded as-is | 2026-11-16 |
 | `franchises_for_release.json` | `GET /api/v1/anime/franchises/release/9660`, trimmed to **three of the eight parts** (sort orders 1, 5 and 7) | 2026-12-01 |
 | `franchises_empty.json` | `GET /api/v1/anime/franchises/release/10339` — the bare `[]` the endpoint returns for a release outside any franchise | 2026-12-01 |
+| `pes-480p-first-100k.ts` | first 102 400 bytes of `https://cache.libria.fun/videos/media/ts/10308/6/480/6fb3e4fdb61d6ecafe0574dd0a12c349_00000.ts` (the 480p HLS segment of release 10308, episode 6) — 20 PES DTS values at 23.974427 fps | 2026-12-02 |
 
 `otp_get.json` carries a real one-time code. It is expired, tied to a throwaway device
 identifier, and was never accepted, so it is not a credential — it is kept verbatim

@@ -275,6 +275,16 @@
       **the switch off now touches nothing** — no read, no tap. `swift test` 163/163; `SettingsUITests`,
       `PlayerEpisodeNavigationUITests` (drives `replaceCurrentItem`) and `PlayerSkipUITests` green. No run on the
       television yet: the box is unavailable.
+
+      **The restart was the frame tap, and the evidence is the panic log (ADR 0066, 2026-12-02).** Five
+      `panic-full` on the box are identical: `panic: PMGR CLLT Escalated` from `AppleSoCErrorHandlerT8150.cpp:3059`,
+      a kernel `thread call`, no userspace frame at all, AniTV alive 41–182 s each time. Three isolating builds
+      settled it: no criteria write but the tap still there → restart (journal empty for 54 s before it); tap
+      removed → clean. So the tap escalated a platform-class PMGR fault and the write was innocent. The rate now
+      comes from the stream's own PES DTS (`PESFrameRate` in the Kit, `PESRateProbe` in the app — one ≤300 KB read
+      per host + release + quality) and the request is written **once per playback session**. Verified on the
+      television: `pes rate=23.976 steps=12 took=969 ms`, one `Asked for`, seven item replacements with no second
+      switch and no black frame, withdrawn on leaving the player, no restarts. `swift test` 174.
 - [x] **The television follows the film's frame rate, 2026-11-30 (ADR 0050).** The owner's Apple TV switches to
       24 Hz for other apps but never did for AniTV, and the reason was measurable: an AniLiberty 1080p stream is
       H.264, 1920×1080, **23.974 fps**, served as a media playlist with **no `FRAME-RATE`**, so AVKit's automatic

@@ -7,29 +7,21 @@ import UIKit
 ///
 /// tvOS never lets an app choose a display mode: `AVDisplayManager.preferredDisplayCriteria` is a request, and
 /// whether it is honoured is the owner's business (`isDisplayCriteriaMatchingEnabled`). This type writes it,
-/// reads it back, writes it again when the screen drops it, and takes it back — nothing else in the app touches
-/// those criteria, which is what keeps one request one switch.
+/// writes it again only when the owner of the session asks for the single allowed restore, and takes it back —
+/// nothing else in the app touches those criteria, which is what keeps one request one switch.
 ///
 /// It also refuses to write at moments that switch a television twice or make the picture flicker: a request
 /// that is already standing on the same screen is not written again, and a write is refused while a switch is
-/// running, so the caller can ask again when it has settled. The owner's Apple TV restarted when a switch landed
-/// in the middle of an item change (ADR 0059), so the refusal is deliberate and the caller defers on `false`.
+/// running, so the caller can ask again when it has settled.
 @MainActor
 final class DisplayWriter {
     private static let logger = Logger(subsystem: "tv.anitv.client", category: "DisplayMode")
-
-    /// Time between writing the request and reading the display manager back.
-    private static let verifyDelay = Duration.milliseconds(800)
-
-    /// How many times a request that vanished from the manager is written again, so a fight with AVKit cannot
-    /// turn into a black screen on every layout pass.
-    private static let rewriteLimit = 2
 
     /// Reads the window that draws the player. Evaluated on every use, never captured: a `nil` answer means
     /// "no window yet", and the player calls in again when one appears.
     private let window: @MainActor () -> UIWindow?
 
-    /// Request this app has standing, with the format description it was made with — a rewrite needs both.
+    /// Request this app has standing, with the format description it was made with — a restore needs both.
     private var request: (rate: Float, format: CMFormatDescription)?
 
     /// Window noted last, so a move to another window is told apart from a layout pass.
@@ -38,12 +30,6 @@ final class DisplayWriter {
     /// Manager written to last. Weak: it belongs to a window, and leaving the player must still take the
     /// request back when the window is already on its way out.
     private weak var lastManager: AVDisplayManager?
-
-    /// Work that reads the display manager back after a write.
-    private var verification: Task<Void, Never>?
-
-    /// How many times the request was written again after it vanished.
-    private var rewrites = 0
 
     /// Creates the writer.
     ///
@@ -55,6 +41,12 @@ final class DisplayWriter {
     /// Whether the screen holds a request — this app's, or one it has to account for.
     var holdsRequest: Bool {
         request != nil || currentManager()?.preferredDisplayCriteria != nil
+    }
+
+    /// Whether the window itself still holds a request. This is what the session asks after an item replacement;
+    /// `holdsRequest` above is about what this app has asked, which stays true for the whole session.
+    var screenHoldsRequest: Bool {
+        currentManager()?.preferredDisplayCriteria != nil
     }
 
     // MARK: - Window
@@ -105,8 +97,6 @@ final class DisplayWriter {
         manager.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: rate, formatDescription: format)
         request = (rate, format)
         lastManager = manager
-        // Reading straight back is the cheapest proof that the assignment was accepted at all: the manager
-        // stores criteria by copy, and a criteria it refuses leaves nothing behind.
         Self.logger.info(
             """
             Asked for \(rate, privacy: .public) Hz (\(reason, privacy: .public)): \
@@ -115,7 +105,6 @@ final class DisplayWriter {
             switching=\(manager.isDisplayModeSwitchInProgress, privacy: .public)
             """
         )
-        verifyLater()
         return true
     }
 
@@ -143,65 +132,21 @@ final class DisplayWriter {
         )
     }
 
-    /// Writes the request again when the screen dropped it — AVKit resets the criteria when it considers a
-    /// full-screen presentation finished, and a mode the system has taken back must not look like ours.
+    /// Writes the standing request again after the screen lost it. The caller allows this once per session.
     ///
-    /// - Parameter reason: What noticed the loss, for the log line.
-    func reassertIfLost(reason: String) {
-        guard let request, let manager = currentManager(), manager.preferredDisplayCriteria == nil,
-              rewrites < Self.rewriteLimit else { return }
-        rewrites += 1
-        Self.logger.info("The screen dropped the request (\(reason, privacy: .public)); writing it again")
-        ask(rate: request.rate, format: request.format, reason: "rewrite")
-    }
-
-    /// Forgets the read-back. The request itself stays on the screen until it is withdrawn.
-    func stopVerifying() {
-        verification?.cancel()
-        verification = nil
-    }
-
-    // MARK: - Verification
-
-    /// Reads the manager back after a switch has had time to happen.
-    func verifyLater() {
-        verification?.cancel()
-        verification = Task { [weak self] in
-            try? await Task.sleep(for: Self.verifyDelay)
-            guard !Task.isCancelled else { return }
-            self?.reportActualState()
+    /// - Returns: `true` when a request was written.
+    @discardableResult
+    func restore() -> Bool {
+        guard let request, let manager = currentManager(), manager.preferredDisplayCriteria == nil else {
+            return false
         }
-    }
-
-    /// The evidence the owner reads on the television: what the display manager holds, whether the box allows
-    /// matching, and whether the screen is in the middle of a switch.
-    ///
-    /// The rate is not read from the manager: `AVDisplayCriteria` has no readable properties in the public API,
-    /// so the object can only be reported as present or absent, and the rate in the log is the one asked for.
-    /// The mode-switch notifications are the proof that the television honoured it.
-    private func reportActualState() {
-        guard let manager = currentManager() else {
-            Self.logger.info("Actual state: there is no window any more")
-            return
-        }
-        let held = manager.preferredDisplayCriteria != nil
-        let asked = request.map { "\($0.rate) Hz" } ?? "nothing"
-        let enabled = manager.isDisplayCriteriaMatchingEnabled
-        let switching = manager.isDisplayModeSwitchInProgress
-        var screen = "unknown"
-        if let mode = window()?.windowScene?.screen.currentMode {
-            screen = "\(Int(mode.size.width))x\(Int(mode.size.height))"
-        }
-        Self.logger.info(
-            """
-            Actual state: held=\(held, privacy: .public) \
-            asked=\(asked, privacy: .public) \
-            enabled=\(enabled, privacy: .public) \
-            switching=\(switching, privacy: .public) \
-            screen=\(screen, privacy: .public)
-            """
+        manager.preferredDisplayCriteria = AVDisplayCriteria(
+            refreshRate: request.rate,
+            formatDescription: request.format
         )
-        reassertIfLost(reason: "post-write check")
+        lastManager = manager
+        Self.logger.info("Request restored after item replacement (\(request.rate, privacy: .public) Hz)")
+        return true
     }
 
     /// Manager to write to: the current window's, or the one written to last when the window has gone.

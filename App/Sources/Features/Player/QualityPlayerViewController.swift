@@ -83,7 +83,7 @@ final class QualityPlayerViewController: AVPlayerViewController {
     /// The item in the player is what the display follows, so every replacement re-applies the criteria.
     override var player: AVPlayer? {
         didSet {
-            // The frame tap must be off the old item *before* AVPlayer detaches it, and KVO on `currentItem`
+            // The rate read must stop before AVPlayer detaches the old item, and KVO on `currentItem`
             // arrives after that: this hook is the only synchronous point in between (ADR 0059).
             (oldValue as? DisplaySafePlayer)?.willReplaceCurrentItem = nil
             (player as? DisplaySafePlayer)?.willReplaceCurrentItem = { [weak self] in
@@ -301,7 +301,7 @@ final class QualityPlayerViewController: AVPlayerViewController {
     ///
     /// Called when the window appears, when the item changes (a new episode or another quality) and when the
     /// setting changes. The decision itself lives in ``DisplayMode``: with matching switched off it withdraws
-    /// whatever is on the screen instead of making a request, and per item it reads and taps nothing at all.
+    /// whatever is on the screen instead of making a request, and per item it reads nothing at all.
     func refreshDisplayMode() {
         displayMode.setMatchesFrameRate(matchesDisplayFrameRate)
         guard let player, let item = player.currentItem else {
