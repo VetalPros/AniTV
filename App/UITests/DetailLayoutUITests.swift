@@ -1,13 +1,14 @@
 import XCTest
 
 /// Captures the redesigned release screen for the task report: the composed screen with the sidebar
-/// collapsed, and a scrolled frame that proves the synopsis and the episode grid are still reachable.
+/// collapsed, a scrolled frame that proves the page still scrolls, and the episode panel behind «Смотреть».
 ///
-/// The assertions are deliberately cheap — the new blocks exist and the composed layout rendered —
+/// The assertions are deliberately cheap — the blocks exist, the page moves and the panel opens —
 /// because the deliverable is the image, not a pixel comparison.
 final class DetailLayoutUITests: XCTestCase {
     private let feedTimeout: TimeInterval = 60
     private let screenTimeout: TimeInterval = 30
+    private let focusAttempts = 8
 
     @MainActor
     func testCaptureReleaseScreen() {
@@ -38,13 +39,35 @@ final class DetailLayoutUITests: XCTestCase {
         }
         attach(app, named: "release-detail-full")
 
-        // Walk down the page so the capture also holds the full-width synopsis and the episode grid.
+        // Walk down the page: the synopsis stays reachable, and no episode block is on the page any more —
+        // the episodes live in the panel behind «Смотреть».
+        let synopsis = element(identifier: "detail.synopsisText", in: app)
+        let synopsisTop = synopsis.frame.minY
         for _ in 0 ..< 5 {
             XCUIRemote.shared.press(.down)
             Thread.sleep(forTimeInterval: 0.7)
         }
         attach(app, named: "release-detail-scrolled")
+        XCTAssertTrue(synopsis.exists, "The scrolled page lost its synopsis")
+        XCTAssertLessThan(
+            synopsis.frame.minY,
+            synopsisTop,
+            "Down presses did not scroll the release page"
+        )
+        XCTAssertFalse(
+            element(identifier: "detail.episodeCard", in: app).exists,
+            "The detail page still draws an episode block below the synopsis"
+        )
+
+        // The episodes are one press of «Смотреть» away: capture the panel that replaced the block.
+        XCTAssertTrue(openPanel(in: app), "«Смотреть» did not open the episode panel")
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, named: "release-detail-episode-panel")
+        let frame = XCUIScreen.main.screenshot()
+        try? frame.pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/anitv-release-detail-episode-panel.png"))
     }
+
+    // MARK: Steps
 
     /// Opens the first poster of the feed and waits for its detail screen to take focus.
     @MainActor
@@ -74,9 +97,36 @@ final class DetailLayoutUITests: XCTestCase {
         )
     }
 
+    /// Walks back to the hero action row and opens the episode panel with «Смотреть».
+    @MainActor
+    private func openPanel(in app: XCUIApplication) -> Bool {
+        let panel = element(identifier: "detail.episodePanel", in: app)
+        for _ in 0 ..< focusAttempts {
+            for step in 0 ..< focusAttempts * 2 where !isFocused(identifier: "detail.playButton", in: app) {
+                XCUIRemote.shared.press(step.isMultiple(of: 2) ? .up : .right)
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            guard isFocused(identifier: "detail.playButton", in: app) else { return false }
+            XCUIRemote.shared.press(.select)
+            if panel.waitForExistence(timeout: 8) {
+                return true
+            }
+        }
+        return panel.exists
+    }
+
+    // MARK: Queries
+
     @MainActor
     private func element(identifier: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    @MainActor
+    private func isFocused(identifier: String, in app: XCUIApplication) -> Bool {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", identifier))
+            .firstMatch.exists
     }
 
     @MainActor

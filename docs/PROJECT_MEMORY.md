@@ -747,6 +747,19 @@ the simulator — so both reported defects are closed against a real account, no
       captures five sections. Also fixed a latent test bug: `PlayerSkipUITests.setSwitch` tried to open
       «Настройки» from inside the full-screen player, where the sidebar is unreachable by design.
 
+- [x] **Release page rebuilt, 2026-12-01 (ADR 0060).** Episodes moved from the page into a Liquid Glass panel on
+      the right behind «Смотреть» — a transparent `fullScreenCover`, because focus cannot be fenced inside an
+      overlay (Left walks into the sidebar past `onMoveCommand`), one column of the unchanged 580 pt cards, panel
+      640 pt, focus on the episode «Продолжить» would play, Menu returns focus to «Смотреть». Below the synopsis
+      now sit three blocks: «Работа над релизом» (staff from `members`, avatar or initial), «Связанные релизы»
+      (two requests: franchises by release, then the franchise; hidden below two parts; «Вы здесь»), and
+      «Коллекции» (the six `added_in_*` counters, grouped digits). `EpisodeSection` and `EpisodePickerScreen` are
+      gone. 174 Kit tests, all detail UI suites green.
+      **Two findings from the tests:** the player saves its position fire-and-forget while the detail screen reads
+      it once, so leaving the player just after the 15 s threshold can show «Смотреть» instead of «Продолжить»
+      until the screen reopens (not fixed); and on «Поиск» focus never leaves the text field, so results are
+      unreachable from the remote (todo).
+
 ## Next steps (ordered)
 
 1. Ship the build to testers (ADR 0033, `docs/RELEASE.md`): the upload pipeline is done and build

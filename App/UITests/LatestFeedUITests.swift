@@ -123,7 +123,7 @@ final class LatestFeedUITests: XCTestCase {
             focusedHeroAction.firstMatch.waitForExistence(timeout: focusTimeout),
             "The detail screen never focused its primary action, so Select could not start playback"
         )
-        // «Смотреть» now opens the episode picker; «Продолжить» still starts the saved position
+        // «Смотреть» now opens the episode panel; «Продолжить» still starts the saved position
         // directly, and which of the two holds focus depends on the stored progress. Both paths are
         // asserted, the picker one explicitly.
         let playerScreen = startPlaybackFromHeroAction(in: app)
@@ -142,19 +142,19 @@ final class LatestFeedUITests: XCTestCase {
         XCTAssertFalse(playerScreen.exists, "The player screen is still presented after Menu")
     }
 
-    /// Selects the focused hero action and, when that opens the episode picker (what «Смотреть» does now),
+    /// Selects the focused hero action and, when that opens the episode panel (what «Смотреть» does now),
     /// picks the episode the picker starts on. Returns once the player is on screen.
     @MainActor
     private func startPlaybackFromHeroAction(in app: XCUIApplication) -> XCUIElement {
         let player = app.descendants(matching: .any)["player.screen"].firstMatch
-        let picker = app.descendants(matching: .any)["episodePicker.screen"].firstMatch
+        let panel = app.descendants(matching: .any)["detail.episodePanel"].firstMatch
         XCUIRemote.shared.press(.select)
-        if picker.waitForExistence(timeout: 10) {
-            let pickerCards = app.descendants(matching: .any).matching(identifier: "detail.pickerEpisodeCard")
+        if panel.waitForExistence(timeout: 10) {
+            let panelCards = app.descendants(matching: .any).matching(identifier: "detail.episodeCard")
             XCTAssertGreaterThan(
-                pickerCards.count,
+                panelCards.count,
                 0,
-                "The episode picker behind «Смотреть» rendered no episodes"
+                "The episode panel behind «Смотреть» rendered no episodes"
             )
             // The picker focuses the episode the player would have started, so Select starts it.
             XCUIRemote.shared.press(.select)

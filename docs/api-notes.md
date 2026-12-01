@@ -140,6 +140,24 @@ Geo/copyright flags matter: a blocked release can still be listed, so the UI mus
   they are not needed for the segments themselves. Do not attempt to strip or bypass geo/ads
   policy — the client plays exactly what the API returns.
 
+## Staff, franchises and collection counters (verified 2026-12-01)
+
+- `members` arrive **inside** the release payload (`GET /anime/releases/{id}`), and `GET /anime/releases/{id}/members`
+  answers the same array. Each entry: `{id, role: {value, description}, nickname, user}`. `role.description` is what
+  the site shows as the second line («Озвучка», «Работа со звуком», «Перевод и адаптация», «Оформление»,
+  «Кодирование HEVC»). **`user` is `null` for most people** — an avatar exists only for the minority with a linked
+  account (2 of 11 on release 9723: `user.avatar.optimized.thumbnail`, absolute after the `/storage/…` prefix). The
+  UI therefore needs an initial-letter fallback.
+- Related releases are a **franchise**, reached in two steps:
+  `GET /anime/franchises/release/{releaseId}` → a (usually empty) array of franchises the release belongs to;
+  `GET /anime/franchises/{franchiseId}` → `{name, first_year, last_year, total_episodes, total_duration,
+  total_duration_in_seconds, franchise_releases: [{release_id, sort_order, release: <full Release>}]}`.
+  Release 10339 belongs to none (empty array); release 9660 has 8 parts. `/anime/franchises` returns all 278
+  franchises **without** their releases, so it cannot be used to find a release's franchise.
+- The six collection counters come with the release: `added_in_planned_collection`, `added_in_watching_collection`,
+  `added_in_watched_collection`, `added_in_postponed_collection`, `added_in_abandoned_collection`,
+  `added_in_users_favorites`. These are **how many users**, never the viewer's own status.
+
 ## Accounts (Bearer `sessionToken`)
 
 - `POST /accounts/users/auth/login`, `POST /accounts/users/auth/logout`.

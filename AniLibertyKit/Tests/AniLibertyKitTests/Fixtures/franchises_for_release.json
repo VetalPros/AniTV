@@ -1,0 +1,300 @@
+[
+  {
+    "id": "f98f181e-769c-4928-b12e-e9486dfd32a9",
+    "name": "Клинок, рассекающий демонов",
+    "image": {
+      "preview": "/storage/anime/franchises/images/f98f181e-769c-4928-b12e-e9486dfd32a9/9hlDcq0YXswFmHIwvq2AwRbShJFLJPgl.jpg",
+      "thumbnail": "/storage/anime/franchises/images/f98f181e-769c-4928-b12e-e9486dfd32a9/JIZJPSa6RYbg0iiq5zHN80chFWUjXsIT.jpg",
+      "optimized": {
+        "preview": "/storage/anime/franchises/images/f98f181e-769c-4928-b12e-e9486dfd32a9/ZwsCz0oXh4dei6tzxnGybJycwW3VFdXQ.webp",
+        "thumbnail": "/storage/anime/franchises/images/f98f181e-769c-4928-b12e-e9486dfd32a9/N1JxM1jMRUSsSozmePi6wyYaQaAz3sUc.webp"
+      }
+    },
+    "rating": null,
+    "last_year": 2025,
+    "first_year": 2019,
+    "name_english": "Kimetsu no Yaiba",
+    "total_episodes": 69,
+    "total_releases": 8,
+    "total_duration": "1 день 8 часов 7 минут",
+    "total_duration_in_seconds": 115659,
+    "franchise_releases": [
+      {
+        "id": "971b6f67-3b8e-4cca-8446-2dcf88df12f4",
+        "sort_order": 1,
+        "release_id": 8325,
+        "franchise_id": "f98f181e-769c-4928-b12e-e9486dfd32a9",
+        "release": {
+          "id": 8325,
+          "type": {
+            "value": "TV",
+            "description": "ТВ"
+          },
+          "year": 2019,
+          "name": {
+            "main": "Клинок, рассекающий демонов",
+            "english": "Kimetsu no Yaiba",
+            "alternative": "Убийца демонов"
+          },
+          "alias": "kimetsu-no-yaiba",
+          "season": {
+            "value": "spring",
+            "description": "Весна"
+          },
+          "shikimori": {
+            "id": 38000,
+            "url": "https://shikimori.io/animes/38000",
+            "votes": 128849,
+            "rating": 8.34
+          },
+          "mal": {
+            "id": 38000,
+            "url": "https://myanimelist.net/anime/38000",
+            "votes": 2420579,
+            "rating": 8.39
+          },
+          "rating": {
+            "average": 8.95,
+            "votes": 42,
+            "distribution": {
+              "1": 2,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0,
+              "6": 2,
+              "7": 2,
+              "8": 2,
+              "9": 8,
+              "10": 26
+            }
+          },
+          "poster": {
+            "src": "/storage/releases/posters/8325/nCaLGeaSAbDMzqOOppaCuEoq60DnZCVf.jpg",
+            "preview": "/storage/releases/posters/8325/nCaLGeaSAbDMzqOOppaCuEoq60DnZCVf.jpg",
+            "thumbnail": "/storage/releases/posters/8325/LpL8DPdNKC6yNVOnWdIrY2pQ4HfL0QID.jpg",
+            "optimized": {
+              "src": "/storage/releases/posters/8325/zLcjDIverP57Eu0Fp7BHVe8czgSLLvKY.webp",
+              "preview": "/storage/releases/posters/8325/zLcjDIverP57Eu0Fp7BHVe8czgSLLvKY.webp",
+              "thumbnail": "/storage/releases/posters/8325/doGbMdUn5XbsqPkpX0KgXIl5X5Kpmyqa.webp"
+            }
+          },
+          "fresh_at": "2019-09-29T16:55:52+00:00",
+          "created_at": "2019-09-29T16:55:52+00:00",
+          "updated_at": "2024-08-27T06:42:39+00:00",
+          "is_ongoing": false,
+          "age_rating": {
+            "value": "R16_PLUS",
+            "label": "16+",
+            "is_adult": false,
+            "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+          },
+          "publish_day": {
+            "value": 7,
+            "description": "Воскресенье"
+          },
+          "description": "С древних времён, люди боятся демонов. \r\nПосле смерти своего отца Танжиро пришлось самому заботиться о своей маме и братьях с сёстрами. Несмотря на трагедию, их жизнь казалась счастливой. Но в один день счастью приходит конец. Семья Танжиро убита, а единственная выжившая сестра Нэзуко превратилась в демона. В довершение трагедии появляется охотник на демонов Томиока Гию. Он уже собирался прикончить Нэзуко, когда к его удивлению, брат с сестрой встали на защиту друг друга. Увидев навыки Танжиро и странность ситуации, Гию решает отправить ребят к своему старому учителю.\r\nТак начинается жизнь Танжиро в качестве охотника на демонов. Он отправляется на поиски способа вылечить свою сестру, а также не забывает о мести убийце своей семьи.",
+          "notification": null,
+          "episodes_total": 26,
+          "external_player": "//kodik.info/serial/16245/18e7db02606529e85b789048229456ca/720p?translations=false",
+          "is_in_production": false,
+          "is_blocked_by_geo": false,
+          "is_blocked_by_copyrights": false,
+          "is_comments_closed": false,
+          "comments_count": 5277,
+          "added_in_users_favorites": 35399,
+          "average_duration_of_episode": 25,
+          "added_in_planned_collection": 456,
+          "added_in_watched_collection": 6095,
+          "added_in_watching_collection": 355,
+          "added_in_postponed_collection": 58,
+          "added_in_abandoned_collection": 93
+        }
+      },
+      {
+        "id": "bc26a7ac-240b-478e-a5e1-46da696daef8",
+        "sort_order": 5,
+        "release_id": 9093,
+        "franchise_id": "f98f181e-769c-4928-b12e-e9486dfd32a9",
+        "release": {
+          "id": 9093,
+          "type": {
+            "value": "TV",
+            "description": "ТВ"
+          },
+          "year": 2021,
+          "name": {
+            "main": "Клинок, Рассекающий Демонов: Квартал Красных Фонарей",
+            "english": "Kimetsu no Yaiba: Yuukaku-hen",
+            "alternative": null
+          },
+          "alias": "kimetsu-no-yaiba-yuukaku-hen",
+          "season": {
+            "value": "autumn",
+            "description": "Осень"
+          },
+          "shikimori": {
+            "id": 47778,
+            "url": "https://shikimori.io/animes/47778",
+            "votes": 73020,
+            "rating": 8.48
+          },
+          "mal": {
+            "id": 47778,
+            "url": "https://myanimelist.net/anime/47778",
+            "votes": 1155664,
+            "rating": 8.68
+          },
+          "rating": {
+            "average": 8.97,
+            "votes": 32,
+            "distribution": {
+              "1": 1,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0,
+              "6": 2,
+              "7": 0,
+              "8": 4,
+              "9": 8,
+              "10": 17
+            }
+          },
+          "poster": {
+            "src": "/storage/releases/posters/9093/mYirmrrvtRITzR4CLyoMIhRRSVtqYXMf.jpg",
+            "preview": "/storage/releases/posters/9093/mYirmrrvtRITzR4CLyoMIhRRSVtqYXMf.jpg",
+            "thumbnail": "/storage/releases/posters/9093/zpMei8wJb1Ty3uL613AtZ0K5eltFyP0A.jpg",
+            "optimized": {
+              "src": "/storage/releases/posters/9093/tM2ZCCUyaiw1c3ZMWER0pRna9hqoszeK.webp",
+              "preview": "/storage/releases/posters/9093/tM2ZCCUyaiw1c3ZMWER0pRna9hqoszeK.webp",
+              "thumbnail": "/storage/releases/posters/9093/mb8Ks7mNzUCTQrq5HfLT2s7AlsO3WDGY.webp"
+            }
+          },
+          "fresh_at": "2022-02-14T16:22:22+00:00",
+          "created_at": "2022-01-17T15:57:48+00:00",
+          "updated_at": "2024-08-02T19:54:49+00:00",
+          "is_ongoing": false,
+          "age_rating": {
+            "value": "R16_PLUS",
+            "label": "16+",
+            "is_adult": false,
+            "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+          },
+          "publish_day": {
+            "value": 1,
+            "description": "Понедельник"
+          },
+          "description": "В мире, где демоны приходят по ночам по душу мирных жителей, противостоять этим кровожадным тварям могут лишь они - охотники на демонов. Юноша, по имени Танджиро, переживает ужасную трагедию, гибель своих близких из-за нападения демона на его родной дом. Однако, убиты не все его родные, его сестра Нэзуко - осталась жива, но... Сама превратилась в демона. Танджиро решает стать охотником на демонов, при этом оберегая свою сестру как от демонов, так и от охотников. На своём пути, он встречает боевых товарищей, воина в кабаньей маске по имени Иноске и весьма волнительного мечника Зеницу. После страшных событий на «Бесконечном поезде», ребята понимают, сколькому ещё им предстоит научиться, чтобы побеждать зло, скрывающееся в ночи. А теперь, наших героев снова поджидают коварные демоны, в квартале красных фонарей.",
+          "notification": null,
+          "episodes_total": 11,
+          "external_player": "//aniqit.com/serial/39329/78b90a9bd47e1e41020ffa5ef8932b77/720p?translations=false",
+          "is_in_production": false,
+          "is_blocked_by_geo": false,
+          "is_blocked_by_copyrights": false,
+          "is_comments_closed": false,
+          "comments_count": 1258,
+          "added_in_users_favorites": 14277,
+          "average_duration_of_episode": 24,
+          "added_in_planned_collection": 126,
+          "added_in_watched_collection": 4872,
+          "added_in_watching_collection": 69,
+          "added_in_postponed_collection": 8,
+          "added_in_abandoned_collection": 14
+        }
+      },
+      {
+        "id": "9c08d5eb-919f-44da-9e70-d46d87dcda94",
+        "sort_order": 7,
+        "release_id": 9660,
+        "franchise_id": "f98f181e-769c-4928-b12e-e9486dfd32a9",
+        "release": {
+          "id": 9660,
+          "type": {
+            "value": "TV",
+            "description": "ТВ"
+          },
+          "year": 2024,
+          "name": {
+            "main": "Клинок, Рассекающий Демонов: Тренировка Хашира",
+            "english": "Kimetsu no Yaiba: Hashira Geiko-hen",
+            "alternative": "Истребитель Демонов: Тренировка Столпов, Клинок рассекающий демонов тренировка столпов"
+          },
+          "alias": "kimetsu-no-yaiba-hashira-geiko-hen",
+          "season": {
+            "value": "spring",
+            "description": "Весна"
+          },
+          "shikimori": {
+            "id": 55701,
+            "url": "https://shikimori.io/animes/55701",
+            "votes": 33486,
+            "rating": 7.95
+          },
+          "mal": {
+            "id": 55701,
+            "url": "https://myanimelist.net/anime/55701",
+            "votes": 489461,
+            "rating": 7.99
+          },
+          "rating": {
+            "average": 8.57,
+            "votes": 30,
+            "distribution": {
+              "1": 1,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0,
+              "6": 2,
+              "7": 4,
+              "8": 6,
+              "9": 2,
+              "10": 15
+            }
+          },
+          "poster": {
+            "src": "/storage/releases/posters/9660/U0BqchzpeO5FaeXAeurmOt4HRBaB955j.jpg",
+            "preview": "/storage/releases/posters/9660/U0BqchzpeO5FaeXAeurmOt4HRBaB955j.jpg",
+            "thumbnail": "/storage/releases/posters/9660/NkjCuCiXVHCgOGOkNa86wmfEVIgTOqbR.jpg",
+            "optimized": {
+              "src": "/storage/releases/posters/9660/i0DudJDkQH7RHqJwij7Ub7P2J7oxblhm.webp",
+              "preview": "/storage/releases/posters/9660/i0DudJDkQH7RHqJwij7Ub7P2J7oxblhm.webp",
+              "thumbnail": "/storage/releases/posters/9660/CsykaFduGDpUmZuvG65qRhu6ZWrmnsgE.webp"
+            }
+          },
+          "fresh_at": "2024-07-01T17:19:21+00:00",
+          "created_at": "2024-02-25T17:37:20+00:00",
+          "updated_at": "2025-02-22T16:39:36+00:00",
+          "is_ongoing": false,
+          "age_rating": {
+            "value": "R16_PLUS",
+            "label": "16+",
+            "is_adult": false,
+            "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+          },
+          "publish_day": {
+            "value": 1,
+            "description": "Понедельник"
+          },
+          "description": "С тех пор как Нэзуко стала невосприимчива к солнечному свету, нападения демонов прекратились. Но, разумеется, охотники знают, что Кибутсуджи Мудзан обязательно вновь попытается схватить её, а значит, вскоре им предстоит новое разрушительное противостояние.\r\n Чтобы повысить шансы на победу в грядущей войне, корпус решает провести так называемую тренировку столпов. Эта изнурительная программа должна не только укрепить физические способности и здоровье рядовых охотников на демонов, но и значительно поднять индивидуальную силу каждого из столпов. Разумеется, для Танджиро с ребятами этот процесс будет явно не из лёгких, но ради победы над демонами они должны стиснуть зубы и вытерпеть все предстоящие испытания.",
+          "notification": null,
+          "episodes_total": 8,
+          "external_player": null,
+          "is_in_production": false,
+          "is_blocked_by_geo": false,
+          "is_blocked_by_copyrights": false,
+          "is_comments_closed": false,
+          "comments_count": 902,
+          "added_in_users_favorites": 14683,
+          "average_duration_of_episode": 24,
+          "added_in_planned_collection": 386,
+          "added_in_watched_collection": 5600,
+          "added_in_watching_collection": 237,
+          "added_in_postponed_collection": 35,
+          "added_in_abandoned_collection": 31
+        }
+      }
+    ]
+  }
+]

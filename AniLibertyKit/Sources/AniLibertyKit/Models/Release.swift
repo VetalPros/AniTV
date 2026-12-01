@@ -62,6 +62,21 @@ public struct Release: Sendable, Identifiable, Equatable, Decodable {
     /// This is a community counter, not the viewer's own flag: the heart's state comes from
     /// `ReleaseAccountModel`, which asks the account endpoints.
     public let favoritesCount: Int?
+    /// How many users have planned to watch the release, taken from
+    /// `added_in_planned_collection`.
+    ///
+    /// Community counters, not the viewer's own flags: all five `added_in_*` values describe other
+    /// people, while the viewer's status comes from `ReleaseAccountModel`. `nil` when the payload omits
+    /// the key, which is why the collections block is built from whatever arrived.
+    public let plannedCollectionCount: Int?
+    /// How many users are watching the release, taken from `added_in_watching_collection`.
+    public let watchingCollectionCount: Int?
+    /// How many users have watched the release, taken from `added_in_watched_collection`.
+    public let watchedCollectionCount: Int?
+    /// How many users postponed the release, taken from `added_in_postponed_collection`.
+    public let postponedCollectionCount: Int?
+    /// How many users dropped the release, taken from `added_in_abandoned_collection`.
+    public let abandonedCollectionCount: Int?
     /// When the service last marked the release as fresh (a new episode landed), when known.
     ///
     /// This is the field the home screen sorts «Обновления в избранном» by: `fresh_at` moves when an
@@ -83,6 +98,11 @@ public struct Release: Sendable, Identifiable, Equatable, Decodable {
     public let posterThumbnailURL: URL?
     /// Genres of the release; empty when the API omits them.
     public let genres: [Genre]
+    /// Credits of the release («Озвучка», «Перевод и адаптация», …); empty when the API omits them.
+    ///
+    /// The detail endpoint carries the full staff list inline, so the «Работа над релизом» block needs
+    /// no second request. The feed does not send the key at all, so a card never pays for it.
+    public let members: [ReleaseMember]
     /// Episodes of the release; empty on the feed endpoint, filled on the detail endpoint.
     public let episodes: [Episode]
 
@@ -108,11 +128,17 @@ public struct Release: Sendable, Identifiable, Equatable, Decodable {
         case averageDurationOfEpisode
         case commentsCount
         case favoritesCount = "addedInUsersFavorites"
+        case plannedCollectionCount = "addedInPlannedCollection"
+        case watchingCollectionCount = "addedInWatchingCollection"
+        case watchedCollectionCount = "addedInWatchedCollection"
+        case postponedCollectionCount = "addedInPostponedCollection"
+        case abandonedCollectionCount = "addedInAbandonedCollection"
         case isBlockedByGeo
         case isBlockedByCopyrights
         case description
         case poster
         case genres
+        case members
         case episodes
     }
 
@@ -144,6 +170,11 @@ public struct Release: Sendable, Identifiable, Equatable, Decodable {
         averageDurationOfEpisode = try? container.decodeIfPresent(Int.self, forKey: .averageDurationOfEpisode)
         commentsCount = try? container.decodeIfPresent(Int.self, forKey: .commentsCount)
         favoritesCount = try? container.decodeIfPresent(Int.self, forKey: .favoritesCount)
+        plannedCollectionCount = try? container.decodeIfPresent(Int.self, forKey: .plannedCollectionCount)
+        watchingCollectionCount = try? container.decodeIfPresent(Int.self, forKey: .watchingCollectionCount)
+        watchedCollectionCount = try? container.decodeIfPresent(Int.self, forKey: .watchedCollectionCount)
+        postponedCollectionCount = try? container.decodeIfPresent(Int.self, forKey: .postponedCollectionCount)
+        abandonedCollectionCount = try? container.decodeIfPresent(Int.self, forKey: .abandonedCollectionCount)
         isBlockedByGeo = (try? container.decodeIfPresent(Bool.self, forKey: .isBlockedByGeo)) ?? false
         isBlockedByCopyrights = (try? container.decodeIfPresent(Bool.self, forKey: .isBlockedByCopyrights)) ?? false
         description = try? container.decodeIfPresent(String.self, forKey: .description)
@@ -151,6 +182,9 @@ public struct Release: Sendable, Identifiable, Equatable, Decodable {
         posterURL = pictures.poster
         posterThumbnailURL = pictures.thumbnail
         genres = (try? container.decodeIfPresent([Genre].self, forKey: .genres)) ?? []
+        // The whole list is dropped rather than the release: a staff block is decoration, and one
+        // malformed credit must not cost the page its episodes.
+        members = (try? container.decodeIfPresent([ReleaseMember].self, forKey: .members)) ?? []
         episodes = ((try? container.decodeIfPresent([Episode].self, forKey: .episodes)) ?? [])
             .sorted { $0.ordinal < $1.ordinal }
     }

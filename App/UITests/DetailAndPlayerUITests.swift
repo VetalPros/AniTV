@@ -1,8 +1,8 @@
 import XCTest
 
 /// End-to-end proof of the journeys the remote has to make possible on the detail screen and in the
-/// player: the detail screen must scroll from the hero down to the episode list, an episode has to
-/// open the player, and the system transport bar has to offer every quality of the running episode.
+/// player: «Смотреть» opens the episode panel and an episode opens the player, and the system transport
+/// bar has to offer every quality of the running episode.
 ///
 /// Like `LatestFeedUITests`, the tests drive the real focus engine through `XCUIRemote` because the
 /// touch APIs are unavailable on tvOS, and they key their assertions on accessibility identifiers
@@ -18,19 +18,21 @@ final class DetailAndPlayerUITests: XCTestCase {
     // MARK: Detail screen
 
     @MainActor
-    func testDetailScrollsToEpisodeListAndPlaysAnEpisode() {
+    func testDetailPanelPlaysAnEpisode() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
         openFirstRelease(in: app)
 
-        // The episode grid sits below the hero, so focus can only get there if the screen scrolls —
-        // which is exactly what did not happen before the fix.
+        // The page itself has no episode block any more: «Смотреть» opens the panel, and the panel focuses
+        // the episode the player would have started, so one more Select plays it.
+        XCTAssertTrue(openEpisodePanel(in: app), "«Смотреть» did not open the episode panel")
+        attach(app, named: "detail-episode-panel")
+
         XCTAssertTrue(
-            focusEpisodeCard(in: app),
-            "Down presses never reached the episode list: the detail screen does not scroll to it"
+            focusPanelCard(in: app),
+            "The episode panel opened without focusing any of its cards"
         )
-        attach(app, named: "detail-episodes")
 
         XCUIRemote.shared.press(.select)
         let player = app.descendants(matching: .any)["player.screen"].firstMatch
@@ -52,13 +54,13 @@ final class DetailAndPlayerUITests: XCTestCase {
         app.launch()
         openFirstRelease(in: app)
 
-        // «Смотреть» opens the episode picker; «Продолжить» holds default focus when the release has saved
-        // progress and skips the picker, so «Смотреть» is focused explicitly first.
+        // «Смотреть» opens the episode panel; «Продолжить» holds default focus when the release has saved
+        // progress and skips the panel, so «Смотреть» is focused explicitly first.
         focusPlayButton(in: app)
         XCUIRemote.shared.press(.select)
-        let picker = app.descendants(matching: .any)["episodePicker.screen"].firstMatch
-        XCTAssertTrue(picker.waitForExistence(timeout: screenTimeout), "«Смотреть» did not open the episode picker")
-        attach(app, named: "episode-picker")
+        let panel = app.descendants(matching: .any)["detail.episodePanel"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: screenTimeout), "«Смотреть» did not open the episode panel")
+        attach(app, named: "episode-panel")
         XCUIRemote.shared.press(.select)
         let player = app.descendants(matching: .any)["player.screen"].firstMatch
         XCTAssertTrue(player.waitForExistence(timeout: screenTimeout), "Picking an episode did not open the player")
@@ -179,18 +181,31 @@ final class DetailAndPlayerUITests: XCTestCase {
         )
     }
 
-    /// Presses Down until an episode card holds focus, i.e. until the screen scrolled the list into
-    /// view.
+    /// Presses Select on «Смотреть» and waits for the episode panel, retrying while the page is still
+    /// settling (the hero republishes its actions when the release arrives).
     @MainActor
-    private func focusEpisodeCard(in app: XCUIApplication) -> Bool {
-        let cards = app.descendants(matching: .any).matching(identifier: "detail.episodeCard")
-        let focusedCards = cards.matching(NSPredicate(format: "hasFocus == 1"))
+    private func openEpisodePanel(in app: XCUIApplication) -> Bool {
+        let panel = app.descendants(matching: .any)["detail.episodePanel"].firstMatch
+        for _ in 0 ..< focusAttempts {
+            focusPlayButton(in: app)
+            XCUIRemote.shared.press(.select)
+            if panel.waitForExistence(timeout: 8) {
+                return true
+            }
+        }
+        return panel.exists
+    }
+
+    /// Whether one of the panel's cards holds focus.
+    @MainActor
+    private func focusPanelCard(in app: XCUIApplication) -> Bool {
+        let focusedCards = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", "detail.episodeCard"))
         for _ in 0 ..< focusAttempts {
             if focusedCards.firstMatch.exists {
                 return true
             }
-            XCUIRemote.shared.press(.down)
-            Thread.sleep(forTimeInterval: 0.8)
+            Thread.sleep(forTimeInterval: 0.4)
         }
         return focusedCards.firstMatch.exists
     }

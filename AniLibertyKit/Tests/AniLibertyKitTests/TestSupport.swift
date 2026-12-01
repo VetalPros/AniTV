@@ -101,6 +101,18 @@ enum Fixtures {
     static func favoritesReleases() throws -> Data {
         try data(named: "favorites_releases")
     }
+
+    /// Recorded answer of `GET /anime/franchises/release/9660`, trimmed to three of the eight
+    /// parts (sort orders 1, 5 and 7); every kept field is verbatim.
+    static func franchisesForRelease() throws -> Data {
+        try data(named: "franchises_for_release")
+    }
+
+    /// Recorded answer of `GET /anime/franchises/release/10339`: a bare empty array, which is
+    /// the usual answer for a release that is not part of a franchise.
+    static func franchisesEmpty() throws -> Data {
+        try data(named: "franchises_empty")
+    }
 }
 
 /// In-memory ``AuthTokenStoring`` for tests and previews.

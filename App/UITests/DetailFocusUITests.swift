@@ -2,11 +2,12 @@ import XCTest
 
 /// End-to-end proof of the focus chain on the release detail screen.
 ///
-/// The screen is one long scroll view with three focusable blocks — the hero (its actions and the
-/// viewer's score under them), the synopsis toggle and the episode grid — and a person with a remote
-/// expects to walk them with Down/Up. The tests drive the real focus engine through `XCUIRemote` (the
-/// touch APIs are unavailable on tvOS) and read the focused element's accessibility identifier, so
-/// nothing here depends on coordinates.
+/// The screen is one long scroll view with three stops the remote has to walk in order — the hero (its
+/// actions and the viewer's score under them), the synopsis toggle and the first block under it («Работа над
+/// релизом», «Связанные релизы» or «Коллекции», whichever the release has); the episodes live in the panel
+/// behind «Смотреть». The tests drive the real focus engine through `XCUIRemote` (the touch APIs are
+/// unavailable on tvOS) and read the focused element's accessibility identifier, so nothing here depends on
+/// coordinates.
 ///
 /// Two simulator behaviours shape the helpers and neither weakens the assertions: the remote channel
 /// occasionally drops a press, and Menu is routed through the focus engine — with nothing focused the
@@ -32,12 +33,12 @@ final class DetailFocusUITests: XCTestCase {
     // MARK: Focus chain
 
     @MainActor
-    func testFocusWalksFromHeroToSynopsisToEpisodesAndBack() throws {
+    func testFocusWalksFromHeroToSynopsisAndBack() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
         // The chain this test asserts needs a release whose synopsis is collapsed behind its toggle:
-        // without one there is no stop between the hero and the episode grid. A release of that shape
+        // without one there is no stop between the hero and the rest of the page. A release of that shape
         // is looked for in today's feed instead of assuming the first card is one.
         switch openFirstReleaseWithToggle(in: app) {
         case .found:
@@ -58,38 +59,41 @@ final class DetailFocusUITests: XCTestCase {
                 + (focusedIdentifier(in: app) ?? "nothing")
         )
 
-        // The regression: Down used to jump straight from the hero into the episode grid, and Up
-        // got stuck on the toggle instead of climbing back to the play button. The viewer's score is
-        // ten focus stops inside the hero, drawn under the actions, so Down may stop once on the star
-        // nearest the action before it leaves the hero — the synopsis is still the next block.
+        // The regression: Down used to jump from the hero past the synopsis, and Up got stuck on the toggle.
+        // The viewer's score is ten focus stops inside the hero, so Down may stop once on a star on the way.
         descendToSynopsis(in: app)
         XCTAssertEqual(
             focusedIdentifier(in: app),
             "detail.synopsisToggle",
             "Down from the hero must stop at «Читать полностью» — the score row may be on the way — "
-                + "but not jump over it into the episode grid; focus is on "
+                + "but not jump over it; focus is on "
                 + (focusedIdentifier(in: app) ?? "nothing")
         )
-        XCUIRemote.shared.press(.down)
-        Thread.sleep(forTimeInterval: settleTimeout)
-        XCTAssertEqual(
-            focusedIdentifier(in: app),
-            "detail.episodeCard",
-            "Down from the synopsis must reach the episode list"
-        )
-        XCUIRemote.shared.press(.up)
-        Thread.sleep(forTimeInterval: settleTimeout)
-        XCTAssertEqual(
-            focusedIdentifier(in: app),
-            "detail.synopsisToggle",
-            "Up from the episode list must come back to the synopsis"
-        )
-        XCUIRemote.shared.press(.up)
-        Thread.sleep(forTimeInterval: settleTimeout)
+        // The episodes live in the panel behind «Смотреть»: Down from the synopsis lands in the first extra block.
+        let belowSynopsis = pressUntilFocusMoves(.down, from: "detail.synopsisToggle", in: app)
+        print("FOCUS_CHAIN below the synopsis: \(belowSynopsis)")
         XCTAssertTrue(
-            heroActionIdentifiers.contains(focusedIdentifier(in: app) ?? ""),
-            "Up from the synopsis must come back to the hero action, got "
-                + (focusedIdentifier(in: app) ?? "nothing")
+            isExtraSection(belowSynopsis),
+            "Down from the synopsis must reach the first extra block of the page (staff, related releases "
+                + "or collections) and never an episode card, which belongs to the panel behind «Смотреть»; "
+                + "got «\(belowSynopsis)»"
+        )
+        XCTAssertFalse(
+            element(identifier: "detail.episodeCard", in: app).exists,
+            "The page still draws an episode block below the synopsis"
+        )
+
+        // Up walks the same chain back: the extra block → the synopsis → the hero action.
+        let backToSynopsis = pressUntilFocusMoves(.up, from: belowSynopsis, in: app)
+        XCTAssertEqual(
+            backToSynopsis,
+            "detail.synopsisToggle",
+            "Up from «\(belowSynopsis)» must come back to the synopsis toggle, got «\(backToSynopsis)»"
+        )
+        let backToHero = pressUntilFocusMoves(.up, from: "detail.synopsisToggle", in: app)
+        XCTAssertTrue(
+            heroActionIdentifiers.contains(backToHero),
+            "Up from the synopsis must come back to the hero action, got «\(backToHero)»"
         )
     }
 
@@ -100,6 +104,17 @@ final class DetailFocusUITests: XCTestCase {
     private let heroActionIdentifiers: Set<String> = [
         "detail.playButton", "detail.resumeButton", "detail.favoriteButton",
     ]
+
+    /// Whether `identifier` belongs to a block under the synopsis: «Работа над релизом», «Связанные релизы»
+    /// or «Коллекции». Which of them a release has is its own business, so the shape is what is asserted.
+    private func isExtraSection(_ identifier: String) -> Bool {
+        switch identifier {
+        case "detail.staffCard", "detail.relatedCard", "detail.relatedCurrentCard":
+            true
+        default:
+            identifier.hasPrefix("detail.collectionTile.")
+        }
+    }
 
     // MARK: Synopsis truncation rule
 
@@ -333,6 +348,27 @@ final class DetailFocusUITests: XCTestCase {
     }
 
     // MARK: Queries
+
+    /// Presses `button` until the focus leaves `previous`, and reports what it reached.
+    ///
+    /// Only a dropped press is repeated; a wrong neighbour fails the caller's assertion instead of being
+    /// pressed away.
+    @MainActor
+    private func pressUntilFocusMoves(
+        _ button: XCUIRemote.Button,
+        from previous: String,
+        in app: XCUIApplication
+    ) -> String {
+        for _ in 0 ..< pressAttempts {
+            XCUIRemote.shared.press(button)
+            Thread.sleep(forTimeInterval: settleTimeout)
+            let current = focusedIdentifier(in: app) ?? ""
+            if current != previous {
+                return current
+            }
+        }
+        return focusedIdentifier(in: app) ?? ""
+    }
 
     @MainActor
     private func element(identifier: String, in app: XCUIApplication) -> XCUIElement {

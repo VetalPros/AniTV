@@ -269,8 +269,8 @@ final class PlayerSkipUITests: XCTestCase {
         XCTAssertTrue(isFocused(identifier: "detail.playButton", in: app), "«Смотреть» cannot be focused")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(
-            element(identifier: "episodePicker.screen", in: app).waitForExistence(timeout: screenTimeout),
-            "«Смотреть» did not open the episode picker"
+            element(identifier: "detail.episodePanel", in: app).waitForExistence(timeout: screenTimeout),
+            "«Смотреть» did not open the episode panel"
         )
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(

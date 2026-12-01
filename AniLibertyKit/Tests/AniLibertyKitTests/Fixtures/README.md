@@ -18,6 +18,8 @@ same thing as «recorded from the API».
 | `reference_*.json` | `GET …/catalog/references/{genres,types,seasons,sorting,years}` | 2026-11-16 |
 | `otp_get.json` | `POST /api/v1/accounts/otp/get` (anonymous) | 2026-11-16 |
 | `otp_login_pending.json` | `POST /api/v1/accounts/otp/login` for a code nobody had accepted yet — the service answers **HTTP 500** `{"message":"Server Error"}`; the body is recorded as-is | 2026-11-16 |
+| `franchises_for_release.json` | `GET /api/v1/anime/franchises/release/9660`, trimmed to **three of the eight parts** (sort orders 1, 5 and 7) | 2026-12-01 |
+| `franchises_empty.json` | `GET /api/v1/anime/franchises/release/10339` — the bare `[]` the endpoint returns for a release outside any franchise | 2026-12-01 |
 
 `otp_get.json` carries a real one-time code. It is expired, tied to a throwaway device
 identifier, and was never accepted, so it is not a credential — it is kept verbatim
@@ -45,6 +47,14 @@ fixture keeps **one complete entry per weekday** in the service's own order — 
 finished season `10293` with `full_season_is_released: true` and
 `next_release_episode_number: null`. The embedded release has no `latest_episode` here,
 unlike `/anime/releases/latest`.
+
+`franchises_for_release.json` is a trimmed fragment as well: the live answer of 2026-12-01 for
+release `9660` holds one franchise with **eight** parts (44 KB), and the fixture keeps three —
+sort orders 1, 5 and 7 — with every other field of the franchise and of the embedded releases
+verbatim. `franchises_empty.json` is the whole answer for release `10339`: `[]`, which is what
+most releases get. The release-detail fixture recorded on 2026-11-10 already carried `members`
+and all six `added_in_*` counters, so the staff and collections decoders are tested against
+recorded data without a new capture.
 
 ## Synthesized — **not** recorded, because no account exists
 

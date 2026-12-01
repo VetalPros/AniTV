@@ -124,7 +124,7 @@ final class ReleaseDetailViewModel {
         return episodes[(index + 1)...].first { StreamResolver.preferredSource(for: $0) != nil }
     }
 
-    /// Episode the picker should start on: the one «Продолжить» would resume, otherwise the first playable.
+    /// Episode the panel should start on: the one «Продолжить» would resume, otherwise the first playable.
     ///
     /// A UI test can ask for the episode it needs to see (see `PlayerTestOverrides`): one that actually has an
     /// opening, one whose ending runs into the end of the file, one with an episode on either side, or the
@@ -186,7 +186,7 @@ final class ReleaseDetailViewModel {
         await loadProgress()
     }
 
-    /// Progress of one episode, used by the cards and the picker.
+    /// Progress of one episode, used by the cards of the episode panel.
     ///
     /// - Parameter episodeID: Episode to look up.
     /// - Returns: The stored record, or `nil` when that episode was never played.

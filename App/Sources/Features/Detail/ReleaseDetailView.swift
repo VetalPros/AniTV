@@ -11,14 +11,20 @@ private struct SynopsisWidthPreference: PreferenceKey {
     }
 }
 
-/// Detail screen: hero with cover and title, metadata, genres, expandable synopsis, episode list
-/// and the play action for the preferred stream.
+/// Detail screen: hero with cover and title, metadata, genres, expandable synopsis and the play action for
+/// the preferred stream.
+///
+/// «Смотреть» opens the episode panel over the page rather than a picker screen: the cards stay the size the
+/// viewer already knows, and the release underneath stays where it was.
 struct ReleaseDetailView: View {
     @State private var model: ReleaseDetailViewModel
     @State private var playbackTarget: PlaybackRequest?
-    @State private var isPickerPresented = false
-    /// Episode chosen in the picker; playback starts when the cover finishes dismissing.
-    @State private var pendingEpisode: Episode?
+    /// Whether the episode panel is over the page.
+    @State private var isPanelPresented = false
+    /// Episode chosen in the panel; playback starts once the panel has left the screen.
+    @State private var pendingPlayback: PlaybackRequest?
+    /// Another part of the same franchise, chosen in «Связанные релизы»; the page pushes it itself.
+    @State private var relatedSelection: ReleaseRoute?
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focusedControl: DetailHeroAction?
 
@@ -49,24 +55,31 @@ struct ReleaseDetailView: View {
             guard phase == .active else { return }
             Task { await model.account.loadFavoritesState() }
         }
+        // The episode panel is a transparent cover: the page stays visible under it, and a presented view
+        // controller is the only focus boundary the platform offers, so the remote cannot walk out of the
+        // panel into the hero or the sidebar while it is up.
         .fullScreenCover(
-            isPresented: $isPickerPresented,
+            isPresented: $isPanelPresented,
             onDismiss: {
-                if let episode = pendingEpisode {
-                    pendingEpisode = nil
-                    playbackTarget = model.playbackRequest(for: episode)
+                if let request = pendingPlayback {
+                    pendingPlayback = nil
+                    playbackTarget = request
+                } else {
+                    // Menu closed the panel: the focus goes back to «Смотреть».
+                    restorePlayFocus()
                 }
             },
             content: {
-                EpisodePickerScreen(
+                EpisodePanelOverlay(
                     episodes: model.episodes,
-                    initialFocusEpisodeID: model.pickerInitialEpisodeID,
                     playableQuality: playbackQuality(for:),
-                    onSelect: { episode in
-                        pendingEpisode = episode
-                        isPickerPresented = false
-                    }
+                    progressFraction: model.watchedFraction(for:),
+                    currentEpisodeID: model.resumeProgress?.episodeID,
+                    initialFocusEpisodeID: model.pickerInitialEpisodeID,
+                    onSelect: playEpisode,
+                    onClose: { isPanelPresented = false }
                 )
+                .presentationBackground(.clear)
             }
         )
         .fullScreenCover(
@@ -104,12 +117,13 @@ struct ReleaseDetailView: View {
         }
     }
 
-    /// The screen is one long scroll view: the hero, synopsis and the episode grid all have to be
-    /// reachable with Down/Up from the remote.
+    /// The screen is one long scroll view: the hero and the synopsis have to be reachable with Down/Up
+    /// from the remote. The episodes are not on this page any more — they live in the panel behind
+    /// «Смотреть».
     ///
     /// Do not add `.scrollClipDisabled()` here. It makes the scroll view report its content as
     /// visible, so the focus engine believes the whole page is on screen: Down never leaves the
-    /// hero and the episode list is unreachable.
+    /// hero and the rest of the page is unreachable.
     private func loaded(_ release: Release) -> some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 48) {
@@ -118,17 +132,16 @@ struct ReleaseDetailView: View {
                     model: model,
                     focus: $focusedControl,
                     onResume: { playbackTarget = model.resumeRequest },
-                    onPlay: { isPickerPresented = true },
+                    onPlay: openPanel,
                     onFavorite: { Task { await model.account.toggleFavorite() } }
                 )
                 synopsisSection
-                EpisodeSection(
-                    episodes: release.episodes,
-                    playableQuality: playbackQuality(for:),
-                    progressFraction: model.watchedFraction(for:),
-                    currentEpisodeID: model.resumeProgress?.episodeID,
-                    onSelect: play
-                )
+                ReleaseExtraSections(release: release) { related in
+                    relatedSelection = ReleaseRoute(release: related)
+                }
+                .navigationDestination(item: $relatedSelection) { route in
+                    ReleaseDetailView(route: route)
+                }
             }
             .padding(.horizontal, DesignTokens.screenInset)
             .padding(.top, 36)
@@ -141,6 +154,35 @@ struct ReleaseDetailView: View {
         .defaultFocus($focusedControl, defaultControl, priority: .userInitiated)
         .onAppear(perform: takeDefaultFocus)
     }
+
+    // MARK: Episode panel
+
+    /// Opens the episode panel: a transparent cover with the panel sliding in from the right.
+    private func openPanel() {
+        isPanelPresented = true
+    }
+
+    /// Hands the chosen episode to the cover's dismissal. The player is presented by `onDismiss`, once the
+    /// panel is really gone, so the two transitions never fight over the screen.
+    private func playEpisode(_ episode: Episode) {
+        guard let request = model.playbackRequest(for: episode) else { return }
+        pendingPlayback = request
+        isPanelPresented = false
+    }
+
+    /// Puts focus back on «Смотреть» after the panel is gone: with the focus dropped, the next Menu is
+    /// handled by the system and backgrounds the app instead of popping the screen (ADR 0012). The engine
+    /// drops an assignment made in the same turn as the dismissal, so it is repeated after the transition.
+    private func restorePlayFocus() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            focusedControl = .play
+            try? await Task.sleep(for: .milliseconds(400))
+            focusedControl = .play
+        }
+    }
+
+    // MARK: Focus
 
     /// The control that owns focus when the screen opens: continuing is the likelier intent when the
     /// viewer has been here before, otherwise the primary action, otherwise the synopsis toggle when
@@ -155,11 +197,6 @@ struct ReleaseDetailView: View {
             return .play
         }
         return isSynopsisClipped ? .synopsisToggle : .play
-    }
-
-    /// Whether the screen offers to continue where the viewer stopped.
-    private var canResume: Bool {
-        model.resumeRequest != nil
     }
 
     /// Asks for focus once the content is in the hierarchy. The assignment is made on the next turn
@@ -233,11 +270,9 @@ struct ReleaseDetailView: View {
         isSynopsisClipped && !model.isDescriptionExpanded
     }
 
+    // MARK: Playback
+
     private func playbackQuality(for episode: Episode) -> StreamQuality? {
         StreamResolver.preferredSource(for: episode)?.quality
-    }
-
-    private func play(_ episode: Episode) {
-        playbackTarget = model.playbackRequest(for: episode)
     }
 }

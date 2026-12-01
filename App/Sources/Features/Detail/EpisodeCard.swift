@@ -4,9 +4,9 @@ import SwiftUI
 /// One episode of the grid: the preview fills the card, a scrim carries the text, the length sits in a
 /// pill in the corner.
 ///
-/// The card is deliberately not focus-generic: the detail screen lets every card own its focus, while
-/// the picker needs to decide which card starts focused. Both cases are served by ``focus``, which the
-/// picker passes and the detail screen leaves `nil`.
+/// The card is deliberately not focus-generic: a screen that does not care lets every card own its focus,
+/// while the episode panel needs to decide which card starts focused. Both cases are served by ``focus``,
+/// which the panel passes and the other screens leave `nil`.
 ///
 /// Focus is the platform's lift on the **preview**, the same treatment a poster card gets (ADR 0042). The
 /// watched bar, the length pill, the «Продолжить» ring and the grey-out of an unplayable episode are drawn
@@ -15,7 +15,7 @@ import SwiftUI
 struct EpisodeCard: View {
     let episode: Episode
     let playableQuality: StreamQuality?
-    /// Accessibility identifier; the detail grid and the picker publish different ones.
+    /// Accessibility identifier of the card, asserted by the UI tests.
     var identifier = "detail.episodeCard"
     /// Watched fraction of this episode in `0...1`, or `nil` when it was never played.
     var progressFraction: Double?

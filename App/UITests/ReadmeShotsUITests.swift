@@ -3,8 +3,8 @@ import XCTest
 /// Captures the screenshots `README.md` links to, on the current build and the live AniLiberty API.
 ///
 /// One pass over the journey the README describes: «Главная» rails, the release card with its ratings,
-/// stars and collections, the episode grid and picker, the player and its quality menu, and the episode
-/// progress a short playback leaves behind. The images are the deliverable; the assertions only prove
+/// stars and collections, the episode panel behind «Смотреть», the player and its quality menu, and the
+/// episode progress a short playback leaves behind. The images are the deliverable; the assertions only prove
 /// each state is really on display before it is captured. Nothing that is captured carries a debug
 /// caption — the freshness probe draws nothing, and the skip hint is shortened to a second through a
 /// launch argument so it cannot land in the player frame.
@@ -63,19 +63,10 @@ final class ReadmeShotsUITests: XCTestCase {
         captureCollection(in: app)
         captureRating(in: app)
 
-        XCTAssertTrue(focusEpisodeCard(in: app), "Down never reached the episode grid")
-        // Step to the next row so this frame is the grid itself, not the same first-card view the
-        // progress capture shows after playback.
-        XCUIRemote.shared.press(.down)
-        Thread.sleep(forTimeInterval: 1.2)
-        capture(app, named: "episodes")
-
-        XCTAssertTrue(focusPlayButton(in: app), "«Смотреть» cannot be focused with the remote")
-        XCUIRemote.shared.press(.select)
-        let picker = element("episodePicker.screen", in: app)
-        XCTAssertTrue(picker.waitForExistence(timeout: screenTimeout), "«Смотреть» did not open the episode picker")
+        // The episodes live in the panel behind «Смотреть»: capture it with one of its cards focused.
+        XCTAssertTrue(openEpisodePanel(in: app), "«Смотреть» did not open the episode panel")
         Thread.sleep(forTimeInterval: 1)
-        capture(app, named: "episode-picker")
+        capture(app, named: "episode-panel")
 
         XCUIRemote.shared.press(.select)
         let player = element("player.screen", in: app)
@@ -98,11 +89,11 @@ final class ReadmeShotsUITests: XCTestCase {
         XCTAssertFalse(element("player.screen", in: app).exists, "Menu never dismissed the player")
 
         // The player stores a position every few seconds; the detail reads it back on dismissal, so the
-        // grid can only show the bar after the screen has refreshed.
+        // panel can only show the bar after the screen has refreshed.
         let resume = element("detail.resumeButton", in: app)
         XCTAssertTrue(resume.waitForExistence(timeout: screenTimeout), "No «Продолжить» after a short playback")
         Thread.sleep(forTimeInterval: 2)
-        XCTAssertTrue(focusEpisodeCard(in: app), "Down never reached the episode grid after playback")
+        XCTAssertTrue(openEpisodePanel(in: app), "«Смотреть» did not reopen the episode panel after playback")
         Thread.sleep(forTimeInterval: 1.5)
         capture(app, named: "detail-progress")
     }
@@ -250,19 +241,18 @@ final class ReadmeShotsUITests: XCTestCase {
         )
     }
 
-    /// Presses Down until an episode card holds focus, i.e. until the grid has been scrolled into view.
+    /// Puts focus on «Смотреть» and opens the episode panel behind it, retrying while the page settles.
     @MainActor
-    private func focusEpisodeCard(in app: XCUIApplication) -> Bool {
-        let focused = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", "detail.episodeCard")).firstMatch
-        for _ in 0 ..< 9 {
-            if focused.exists {
+    private func openEpisodePanel(in app: XCUIApplication) -> Bool {
+        let panel = element("detail.episodePanel", in: app)
+        for _ in 0 ..< 6 {
+            guard focusPlayButton(in: app) else { return false }
+            XCUIRemote.shared.press(.select)
+            if panel.waitForExistence(timeout: 8) {
                 return true
             }
-            XCUIRemote.shared.press(.down)
-            Thread.sleep(forTimeInterval: 0.8)
         }
-        return focused.exists
+        return panel.exists
     }
 
     /// Puts focus on «Смотреть»/«Продолжить»: left walks the action row to its start, and Up reaches the

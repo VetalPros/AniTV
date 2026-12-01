@@ -2213,3 +2213,58 @@ usually has:
 switch landing together on each episode change, which is the reported trigger. *Drop the tap entirely and use
 `AVPlayerItemTrack.currentVideoFrameRate`* — an average with ~2 % error, too coarse to snap to 23.976 (ADR 0058).
 *Silence writes for the whole session* — one episode change would then never switch at all.
+
+---
+
+## 0060 — The release page: episodes in a glass panel, and three blocks from data that was already there (2026-12-01)
+
+**Context.** The owner asked for four changes on the release screen: drop the episode list from the page, show who
+worked on the release, show the other parts of its franchise, show how many users put it in their collections, and
+put the episodes of «Смотреть» into a Liquid Glass panel on the right instead of a full-screen picker. His decision
+on the cards: keep the card the page already draws (578.67 pt on the 1920 pt canvas), which makes the panel a single
+column about a third of the screen wide.
+
+**What the API already had** (verified by hand 2026-12-01, recorded in `docs/api-notes.md`): `members` come inside
+the release payload, with `role.description`, `nickname` and an avatar for the minority of people who have a linked
+user; the six `added_in_*` counters come with it too, so neither block costs a request. Related releases need two:
+`/anime/franchises/release/{id}` (often `[]` — the release belongs to no franchise) and then
+`/anime/franchises/{id}`, which answers `franchise_releases[]` with full releases in `sort_order`.
+
+**Decision.**
+
+- **The panel is a transparent `fullScreenCover`.** Focus cannot be held inside an overlay: measured, Left from a
+  card walks straight into the sidebar `TabView` past any `onMoveCommand`. A presented view controller is the only
+  focus boundary tvOS offers, and `presentationBackground(.clear)` keeps the page visible under the scrim. The card
+  keeps its size (580 pt in the test against 578.67 in the grid); the panel is 640 pt with 30 pt insets, 36 pt of
+  lift room above and below the column so the platform's focus lift is never clipped.
+- Focus starts on the episode «Продолжить» would play (`pickerInitialEpisodeID`, unchanged logic), Menu closes and
+  returns focus to «Смотреть» in two writes (50 ms and 400 ms), because the engine drops a write made in the same
+  turn as the dismissal. Choosing an episode stores the request and starts playback in the cover's `onDismiss`, so
+  the player never races the slide.
+- **The page below the synopsis is `ReleaseExtraSections`**: staff → related → collections, each hidden when it has
+  no data. Staff cards are focusable non-buttons (nothing to open) in a five-column grid; the related rail is a
+  poster rail with an accent ring, «Вы здесь» and the aggregate line; the collections block is six counters.
+- The old `EpisodeSection` and `EpisodePickerScreen` are deleted; `EpisodeGrid` gained a `columns` parameter.
+
+**Consequences.**
+
+- `swift test` 174/174 (12 new: members with and without an avatar, Cyrillic initial, the five counters, an empty
+  franchise, a full franchise with sorting and fallbacks); `DetailEpisodePanelUITests` 4, `DetailFocusUITests` 2,
+  `DetailResumeUITests`, `DetailLayoutUITests`, `DetailAndPlayerUITests`, `DetailSectionsUITests` — green.
+- `DetailFocusUITests` had to change: it asserted that nothing sits below the synopsis, which is no longer true. It
+  now asserts that Down reaches one of the new blocks and that `detail.episodeCard` never exists on the page.
+- `DetailResumeUITests` measures the transport bar's own playhead (≥ 25 s) instead of sleeping 20 s: on a stalled
+  simulator pipeline the old sleep produced **no** saved position at all, and the test failed for a reason that had
+  nothing to do with the app.
+- Found while testing, not fixed: `PlayerModel.saveProgress` fires and forgets, and the detail screen refreshes the
+  resume position once, so closing the player just after the 15 s threshold can show «Смотреть» instead of
+  «Продолжить» until the screen is reopened (log: saved at 20.33 s, screen read 16.61 s, next read saw 20.33 s).
+- Found while testing, outside this work: on «Поиск» focus never leaves the text field, so results are unreachable
+  from the remote (todo).
+- Unverified: the raise of a poster scale of 130 % on the related rail (it uses a fixed 220 pt), VoiceOver order in
+  the panel, and the television.
+
+**Alternatives rejected.** *An overlay with `focusSection()`* — focus walks out through the sidebar. *Two or three
+columns in the panel* — would need smaller cards, which the owner ruled out. *A `NavigationStack` push for related
+releases through the host* — the hosts (`HomeView`, `CatalogView`, `ScheduleView`, `ProfileView`) already own a
+`NavigationStack`, and `.navigationDestination(item:)` on the screen itself needs no plumbing through them.
