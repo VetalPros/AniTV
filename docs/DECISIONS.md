@@ -2403,3 +2403,27 @@ so the 20 pt gap of the staff grid was smaller than two growths (24 pt) and neig
   «Главная», so it was checked by eye, not by a test.
 - The «Серии: N» piece is `episodes_total`, the announced count: the franchise response carries no published episode
   list, and the owner ruled out a request per card.
+
+---
+
+## 0064 — Room for the lift in the related rail, and air between the episodes (2026-12-01)
+
+**Context.** Two notes from the owner on the frame after 0063: the focused card of «Связанные релизы» had its
+bottom corners cut by the block below, and the episodes in the panel sat too close to each other.
+
+**Decision.**
+
+- The related rail keeps **22 pt** above and below its posters, not 20 / 8. Measured on the accessibility frame, a
+  300 × 450 poster grows by 20 pt a side under the lift, so the old 8 pt below the rail cut the card's bottom
+  corners. The panel under the rail lost its own 10 pt of top padding, so the caption title did not travel down with
+  the room the lift needs.
+- `EpisodeGrid` spacing **20 → 26 pt**: the step is 273.5, and 3.6 cards still fit the panel's height.
+
+**Consequences.**
+
+- `DetailSectionsUITests` asserts the focused card's frame lies **inside** the rail's frame (`minY ≥ rail.minY`,
+  `maxY ≤ rail.maxY`) before and after walking the rail: `rail=(0, 332, 1920, 494)`, `card=(130.5, 334, 343, 490)` —
+  2 pt of clearance on each side.
+- `DetailEpisodePanelUITests` measures the rhythm: `steps=[273.5 × 6]`, `visible=4`, the fourth at 60 %.
+- The clearance is 2 pt: if the platform ever grows a card more, both rail paddings have to rise together.
+- Unverified, unchanged from 0063: the television and overscan, and Reduce Motion.

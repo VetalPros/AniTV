@@ -31,8 +31,6 @@ struct RelatedReleasesSection: View {
             summaryLine
             rail
             infoPanel
-                // 16 pt from the stack plus these 10 are the 26 pt the «Главная» panel keeps above itself.
-                .padding(.top, 10)
         }
         // One focus section, like every block of the page: Down and Up jump between blocks instead of
         // hunting for the geometrically nearest neighbour.
@@ -134,9 +132,12 @@ struct RelatedReleasesSection: View {
                 }
             }
             .padding(.horizontal, DesignTokens.screenInset)
-            // The platform lift grows a focused poster upwards; the rail keeps that room.
-            .padding(.top, 20)
-            .padding(.bottom, 8)
+            // The platform lift grows a 300 × 450 poster by about 7.7 % — 17 pt a side, measured at 20 pt on the
+            // accessibility frame — and the rail keeps 22 pt on both edges: at 8 pt below, the focused card's
+            // bottom corners were cut off by the rail's own bounds. The panel under the rail lost its own top
+            // padding, so the title does not travel down with the room the lift needs.
+            .padding(.top, 22)
+            .padding(.bottom, 22)
         }
         // The section sits inside the page's own horizontal inset; the rail bleeds back out to the
         // display edges so posters scroll under the page margin, the way the home rails do.

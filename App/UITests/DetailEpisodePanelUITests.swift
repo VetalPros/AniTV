@@ -52,13 +52,16 @@ final class DetailEpisodePanelUITests: XCTestCase {
         // The card is 440 pt wide (16:9, so 247.5 pt tall) inside the panel's 30 pt padding and the list's
         // 20 pt of lift room; the panel is 540 pt with 28 pt to the screen frame. The focused card is measured
         // on its neighbour: the platform's lift grows the focused frame by about 7 %.
-        let restingCardWidth = cards.element(boundBy: 1).frame.width
+        // The focused card is measured on a neighbour at rest: the platform's lift grows the focused frame.
+        let restingCards = cards.allElementsBoundByIndex.filter { !$0.hasFocus }
+        XCTAssertGreaterThanOrEqual(restingCards.count, 2, "The panel has fewer than two cards at rest")
+        let restingCardWidth = restingCards[0].frame.width
         let focusedCardWidth = focusedCard.frame.width
         let panelWidth = panel.frame.width
         // SwiftUI reports the container of a scrolling list with the list's own overflow on tvOS (the scroll
         // view itself answers 538 × 1080 for a 540 × 1024 panel), so the panel is proven through the card it
         // holds: 440 pt wide at x = 1402 means 28 + 30 + 20 pt of margin on the leading side and 540 pt of glass.
-        let restingFrame = cards.element(boundBy: 1).frame
+        let restingFrame = restingCards[0].frame
         let focusedFrame = focusedCard.frame
         print(
             "EPISODE_PANEL geometry panel(ax)=\(panelWidth)x\(panel.frame.height) at x=\(panel.frame.minX) "
@@ -90,6 +93,7 @@ final class DetailEpisodePanelUITests: XCTestCase {
             accuracy: 2,
             "The card is \(restingFrame.height) pt tall instead of 16:9 at 440 pt wide"
         )
+        assertCardRhythm(cards: cards, restingCards: restingCards)
         Thread.sleep(forTimeInterval: 1)
         attach(app, named: "episode-panel-focused")
         save(screenshot: XCUIScreen.main.screenshot(), as: "episode-panel-focused")

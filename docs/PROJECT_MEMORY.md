@@ -779,6 +779,11 @@ the simulator — so both reported defects are closed against a real account, no
       48 pt gap, no per-card captions — one inert 40/30 pt panel under the rail fed by the franchise payload,
       «Вы здесь» at the top-right, and the section moved **below «Коллекции»**. Measured: no shadow is drawn under a
       focused card (pixel-identical frames); what reads as one is the card's edge on the glass.
+- [x] **Room for the lift, 2026-12-01 (ADR 0064).** The related rail keeps **22 pt** above and below its posters: the
+      lift grows a 300 × 450 poster by 20 pt a side, and the old 8 pt below cut the focused card's bottom corners;
+      the caption panel lost its own 10 pt so its title stayed put. The episode column steps by **273.5** (26 pt gap,
+      was 20) and still shows 3.6 cards. `DetailSectionsUITests` now asserts the focused card's frame lies inside the
+      rail's frame; clearance is 2 pt, so a bigger lift needs both rail paddings raised together.
 
 ## Next steps (ordered)
 

@@ -23,7 +23,9 @@ struct EpisodeGrid: View {
     var currentEpisodeID: UUID?
     let onSelect: (Episode) -> Void
 
-    private static let spacing: CGFloat = 20
+    /// Gap between the rows. 26 pt keeps three full cards and half of the fourth on the panel's height while
+    /// giving the title and «N эпизод» of one card air from the next.
+    private static let spacing: CGFloat = 26
 
     var body: some View {
         let rowCount = (episodes.count + columns - 1) / columns

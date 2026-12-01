@@ -97,4 +97,24 @@ extension DetailEpisodePanelUITests {
             XCTFail("The panel frame could not be written to \(url.path): \(error)")
         }
     }
+
+    /// Measures the rhythm of the column: the step between neighbouring cards and how much of the list the
+    /// panel really shows. 440 × 247.5 cards with a 26 pt gap step by 273.5, and 3.6 of them fit the 1024 pt.
+    func assertCardRhythm(cards: XCUIElementQuery, restingCards: [XCUIElement]) {
+        let restingTops = restingCards.map(\.frame.minY).sorted()
+        let steps = zip(restingTops, restingTops.dropFirst()).map { $1 - $0 }
+        let step = steps.min() ?? 0
+        let visibleBottom: CGFloat = 1080 - 28
+        let visible = cards.allElementsBoundByIndex.map(\.frame).filter { $0.minY < visibleBottom && $0.maxY > 28 }
+        let partial = visible.last.map { min(1, (visibleBottom - $0.minY) / $0.height) } ?? 0
+        print("EPISODE_PANEL spacing steps=\(steps) visible=\(visible.count) lastVisible=\(partial)")
+        XCTAssertEqual(
+            step,
+            273.5,
+            accuracy: 1,
+            "The nearest cards step by \(step) pt instead of 247.5 + 26"
+        )
+        XCTAssertGreaterThanOrEqual(visible.count, 4, "The panel shows fewer than three full cards and a part")
+        XCTAssertEqual(partial, 0.6, accuracy: 0.15, "The fourth card is \(partial) visible, not about a half")
+    }
 }

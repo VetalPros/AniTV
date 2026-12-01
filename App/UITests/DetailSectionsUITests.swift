@@ -145,10 +145,8 @@ final class DetailSectionsUITests: XCTestCase {
             element(identifier: "detail.relatedCount", in: app).exists,
             "The related block shows no part count"
         )
-        XCTAssertTrue(
-            element(identifier: "detail.relatedCurrentCard", in: app).exists,
-            "The part the viewer is on carries no «Вы здесь» mark"
-        )
+        // The «Вы здесь» mark is checked after the rail has been walked: the rail is a lazy strip, so the
+        // marked part only exists while the focus is near it.
     }
 
     // MARK: Focus walk
@@ -174,7 +172,7 @@ final class DetailSectionsUITests: XCTestCase {
         )
         Thread.sleep(forTimeInterval: settle)
         assertRelatedSummary(in: app)
-        attach(app, named: "detail-sections-related")
+        assertFocusedCardInsideRail(in: app)
 
         let labelBefore = focusedRailCard(in: app)?.label ?? ""
         XCTAssertFalse(labelBefore.isEmpty, "No related card holds focus")
@@ -185,11 +183,45 @@ final class DetailSectionsUITests: XCTestCase {
             labelAfter = focusedRailCard(in: app)?.label ?? ""
         }
         XCTAssertNotEqual(labelAfter, labelBefore, "Right did not move the related rail")
+        assertFocusedCardInsideRail(in: app)
+        attach(app, named: "detail-sections-related")
 
+        // The part the page is on is marked, and the rail can be walked to it: the rail is a lazy strip, so a
+        // part only exists while the focus is near it.
         let current = element(identifier: "detail.relatedCurrentCard", in: app)
+        for button in [XCUIRemote.Button.right, .left] {
+            for _ in 0 ..< 12 where !current.exists {
+                XCUIRemote.shared.press(button)
+                Thread.sleep(forTimeInterval: settle)
+            }
+        }
+        XCTAssertTrue(current.exists, "The rail never brought the part the viewer is on")
         XCTAssertFalse(
             (current.value as? String ?? "").isEmpty,
             "The marked part carries no «Вы здесь» value"
+        )
+    }
+
+    /// The focused card must not be cut by the rail: the platform lift grows a 300 × 450 poster by about
+    /// 7.7 % (17 pt a side), and the rail has to keep that room on both edges.
+    @MainActor
+    private func assertFocusedCardInsideRail(in app: XCUIApplication) {
+        let rail = element(identifier: "detail.relatedRail", in: app)
+        XCTAssertTrue(rail.exists, "The related rail has no frame to measure")
+        guard let card = focusedRailCard(in: app) else {
+            XCTFail("No related card holds focus, so the rail cannot be measured")
+            return
+        }
+        print("RAIL rail=\(rail.frame) card=\(card.frame)")
+        XCTAssertGreaterThanOrEqual(
+            card.frame.minY,
+            rail.frame.minY,
+            "The focused related card starts above the rail: \(card.frame) vs \(rail.frame)"
+        )
+        XCTAssertLessThanOrEqual(
+            card.frame.maxY,
+            rail.frame.maxY,
+            "The focused related card is cut by the bottom of the rail: \(card.frame) vs \(rail.frame)"
         )
     }
 
