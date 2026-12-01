@@ -408,3 +408,8 @@ dead reckoning (down from the timeline onto the strip, right along it, Select).
 - **`AVPlayerItemVideoOutput` on these items is dangerous:** one attach/remove pair during a session was enough
   for the Apple TV to escalate `PMGR CLLT Escalated` in the SoC error handler and reset by watchdog, 54 s later,
   with no application activity in between. Do not tap these streams.
+
+**Artwork, second attempt (2026-12-02):** `AVMutableMetadataItem` with `.commonIdentifierArtwork`, `value` as
+`Data` (JPEG/PNG `dataType`, no language, no timecode), loaded through `ImageCache` before the player existed and
+applied before `play()`. The sheet still paints nothing — no still, no poster — and its layout is unaffected.
+The picture slot the TV app shows belongs to its own player UI, not to this sheet.

@@ -2540,3 +2540,39 @@ day a 25 fps stream appears; the PES read costs 300 KB once per quality.
   build, `swiftformat --lint .` (0/200) and `swiftlint --strict` (0) clean.
 - Unverified: leaving the app altogether while a request stands (the code path exists, the run did not cover it),
   Reduce Motion, and a stream from another host.
+
+
+---
+
+## 0067 — The crew tab is a rail like the TV app's cast row; the info sheet still cannot show a picture (2026-12-02)
+
+**Context.** The owner compared the player's info panel with the Apple TV app's: tabs «Сведения» / «В кадре» /
+«Продолжить просмотр» above a card that sits at the bottom of the screen, with a still, a title, a metadata line
+and chips. Ours had a vertical column of credits, which made the whole sheet drift into the middle of the screen,
+and no picture. His instruction was explicit: follow the reference, do not invent.
+
+**Decision.**
+
+- **«Работа над релизом» is a horizontal rail**, the shape of «В кадре»: 200 pt cards on glass, a 168 pt face per
+  card (through `ImageCache`, the member's letter until the bytes arrive), the nickname at 22 pt and the role at
+  17 pt in two lines. The rail takes focus — Down from the tab strip lands on the first card, Right scrolls — with
+  the platform lift of the poster cards plus a white ring. The system's own white focus platter is replaced,
+  because with it the card became a white rectangle and the face disappeared.
+- **The sheet now sits at the bottom.** The tab's height is `168 + 16 + 62 + 2·20 ≈ 286 pt`; the tall column was
+  what pushed the whole panel up, so no layout hack is involved.
+- **No picture in the system sheet.** The earlier conclusion was re-tested properly rather than trusted: an
+  `AVMutableMetadataItem` with `.commonIdentifierArtwork`, `value` as `Data`, `dataType` JPEG (PNG by signature),
+  no language and no timecode, loaded through `ImageCache` before the player was created and applied before
+  `play()`. The sheet still paints nothing and its layout stays intact. The code was removed again, and
+  `docs/api-notes.md` now records the experiment instead of a guess.
+
+**Consequences.**
+
+- `PlayerInfoUITests` asserts the rail: at least two `player.staffCard` cards, a nickname from the page, focus
+  after Down and a different card after Right. Green in 52 s. `PlayerEpisodeNavigationUITests` 4/4,
+  `PlayerSkipUITests` 3 with 1 skip.
+- The system sheet's own text stays outside the accessibility tree, so its description and metadata line are
+  proven by frame (`/tmp/player-info-details.png`) — and the picture's absence is proven the same way.
+- `swift test` 174, simulator build, `swiftformat --lint .` 0/200, `swiftlint --strict` 0.
+- Unverified: the television (card size and role legibility at ten feet, overscan) and Reduce Motion — the lift is
+  not suppressed there, and the static ring may be the better answer once it is seen.

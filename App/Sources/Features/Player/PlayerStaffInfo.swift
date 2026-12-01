@@ -6,16 +6,24 @@ import UIKit
 ///
 /// The panel is the one place where the viewer can look up who made the release without leaving playback, so
 /// the tab is handed to AVKit through `AVPlayerViewController.customInfoViewControllers`: the system draws the
-/// tab strip, takes the tab's title from the controller and aligns every tab by the tallest one. The list is a
-/// reference, not a menu — nothing in it takes focus (AVKit moves between tabs, not inside them).
+/// tab strip, takes the tab's title from the controller and aligns every tab by the tallest one.
+///
+/// The shape is the one the TV app uses for «В кадре»: one **horizontal** rail of cards, each a face with the
+/// nickname and the role under it, and nothing else — which keeps the pane low enough for the sheet to sit at the
+/// bottom of the screen instead of floating in the middle of it.
 enum PlayerStaffInfo {
-    /// Height of one row: the avatar circle plus its padding.
-    fileprivate static let avatarSize: CGFloat = 56
-    fileprivate static let rowHeight: CGFloat = 64
-    fileprivate static let rowSpacing: CGFloat = 12
-    fileprivate static let verticalPadding: CGFloat = 24
-    /// Ceiling of the pane: the info panel is a sheet, and a list taller than it would be cut instead of read.
-    private static let maximumHeight: CGFloat = 560
+    fileprivate static let avatarSize: CGFloat = 168
+    fileprivate static let cardWidth: CGFloat = 200
+    fileprivate static let cardSpacing: CGFloat = 24
+    fileprivate static let panePadding: CGFloat = 20
+
+    /// Height of the pane: one rail of cards, captions included.
+    ///
+    /// The sheet is aligned by its tallest tab, and a taller pane lifts the whole sheet towards the middle of the
+    /// screen — the reason the old column was a visual defect even though the content was right.
+    static var paneHeight: CGFloat {
+        avatarSize + 16 + 62 + panePadding * 2
+    }
 
     /// The tab for `members`, or nothing at all when the release credits nobody.
     ///
@@ -27,50 +35,85 @@ enum PlayerStaffInfo {
         let controller = UIHostingController(rootView: PlayerStaffInfoView(members: members))
         controller.title = String(localized: "player.info.staff")
         controller.view.backgroundColor = .clear
-        controller.preferredContentSize = CGSize(width: 1040, height: height(for: members.count))
+        controller.preferredContentSize = CGSize(width: 1040, height: paneHeight)
         return controller
-    }
-
-    /// Height of the pane for `count` rows, capped so the sheet never runs past its own bounds.
-    private static func height(for count: Int) -> CGFloat {
-        let rows = CGFloat(count) * rowHeight + CGFloat(max(0, count - 1)) * rowSpacing
-        return min(maximumHeight, rows + verticalPadding * 2)
     }
 }
 
-/// One line per credit: the avatar or the first letter, the nickname and the role under it.
+/// One rail of credits: the face and the name, focusable and scrolled by the remote.
 private struct PlayerStaffInfoView: View {
     let members: [PlaybackInfo.Member]
 
-    private var rows: some View {
-        LazyVStack(alignment: .leading, spacing: PlayerStaffInfo.rowSpacing) {
-            ForEach(members) { member in
-                HStack(spacing: 16) {
-                    avatar(for: member)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: member.nickname)
-                            .font(.system(size: 24, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                        if let role = member.role {
-                            Text(verbatim: role)
-                                .font(.system(size: 19))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 0)
+    @FocusState private var focusedID: String?
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: PlayerStaffInfo.cardSpacing) {
+                ForEach(members) { member in
+                    card(for: member)
                 }
-                .frame(height: PlayerStaffInfo.rowHeight)
             }
+            // The platform's lift grows a focused card by about 7.7 %; the rail keeps that room on both sides.
+            .padding(.horizontal, PlayerStaffInfo.panePadding + 8)
+            .padding(.vertical, PlayerStaffInfo.panePadding)
         }
+        .scrollClipDisabled()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player.staffInfo")
+        .onAppear { focusedID = members.first?.id }
     }
 
-    /// The avatar, or the letter while it is on its way.
+    /// One credit: the face on its plaque, the nickname and the role underneath.
+    private func card(for member: PlaybackInfo.Member) -> some View {
+        let isFocused = focusedID == member.id
+        return Button {
+            // Nothing opens from a credit: the card is here to be read, and Select has no work to do.
+        } label: {
+            VStack(spacing: 12) {
+                avatar(for: member)
+                VStack(spacing: 2) {
+                    Text(verbatim: member.nickname)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if let role = member.role {
+                        Text(verbatim: role)
+                            .font(.system(size: 17))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .padding(16)
+            .frame(width: PlayerStaffInfo.cardWidth)
+            .background(
+                .regularMaterial,
+                in: RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
+                    .strokeBorder(.white.opacity(isFocused ? 0.9 : 0.12), lineWidth: isFocused ? 3 : 1)
+            }
+            // The platform's own focus effect is a white platter that swallows the face. A hover effect of our
+            // own replaces it with the lift the rails on «Главная» use, so the card grows instead of turning
+            // into a white rectangle.
+            .hoverEffect(.lift)
+        }
+        .buttonStyle(PosterCardButtonStyle())
+        .focused($focusedID, equals: member.id)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: [member.nickname, member.role].compactMap(\.self).joined(separator: ", ")))
+        .accessibilityIdentifier("player.staffCard")
+    }
+
+    /// The face, or the letter while the bytes are on their way.
     ///
     /// The bytes come through the Kit's shared ``ImageCache`` — the same actor the posters use, with the app's
     /// one `User-Agent`, its disk buffer and its de-duplication. `AsyncImage` is deliberately not used here: it
-    /// is the only way an image could leave the app without those three, and it would re-fetch every avatar on
+    /// is the only way an image could leave the app without those three, and it would re-fetch every face on
     /// every open of the tab.
     @ViewBuilder
     private func avatar(for member: PlaybackInfo.Member) -> some View {
@@ -82,34 +125,21 @@ private struct PlayerStaffInfoView: View {
     }
 
     private func letter(for member: PlaybackInfo.Member) -> some View {
-        Circle()
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
             .fill(Color.white.opacity(0.14))
             .frame(width: PlayerStaffInfo.avatarSize, height: PlayerStaffInfo.avatarSize)
             .overlay {
                 Text(verbatim: member.initial)
-                    .font(.system(size: 24, weight: .semibold, design: .rounded))
+                    .font(.system(size: 64, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.9))
             }
     }
-
-    var body: some View {
-        ScrollView(.vertical) {
-            rows
-                .padding(.horizontal, 8)
-                .padding(.vertical, PlayerStaffInfo.verticalPadding)
-        }
-        // The list is a reference: the remote never walks into it, and VoiceOver reads the whole pane as one
-        // block of the tab it belongs to.
-        .focusable(false)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("player.staffInfo")
-    }
 }
 
-/// One avatar, loaded through the Kit's shared image cache.
+/// One face, loaded through the Kit's shared image cache.
 ///
-/// Until the bytes are there it draws what it is given — the member's letter — so the row never shows a grey
-/// circle or a photo glyph, and a failed load simply keeps the letter.
+/// Until the bytes are there it draws what it is given — the member's letter — so a card never shows a grey
+/// rectangle or a photo glyph, and a failed load simply keeps the letter.
 private struct AvatarImage<Placeholder: View>: View {
     let url: URL
     @ViewBuilder let placeholder: Placeholder
@@ -128,7 +158,7 @@ private struct AvatarImage<Placeholder: View>: View {
             }
         }
         .frame(width: PlayerStaffInfo.avatarSize, height: PlayerStaffInfo.avatarSize)
-        .clipShape(Circle())
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .task(id: url) {
             guard image == nil, !hasFailed else { return }
             do {
@@ -137,7 +167,7 @@ private struct AvatarImage<Placeholder: View>: View {
                     hasFailed = true
                     return
                 }
-                withAnimation(DesignTokens.Motion.focus) {
+                withAnimation(DesignTokens.Motion.reveal) {
                     image = decoded
                 }
             } catch {

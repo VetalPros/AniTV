@@ -15,6 +15,7 @@
 | Stage | **Vertical slice 1 is end-to-end verified.** Feed, release detail and player driven by XCUITest on the tvOS simulator |
 | Target platform | tvOS 27.0 (single target for now; raised on 2026-11-27, ADR 0029) |
 | Distribution | **TestFlight** (ADR 0033). App Store listing out of scope. `scripts/release-testflight.sh` + `docs/RELEASE.md`; the first upload is blocked on the paid team and an App Store Connect account (see Environment facts) |
+| Player crew rail | «Работа над релизом» — горизонтальная лента карточек с фокусом (ADR 0067), лист «Сведения» садится внизу; картинку системная панель не рисует даже с правильно собранным `Artwork` — проверено |
 | Player info panel | **Filled since 2026-12-01 (ADR 0065):** «Сведения» carry the release's synopsis, genre, year and rating, and a second tab «Работа над релизом» lists the credits (`customInfoViewControllers`). Which identifiers the sheet really paints is recorded in `docs/api-notes.md` — artwork and the episode count have no slot |
 | Latest TestFlight build | **`202612011556`** (`58f5b3f`, `VALID` since 2026-12-01 17:59), uploaded on the owner's request — the release page with the episode panel, the three blocks and the second round of his notes (ADR 0060–0064) |
 | Apple Developer | **Paid membership since 2026-11-27** (ADR 0033): profiles last a year, 100 devices per type; App Groups/Push/CloudKit are *available* but not configured |
@@ -797,6 +798,12 @@ the simulator — so both reported defects are closed against a real account, no
       `customInfoViewControllers`. `PlaybackInfo` (Kit) carries the facts; no extra request is spent. The sheet paints
       only four slots — artwork and episode count are ignored, and the release title stays in the transport strip;
       the verified table lives in `docs/api-notes.md`. `PlayerInfoUITests` opens the sheet with presses.
+- [x] **The crew tab became a rail, 2026-12-02 (ADR 0067).** «Работа над релизом» now draws one horizontal rail of
+      200 pt cards (face 168, nickname, role) with a working focus and the poster lift; the tab's compact height
+      puts the info sheet at the bottom of the screen like the Apple TV app. The sheet still shows no picture: a
+      correctly built `Artwork` metadata item (Data, JPEG data type, applied before playback) is accepted and not
+      painted, so the code was removed again and the negative result is recorded in `docs/api-notes.md`.
+      `PlayerInfoUITests` checks the cards, the focus and the scroll.
 - [x] **Room for the lift, 2026-12-01 (ADR 0064).** The related rail keeps **22 pt** above and below its posters: the
       lift grows a 300 × 450 poster by 20 pt a side, and the old 8 pt below cut the focused card's bottom corners;
       the caption panel lost its own 10 pt so its title stayed put. The episode column steps by **273.5** (26 pt gap,
