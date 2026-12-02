@@ -94,7 +94,7 @@ struct RootShellView: View {
             }
 
             Tab("nav.settings", systemImage: "gearshape", value: Section.settings) {
-                SettingsView()
+                SettingsView(path: $navigation.settings)
             }
         }
         .tabViewStyle(.sidebarAdaptable)

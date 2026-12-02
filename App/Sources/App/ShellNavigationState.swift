@@ -22,4 +22,7 @@ final class ShellNavigationState {
     var schedule: [ReleaseRoute] = []
     var library: [ReleaseRoute] = []
     var profile: [ReleaseRoute] = []
+    /// «Настройки» is two levels since the redesign: the root list of sections and an open section. The path
+    /// lives here for the same reason as the others — a switch to «Главная» must not close the section.
+    var settings: [SettingsSection] = []
 }

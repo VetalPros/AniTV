@@ -3,11 +3,19 @@ import AVKit
 import SwiftUI
 import UIKit
 
-/// «Настройки»: the playback switches, their explanation, and the size of the posters on «Главная».
+/// «Настройки»: the two-level screen the system settings of the Apple TV inspired — a list of sections, then
+/// a page per section with the icon and prose on the left and the capsule rows on the right.
+///
+/// The section path is a binding into ``ShellNavigationState``: `TabView` may unload this view when another
+/// section is selected, and an open section must come back with the tab, the same rule every other section
+/// follows (ADR 0028 §7).
 ///
 /// Thin on purpose — no networking, no models beyond the stores the Kit already provides. Every change is
 /// written immediately, so leaving the tab by any path keeps it.
 struct SettingsView: View {
+    /// Section currently open, owned by the shell so it survives a switch to another tab.
+    @Binding var path: [SettingsSection]
+
     @State private var settings = PlaybackSettings.defaults
     @State private var posterScale = PosterScale.default
     /// The one progress-sync instance of the process: the switch, the queue and the «нужен вход» line all
@@ -21,64 +29,32 @@ struct SettingsView: View {
     private let posterScaleStore: PosterScaleStoring
 
     init(
+        path: Binding<[SettingsSection]>,
         store: PlaybackSettingsStoring = PlaybackSettingsStore(),
         posterScaleStore: PosterScaleStoring = PosterScaleStore()
     ) {
+        _path = path
         self.store = store
         self.posterScaleStore = posterScaleStore
     }
 
     var body: some View {
-        NavigationStack {
-            // Scrolling like every other section («Главная», «Расписание», «Медиатека»): a fixed stack had to
-            // squeeze the explanations whenever a switch was added, and a squeezed `Text` answers with one
-            // ellipsised line. Inside a scroll view every caption keeps its own height and reads whole.
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 28) {
-                    // The shared header, so «Настройки» starts exactly where every other section does — the
-                    // shell has no top bar of its own to compensate for (ADR 0028).
-                    ScreenHeader(title: "screen.settings.title", subtitle: "screen.settings.subtitle")
-
-                    VStack(alignment: .leading, spacing: 28) {
-                        Toggle("settings.openings", isOn: $settings.skipsOpenings)
-                            .accessibilityIdentifier("settings.openings")
-                        Toggle("settings.endings", isOn: $settings.skipsEndings)
-                            .accessibilityIdentifier("settings.endings")
-                        Toggle("settings.autoplay", isOn: $settings.autoplaysNextEpisode)
-                            .accessibilityIdentifier("settings.autoplay")
-                        Toggle("settings.matchesFrameRate", isOn: $settings.matchesDisplayFrameRate)
-                            .accessibilityIdentifier("settings.matchesFrameRate")
-                        Toggle("settings.progressSync", isOn: progressSyncBinding)
-                            .accessibilityIdentifier("settings.progressSync")
-                    }
-                    .padding(.horizontal, DesignTokens.screenInset)
-
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("settings.autoplay.caption")
-                            .accessibilityIdentifier("settings.autoplay.caption")
-                        Text("settings.matchesFrameRate.caption")
-                            .accessibilityIdentifier("settings.matchesFrameRate.caption")
-                        frameRateStatus
-                        Text("settings.hint.caption")
-                            .accessibilityIdentifier("settings.hint.caption")
-                        Text("settings.progressSync.caption")
-                            .accessibilityIdentifier("settings.progressSync.caption")
-                        progressSyncState
-                    }
-                    .font(DesignTokens.Typography.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: 900, alignment: .leading)
-                    .padding(.horizontal, DesignTokens.screenInset)
-
-                    posterSize
+        NavigationStack(path: $path) {
+            ZStack {
+                AniTVBackground()
+                SettingsRootPage { section in
+                    path.append(section)
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(.bottom, 64)
             }
-            .scrollClipDisabled()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("settings.screen")
+            .navigationDestination(for: SettingsSection.self) { section in
+                ZStack {
+                    AniTVBackground()
+                    page(for: section)
+                }
+            }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("settings.screen")
         .task { await load() }
         // The television's own switch can only be changed in the system settings, which an app cannot open on
         // tvOS: the line says what the box allows, and follows it while this screen is open.
@@ -95,50 +71,34 @@ struct SettingsView: View {
         }
     }
 
-    /// The switch writes through the service, which owns the queue: turning it off pauses the queue and keeps
-    /// every unsent record, turning it on resumes it.
-    private var progressSyncBinding: Binding<Bool> {
-        Binding(
-            get: { progressSync.isEnabled },
-            set: { progressSync.setEnabled($0) }
-        )
-    }
-
-    /// The one line syncing can need: the account refused the last write with `403`, so nothing more can be
-    /// delivered until this television is paired again. Shown under the switch instead of a modal — the same
-    /// wording and tone the release screen uses for an expired session.
     @ViewBuilder
-    private var progressSyncState: some View {
-        if progressSync.state == .awaitingSignIn {
-            Text("settings.progressSync.signIn")
-                .foregroundStyle(Palette.accent)
-                .accessibilityIdentifier("settings.progressSync.state")
+    private func page(for section: SettingsSection) -> some View {
+        switch section {
+        case .playback:
+            PlaybackSettingsPage(settings: $settings, frameRateStatus: frameRateStatus)
+        case .sync:
+            SyncSettingsPage(
+                isOn: progressSync.isEnabled,
+                needsSignIn: progressSync.state == .awaitingSignIn,
+                onToggle: { progressSync.setEnabled(!progressSync.isEnabled) }
+            )
+        case .appearance:
+            AppearanceSettingsPage(scale: posterScale) { scale in
+                posterScale = scale
+            }
+        case .about:
+            AboutSettingsPage()
         }
-    }
-
-    /// «Размер постеров на главной»: a heading and the six chips, in their own block so the two playback
-    /// switches keep reading as one group.
-    private var posterSize: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("settings.posterScale.title")
-                .font(DesignTokens.Typography.sectionTitle)
-                .foregroundStyle(.white)
-            PosterScaleControl(selection: posterScale) { posterScale = $0 }
-        }
-        .padding(.horizontal, DesignTokens.screenInset)
-        .padding(.top, 12)
     }
 
     /// What the Apple TV allows, as one line: matching happens on the box, not in the app.
     ///
     /// Only two states are drawn: allowed, or not allowed. An unread state (`nil`) shows the second one,
     /// because the app must not promise a switch it cannot confirm.
-    private var frameRateStatus: some View {
-        let key: LocalizedStringKey = isFrameRateMatchingAllowed == true
+    private var frameRateStatus: LocalizedStringKey {
+        isFrameRateMatchingAllowed == true
             ? "settings.matchesFrameRate.status.on"
             : "settings.matchesFrameRate.status.off"
-        return Text(key)
-            .accessibilityIdentifier("settings.matchesFrameRate.status")
     }
 
     @MainActor
@@ -160,5 +120,258 @@ struct SettingsView: View {
             .flatMap(\.windows)
         guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return nil }
         return window.avDisplayManager.isDisplayCriteriaMatchingEnabled
+    }
+}
+
+// MARK: - Root
+
+/// The four sections, each a row that leads one level deeper. Focus starts on the first row; Down walks the
+/// column, Select opens a section.
+struct SettingsRootPage: View {
+    let onOpen: (SettingsSection) -> Void
+
+    @FocusState private var focusedSection: SettingsSection?
+
+    var body: some View {
+        SettingsPageScaffold(
+            title: "screen.settings.title",
+            symbol: .monogram,
+            explanation: "settings.root.explanation"
+        ) {
+            VStack(alignment: .leading, spacing: SettingsLayout.rowSpacing) {
+                ForEach(SettingsSection.allCases) { section in
+                    SettingsButtonRow(
+                        identifier: section.rowIdentifier,
+                        title: section.titleKey,
+                        isFocused: focusedSection == section
+                    ) {
+                        focusedSection = section
+                        onOpen(section)
+                    }
+                    .focused($focusedSection, equals: section)
+                }
+            }
+            .defaultFocus($focusedSection, .playback, priority: .userInitiated)
+        }
+    }
+}
+
+// MARK: - Playback
+
+/// «Воспроизведение»: the four switches the player reads, with the explanation under the row that needs it.
+struct PlaybackSettingsPage: View {
+    @Binding var settings: PlaybackSettings
+    let frameRateStatus: LocalizedStringKey
+
+    @FocusState private var focusedRow: String?
+
+    var body: some View {
+        SettingsPageScaffold(
+            title: SettingsSection.playback.titleKey,
+            symbol: SettingsSection.playback.symbol,
+            explanation: SettingsSection.playback.explanationKey
+        ) {
+            VStack(alignment: .leading, spacing: SettingsLayout.rowSpacing) {
+                SettingsGroupLabel(title: "settings.group.defaults")
+
+                toggle("settings.openings", title: "settings.openings", isOn: $settings.skipsOpenings)
+                toggle("settings.endings", title: "settings.endings", isOn: $settings.skipsEndings)
+                SettingsCaption(text: "settings.hint.caption", identifier: "settings.hint.caption")
+
+                toggle("settings.autoplay", title: "settings.autoplay", isOn: $settings.autoplaysNextEpisode)
+                SettingsCaption(text: "settings.autoplay.caption", identifier: "settings.autoplay.caption")
+
+                SettingsGroupLabel(title: "settings.group.system")
+                    .padding(.top, 6)
+
+                toggle(
+                    "settings.matchesFrameRate",
+                    title: "settings.matchesFrameRate",
+                    isOn: $settings.matchesDisplayFrameRate
+                )
+                SettingsCaption(
+                    text: "settings.matchesFrameRate.caption",
+                    identifier: "settings.matchesFrameRate.caption"
+                )
+                SettingsStatusLine(text: frameRateStatus, identifier: "settings.matchesFrameRate.status")
+            }
+            .defaultFocus($focusedRow, "settings.openings", priority: .userInitiated)
+        }
+    }
+
+    private func toggle(_ identifier: String, title: LocalizedStringKey, isOn: Binding<Bool>) -> some View {
+        SettingsToggleRow(
+            identifier: identifier,
+            title: title,
+            isOn: isOn.wrappedValue,
+            isFocused: focusedRow == identifier
+        ) {
+            isOn.wrappedValue.toggle()
+        }
+        .focused($focusedRow, equals: identifier)
+    }
+}
+
+// MARK: - Sync
+
+/// «Синхронизация»: one switch, its explanation, and the sign-in line only when the account refused a write.
+struct SyncSettingsPage: View {
+    let isOn: Bool
+    let needsSignIn: Bool
+    let onToggle: () -> Void
+
+    @FocusState private var focusedRow: String?
+
+    var body: some View {
+        SettingsPageScaffold(
+            title: SettingsSection.sync.titleKey,
+            symbol: SettingsSection.sync.symbol,
+            explanation: SettingsSection.sync.explanationKey
+        ) {
+            VStack(alignment: .leading, spacing: SettingsLayout.rowSpacing) {
+                SettingsGroupLabel(title: "settings.group.account")
+
+                SettingsToggleRow(
+                    identifier: "settings.progressSync",
+                    title: "settings.progressSync",
+                    isOn: isOn,
+                    isFocused: focusedRow == "settings.progressSync"
+                ) {
+                    onToggle()
+                }
+                .focused($focusedRow, equals: "settings.progressSync")
+
+                SettingsCaption(
+                    text: "settings.progressSync.caption",
+                    identifier: "settings.progressSync.caption"
+                )
+
+                if needsSignIn {
+                    Text("settings.progressSync.signIn")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Palette.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 30)
+                        .accessibilityIdentifier("settings.progressSync.state")
+                }
+            }
+            .defaultFocus($focusedRow, "settings.progressSync", priority: .userInitiated)
+        }
+    }
+}
+
+// MARK: - Appearance
+
+/// «Внешний вид»: one row, and the native menu behind it. Six chips became one value row — the menu is the
+/// same surface the release screen uses for collections, opened by Select, with the system checkmark.
+struct AppearanceSettingsPage: View {
+    let scale: PosterScale
+    let onSelect: (PosterScale) -> Void
+
+    @FocusState private var focusedRow: String?
+
+    private static let rowIdentifier = "settings.posterScale.row"
+
+    var body: some View {
+        SettingsPageScaffold(
+            title: SettingsSection.appearance.titleKey,
+            symbol: SettingsSection.appearance.symbol,
+            explanation: SettingsSection.appearance.explanationKey
+        ) {
+            VStack(alignment: .leading, spacing: SettingsLayout.rowSpacing) {
+                Menu {
+                    ForEach(PosterScale.allCases) { scale in
+                        Button {
+                            onSelect(scale)
+                        } label: {
+                            menuLabel(for: scale)
+                        }
+                        .accessibilityIdentifier("settings.posterScale.\(scale.rawValue)")
+                    }
+                } label: {
+                    SettingsRowLabel(
+                        title: "settings.posterScale.title",
+                        trailing: .valueAndChevron(scale.titleKey),
+                        isFocused: focusedRow == Self.rowIdentifier,
+                        isOn: false
+                    )
+                }
+                .buttonStyle(SettingsRowButtonStyle())
+                .focusEffectDisabled()
+                .focused($focusedRow, equals: Self.rowIdentifier)
+                .accessibilityIdentifier(Self.rowIdentifier)
+                .accessibilityLabel(Text("settings.posterScale.title"))
+                .accessibilityValue(Text(scale.titleKey))
+            }
+            .defaultFocus($focusedRow, Self.rowIdentifier, priority: .userInitiated)
+        }
+    }
+
+    /// One menu row; the size the viewer already has carries the system checkmark.
+    @ViewBuilder
+    private func menuLabel(for scale: PosterScale) -> some View {
+        if scale == self.scale {
+            Label(scale.titleKey, systemImage: "checkmark")
+                .accessibilityValue(Text("settings.posterScale.selected"))
+        } else {
+            Text(scale.titleKey)
+        }
+    }
+}
+
+// MARK: - About
+
+/// «Об этом приложении»: version, the unofficial-client line and the licence. No external links: nothing in
+/// this build opens a browser reliably on tvOS, and a row that does nothing is worse than no row.
+struct AboutSettingsPage: View {
+    @FocusState private var focusedRow: String?
+
+    var body: some View {
+        SettingsPageScaffold(
+            title: SettingsSection.about.titleKey,
+            symbol: SettingsSection.about.symbol,
+            explanation: SettingsSection.about.explanationKey
+        ) {
+            VStack(alignment: .leading, spacing: SettingsLayout.rowSpacing) {
+                SettingsInfoRow(
+                    identifier: "settings.about.version",
+                    title: "settings.about.version",
+                    value: Text(verbatim: AppInfo.version),
+                    isFocused: focusedRow == "settings.about.version"
+                )
+                .focused($focusedRow, equals: "settings.about.version")
+
+                SettingsInfoRow(
+                    identifier: "settings.about.client",
+                    title: "settings.about.client",
+                    value: Text("settings.about.unofficial"),
+                    isFocused: focusedRow == "settings.about.client"
+                )
+                .focused($focusedRow, equals: "settings.about.client")
+
+                SettingsInfoRow(
+                    identifier: "settings.about.license",
+                    title: "settings.about.license",
+                    value: Text(verbatim: "MIT"),
+                    isFocused: focusedRow == "settings.about.license"
+                )
+                .focused($focusedRow, equals: "settings.about.license")
+            }
+            .defaultFocus($focusedRow, "settings.about.version", priority: .userInitiated)
+        }
+    }
+}
+
+extension PosterScale {
+    /// The localised «130 %» of one step, shared by the row's value and the menu's rows.
+    var titleKey: LocalizedStringKey {
+        switch self {
+        case .percent100: "settings.posterScale.100"
+        case .percent110: "settings.posterScale.110"
+        case .percent120: "settings.posterScale.120"
+        case .percent130: "settings.posterScale.130"
+        case .percent140: "settings.posterScale.140"
+        case .percent150: "settings.posterScale.150"
+        }
     }
 }

@@ -13,6 +13,7 @@ final class RailGeometryUITests: XCTestCase {
     private let settle: TimeInterval = 1.5
     /// The three scales the owner asked to see, and the tile width each of them draws.
     private let scales: [(percent: Int, width: CGFloat)] = [(100, 244), (130, 317), (150, 366)]
+    private let posterMenu = PosterScaleMenuDriver()
 
     /// A focused poster never reaches the header above it, and never covers the poster beside it.
     @MainActor
@@ -203,63 +204,33 @@ final class RailGeometryUITests: XCTestCase {
 
     // MARK: Scale
 
-    /// Launches the app with the shipped settings, picks `scale` in «Настройки» and leaves it on «Главная».
+    /// Launches the app with the shipped settings, picks `scale` in «Внешний вид» and leaves it on «Главная».
     ///
     /// - Parameter scale: Poster size to select, or `nil` to keep the shipped default.
     @MainActor
     private func launchAtPosterScale(_ scale: Int?) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [UITestLaunchArguments.resetSettings]
+        if scale != nil {
+            app.launchArguments += UITestLaunchArguments.opening(section: "settings")
+        }
         app.launchForTesting()
         guard let scale else { return app }
 
-        XCTAssertTrue(ShellNavigator.open(.settings, in: app), "The sidebar never reached «Настройки»")
-        XCTAssertTrue(selectPosterScale(scale, in: app), "The remote never reached the \(scale) % chip")
+        // The sizes live one level down now: root → «Внешний вид» → the value row's system menu.
+        XCTAssertTrue(SettingsNavigator.open(2, in: app), "«Внешний вид» never opened")
+        XCTAssertTrue(posterMenu.choose(scale, in: app), "The remote never chose the \(scale) % item")
         XCTAssertTrue(
-            ShellNavigator.open(.home, in: app),
-            "«Главная» was not reachable after choosing \(scale) %"
+            UITestWait.until(10) { posterMenu.value(in: app)?.contains("\(scale)") == true },
+            "The appearance row did not show \(scale) % after the choice: \(posterMenu.value(in: app) ?? "nil")"
         )
-        return app
-    }
 
-    /// Focuses the chip for `percent` on the settings screen and selects it.
-    ///
-    /// The chips are the last row: Left/Right reaches the wanted step, compared by frame, because the focus engine
-    /// lands on whichever chip sits under the switch above rather than on the first one.
-    @MainActor
-    private func selectPosterScale(_ percent: Int, in app: XCUIApplication) -> Bool {
-        let target = app.descendants(matching: .any)
-            .matching(identifier: "settings.posterScale.\(percent)").firstMatch
-        guard target.waitForExistence(timeout: 20) else { return false }
-
-        // Leave the panel if focus is still on the sidebar row; on the switches this does nothing.
-        XCUIRemote.shared.press(.right)
-        Thread.sleep(forTimeInterval: 0.6)
-        for _ in 0 ..< 8 where !anyChipIsFocused(in: app) {
-            XCUIRemote.shared.press(.down)
-            Thread.sleep(forTimeInterval: 0.6)
-        }
-        for _ in 0 ..< 12 {
-            if target.hasFocus {
-                break
-            }
-            let focused = app.descendants(matching: .any)
-                .matching(NSPredicate(format: "hasFocus == 1")).firstMatch
-            guard focused.exists, anyChipIsFocused(in: app) else { return false }
-            XCUIRemote.shared.press(focused.frame.midX <= target.frame.midX ? .right : .left)
-            Thread.sleep(forTimeInterval: 0.6)
-        }
-        guard target.hasFocus else { return false }
-        XCUIRemote.shared.press(.select)
-        Thread.sleep(forTimeInterval: 0.6)
-        return true
-    }
-
-    @MainActor
-    private func anyChipIsFocused(in app: XCUIApplication) -> Bool {
-        app.descendants(matching: .any)
-            .matching(NSPredicate(format: "hasFocus == 1 AND identifier BEGINSWITH 'settings.posterScale.'"))
-            .firstMatch.exists
+        // A relaunch rather than a walk back through the sidebar: the scale must reach a fresh «Главная», and
+        // starting there is the focus path the other rail tests already rely on. No reset — that is the point.
+        app.terminate()
+        let home = XCUIApplication()
+        home.launchForTesting()
+        return home
     }
 
     // MARK: Focus

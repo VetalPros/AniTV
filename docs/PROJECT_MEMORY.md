@@ -19,6 +19,7 @@
 | Progress sync (queue) | **Since 2026-12-02 (ADR 0076):** `ProgressSyncQueue` actor + `ProgressHistorySync` in the Kit — latest value per episode wins, a 10 s window per episode, batches of 50, 40 writes/min, one request in flight, unsent items survive a relaunch, `403` stops the queue, `422` drops the item, `429` honours `Retry-After`, 20 s timeout, and history is merged with a 30 s tolerance that never lowers a local resume point |
 | Progress sync | **Spike passed 2026-12-02 (ADR 0075):** `views/timecodes` accepts our episode UUIDs with `200` and no body, the record lands in `views/history` in ~114 ms, and history carries the whole release and episode. The service **silently drops writes inside a 10-second window**, `/views/timecodes` lags ~5 s, unauthenticated calls answer `403`, and a well-formed but unknown UUID is accepted — the facts are in `docs/api-notes.md` |
 | Media library | **Since 2026-12-02 (ADR 0071, 0072):** «Медиатека» is the sixth sidebar section — «Продолжить просмотр» from the local progress store (one card per release, a progress bar, «Серия 3 · 63 %» in the caption panel, works signed out), «Избранное» and five collection rails with paging; empty rails are not drawn, and every rail revalidates in place when the data behind it can change |
+| Settings | **Rebuilt 2026-12-02 (ADR 0078):** two levels like the system's own settings — a root list of four sections («Воспроизведение», «Синхронизация», «Внешний вид», «Об этом приложении») with the tile and the explanation on the left and the rows on the right; the poster size is a `Menu` with a checkmark, not the six chips |
 | Player crew rail | «Работа над релизом» — лента стеклянных карточек 240×222, скругление 31, круглый портрет 138, ник 22 / роль 16, свой эффект фокуса (ADR 0070); лента 222 pt не выше карточки «Сведения» (229), поэтому лист не тянется вверх — полоса вкладок на 670; картинку системная панель не рисует даже с правильно собранным `Artwork` — проверено |
 | Player info panel | **Filled since 2026-12-01 (ADR 0065):** «Сведения» carry the release's synopsis, genre, year and rating, and a second tab «Работа над релизом» lists the credits (`customInfoViewControllers`). Which identifiers the sheet really paints is recorded in `docs/api-notes.md` — artwork and the episode count have no slot |
 | Latest TestFlight build | **`202612021541`** (`cdd70aa` + docs `1415fd8`, `VALID`), uploaded on the owner's request after he watched progress sync work both ways on the simulator — the media library, progress sync with its switch, and the crew rail of the TV app's shape (ADR 0069–0077) |
@@ -807,6 +808,11 @@ the simulator — so both reported defects are closed against a real account, no
       crew rail inside, with the system transport and quality/audio menus intact (frames 02:25:24–02:25:46). The
       owner saw it and said no: the system sheet is back, the picture is dropped. The API facts stay in
       `docs/api-notes.md`; the code is reverted to `3d72170`.
+- [x] **«Настройки» became two levels, 2026-12-02 (ADR 0078).** A root list of four sections with a tile and a
+      short explanation on the left and capsule rows on the right, exactly how the system's settings read; the
+      poster size moved into a `Menu` with a checkmark on the current value, so the six chips are gone. `Menu`
+      rather than `.contextMenu`, because a long press cannot be produced on tvOS. The section path lives in the
+      shell, so a switch of tabs returns to the open section.
 - [x] **Progress sync is wired into the app, 2026-12-02 (ADR 0077).** The switch lives in «Настройки» and is on
       by default; the player enqueues every local save and marks the last seconds of an episode as watched, and the
       shell reads history once per launch and on becoming active. UI tests run against offline doubles behind an

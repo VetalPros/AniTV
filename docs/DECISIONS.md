@@ -2911,3 +2911,36 @@ a modal, and every pending record survives it.
   the live history with the account's token and merged nothing, because that account's history is empty.
 - Not verified: a real **write** through the queue to the service (the spike wrote by hand), a live `403`, and the
   television.
+
+
+---
+
+## 0078 — «Настройки» read like the system's settings, and the poster size is a menu (2026-12-02)
+
+**Context.** The owner asked to rebuild «Настройки» after the tvOS Settings app: an illustration and the words on
+the left, the controls on the right, and the settings split into sections — and, in the same breath, to turn the
+poster size from a row of six chips into a context menu like the collection menu on a release.
+
+**Decision.** The screen is two levels. The root lists four sections («Воспроизведение», «Синхронизация»,
+«Внешний вид», «Об этом приложении») as capsule rows at the right, with the app's own tile and a sentence on the
+left; each section repeats the tile (its own symbol) and the explanation, with its rows on the right under small
+uppercase group labels. The focused row is the platform's white-with-black-text pill, everything else is dark glass.
+The selected poster size is a `Menu` opened with Select — the pattern of `ReleaseHeroView.collectionMenu`, and for
+the same measured reason: `.contextMenu` needs a long press that tvOS does not deliver to a test. The current value
+carries the system checkmark, the row prints it («130 %»), and the choice is written to `PosterScaleStore` at once.
+The section path lives in `ShellNavigationState`, so switching tabs and coming back returns to the open section,
+and Menu walks back to the root with focus on the row you came from.
+
+**Consequences.**
+
+- `PosterScaleControl` (the six chips) is gone; its accessibility identifiers moved to the menu's items
+  (`settings.posterScale.100…150`), and `RailGeometryUITests` now opens the menu instead of hunting a chip.
+- The switch identifiers stayed as they were, so the tests that assert values still read the same elements.
+- The AL monogram in the root tile is drawn with a font, not the real artwork: the icon ships inside the brand
+  assets as layers, so an exact mark needs an new image set (the child session could not reach
+  `Resources/Assets.xcassets`).
+- Verified: 218 Kit tests, simulator build, `swiftformat` 0/244, `swiftlint --strict` clean; five settings tests,
+  the layout test (captions 41–61 pt, never one line), the rail geometry test and the navigation and library
+  regressions green. Frames of the root and all four sections were captured at 1920×1080.
+- Not verified: the television, Reduce Motion and the English locale; the «нужен вход» line still needs a real
+  `403`.
