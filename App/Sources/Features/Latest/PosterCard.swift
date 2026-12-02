@@ -88,11 +88,12 @@ struct PosterCard: View {
     /// «Главная» hides it: a rail there has one caption panel for the focused card (``RailInfoPanel``), and a
     /// caption under every poster would repeat it dozens of times. The catalogue grid keeps it.
     var showsCaption = true
-    /// Watched fraction of this card's episode, or `nil` when the card has no history behind it.
+    /// Whole percent of this card's episode that was watched, or `nil` when the card has no history behind it.
     ///
     /// Only «Продолжить просмотр» passes a value: it draws a thin bar along the foot of the poster and reports
-    /// the same number as the card's accessibility value. Every other card passes nothing and keeps its shape.
-    var progressFraction: Double?
+    /// the same number as the card's accessibility value — the caption panel prints that very integer. Every
+    /// other card passes nothing and keeps its shape.
+    var progressPercent: Int?
     /// Called when focus enters or leaves the card, so a rail can follow the viewer's attention.
     var onFocusChange: (Bool) -> Void = { _ in }
     /// External focus slot, set only when the enclosing rail wants to move focus to this card itself.
@@ -192,11 +193,10 @@ struct PosterCard: View {
     /// The bar itself is drawn inside a card that ignores its children, so this string is what VoiceOver reads
     /// — and what a UI test can assert without measuring pixels.
     private var progressValue: String {
-        guard let progressFraction else {
+        guard let progressPercent else {
             return ""
         }
-        let fraction = min(max(progressFraction, 0), 1)
-        return "\(Int((fraction * 100).rounded()))%"
+        return "\(progressPercent)%"
     }
 
     /// Watched fraction of a «Продолжить просмотр» card: a thin bar along the foot of the poster.
@@ -205,14 +205,14 @@ struct PosterCard: View {
     /// bar sits under the badge overlay and before the clip, so its ends follow the card's corner radius.
     @ViewBuilder
     private var progressBar: some View {
-        if let progressFraction {
+        if let progressPercent {
             GeometryReader { container in
                 ZStack(alignment: .leading) {
                     Rectangle()
                         .fill(Color.black.opacity(0.55))
                     Rectangle()
                         .fill(Palette.accent)
-                        .frame(width: container.size.width * min(max(progressFraction, 0), 1))
+                        .frame(width: container.size.width * CGFloat(progressPercent) / 100)
                 }
             }
             .frame(height: 6)

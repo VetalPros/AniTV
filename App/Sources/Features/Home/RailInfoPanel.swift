@@ -25,6 +25,11 @@ struct RailInfoPanel: View {
     let episodeRanges: EpisodeRangeStore
     /// Accessibility identifier of the hidden text probe, or `nil` for no probe.
     var probeIdentifier: String?
+    /// Watched progress of `release` when the rail is «Продолжить просмотр», `nil` on every other rail.
+    ///
+    /// It adds one leading piece — «Серия 3 · 63 %» — and changes nothing else: a rail that passes no value
+    /// draws exactly the metadata line it drew before.
+    var history: ContinueWatchingMeta?
 
     /// Published episodes of `release`, once the store has answered.
     @State private var episodes: ClosedRange<Int>?
@@ -138,6 +143,8 @@ struct RailInfoPanel: View {
             Text("home.info.episodes \(range)")
         case let .updated(phrase):
             Text("home.info.updated \(phrase)")
+        case let .history(text):
+            Text(verbatim: text)
         }
     }
 
@@ -148,10 +155,18 @@ struct RailInfoPanel: View {
         case rating(String)
         case episodes(String)
         case updated(String)
+        /// «Серия 3 · 63 %»: the episode the viewer stopped on and how far they got, already formatted.
+        case history(String)
     }
 
     private func pieces(of release: Release) -> [Piece] {
         var pieces: [Piece] = []
+
+        // First on purpose: on «Продолжить просмотр» the episode and the progress are the reason the viewer is
+        // looking at this card, and the rest of the line describes the release.
+        if let history {
+            pieces.append(.history(historyText(history)))
+        }
 
         let season = [release.year.map(String.init), release.season?.description]
             .compactMap(\.self)
@@ -185,6 +200,21 @@ struct RailInfoPanel: View {
         }
 
         return pieces
+    }
+
+    /// «Серия 3 · 63 %», or «63 %» for a record that never stored its episode number.
+    ///
+    /// Both parts come from the same ``ContinueWatchingMeta`` the bar is drawn from, so the number here and the
+    /// width of the bar cannot disagree.
+    private func historyText(_ history: ContinueWatchingMeta) -> String {
+        guard let ordinal = history.episodeOrdinal else {
+            return String(format: String(localized: "library.info.progress"), Int64(history.percent))
+        }
+        return String(
+            format: String(localized: "library.info.episodeProgress"),
+            Int64(ordinal),
+            Int64(history.percent)
+        )
     }
 
     private func episodeText(_ range: ClosedRange<Int>) -> String {
@@ -285,6 +315,8 @@ struct RailInfoPanel: View {
                 String(localized: "home.info.episodes \(range)")
             case let .updated(phrase):
                 String(localized: "home.info.updated \(phrase)")
+            case let .history(text):
+                text
             }
         }
         .joined(separator: " · ")

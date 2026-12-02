@@ -16,11 +16,11 @@ import os
 @MainActor
 @Observable
 final class ContinueWatchingViewModel {
-    /// One card: the release and how much of its episode was watched.
+    /// One card: the release and what the rail knows about its episode.
     struct Entry: Identifiable, Equatable {
         let release: Release
-        /// Watched fraction of the episode in `0...1`, `nil` when the duration was never known.
-        let fraction: Double?
+        /// Watched progress, `nil` when the episode's length was never stored: no bar and no panel line then.
+        let meta: ContinueWatchingMeta?
 
         var id: Int {
             release.id
@@ -164,7 +164,7 @@ final class ContinueWatchingViewModel {
             guard let release = releases.releases[record.releaseAlias] else {
                 return nil
             }
-            return Entry(release: release, fraction: Self.fraction(of: record))
+            return Entry(release: release, meta: Self.meta(of: record))
         }
         updatedAt = .now
         // A position whose release cannot be loaded leaves nothing to draw; saying "your library is empty"
@@ -175,11 +175,21 @@ final class ContinueWatchingViewModel {
         )
     }
 
-    /// Watched fraction of the record, `nil` when the episode's length is unknown.
-    private static func fraction(of record: PlaybackProgress) -> Double? {
+    /// Progress of the record as the whole percent the card and the panel both print.
+    ///
+    /// The fraction is clamped once and rounded once, here: everything downstream — the bar's width, the number
+    /// in the caption panel and the card's accessibility value — is this same integer.
+    ///
+    /// - Parameter record: Stored position of one episode.
+    /// - Returns: The progress, or `nil` when the episode's length is unknown.
+    private static func meta(of record: PlaybackProgress) -> ContinueWatchingMeta? {
         guard let duration = record.duration, duration > 0 else {
             return nil
         }
-        return min(max(record.position / duration, 0), 1)
+        let fraction = min(max(record.position / duration, 0), 1)
+        return ContinueWatchingMeta(
+            percent: Int((fraction * 100).rounded()),
+            episodeOrdinal: record.episodeOrdinal
+        )
     }
 }

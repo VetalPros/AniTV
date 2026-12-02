@@ -13,10 +13,12 @@ import SwiftUI
 struct HomeRail: View {
     let title: LocalizedStringKey
     let releases: [Release]
-    /// Watched fraction of a card's episode, keyed by release id, drawn as a thin bar at the foot of the
-    /// artwork. Empty for every rail except «Продолжить просмотр» on «Медиатека», where the other rails keep
-    /// their exact geometry: no value, no bar, not a single point of height.
-    var progress: [Int: Double] = [:]
+    /// Watched progress of a card's episode, keyed by release id.
+    ///
+    /// Only «Продолжить просмотр» on «Медиатека» passes values: the card draws a thin bar with the number and the
+    /// caption panel names the episode it belongs to. Every other rail leaves this empty and keeps its exact
+    /// geometry and its metadata line, to the character.
+    var history: [Int: ContinueWatchingMeta] = [:]
     /// How large the viewer wants the posters on this rail.
     let scale: PosterScale
     /// Accessibility identifier of a card, so a test can tell the rails apart.
@@ -192,7 +194,7 @@ struct HomeRail: View {
             takesDefaultFocus: takesDefaultFocus && index == 0,
             identifier: cardIdentifier,
             showsCaption: false,
-            progressFraction: progress[release.id],
+            progressPercent: history[release.id]?.percent,
             onFocusChange: { focused in
                 guard focused else { return }
                 trailingIsFocused = false
@@ -297,13 +299,20 @@ struct HomeRail: View {
             RailInfoPanel(
                 release: infoRelease,
                 episodeRanges: episodeRanges,
-                probeIdentifier: infoProbeIdentifier
+                probeIdentifier: infoProbeIdentifier,
+                history: infoHistory
             )
         }
     }
 
     private var infoRelease: Release? {
         releases.first { $0.id == focusedID } ?? releases.first
+    }
+
+    /// Watched progress of the release the panel is describing, when this rail has any.
+    private var infoHistory: ContinueWatchingMeta? {
+        guard let infoRelease else { return nil }
+        return history[infoRelease.id]
     }
 
     // MARK: Prefetch

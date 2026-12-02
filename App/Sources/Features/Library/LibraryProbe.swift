@@ -17,6 +17,15 @@ enum LibraryProbe {
     /// Identifier whose value is the number of refresh cycles that did something.
     static let refreshesIdentifier = "library.refreshes"
 
+    /// Identifier of the caption probe under «Продолжить просмотр».
+    ///
+    /// The panel itself is `accessibilityHidden` — every card already carries the same words — so its text can
+    /// only be read through the probe, which the panel renders when a launch argument asks for it.
+    static let continueInfoIdentifier = "library.continue.infoText"
+    /// Identifier of the caption probe under «Избранное», used to prove a rail without history says nothing
+    /// about episodes.
+    static let favoritesInfoIdentifier = "library.favorites.infoText"
+
     /// Whether this process should expose probes at all.
     ///
     /// - Parameter arguments: Process arguments; injectable so the rule stays testable.

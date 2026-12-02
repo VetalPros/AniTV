@@ -2740,3 +2740,30 @@ was removed from a collection in the tail of the pages.
   detail/home regressions green; 187 Kit tests, build, `swiftformat`, `swiftlint --strict` clean.
 - Not verified: the whole «Медиатека → релиз → плеер → назад» loop as one test (each half is covered), and the
   return of the history rail past the twelve-alias cache.
+
+
+---
+
+## 0073 — The history card says which episode the bar belongs to (2026-12-02)
+
+**Context.** The owner watched a seeded library and reported that the progress bar had no episode indication —
+a share of *something* under a poster of a series with hundreds of episodes says very little. `PlaybackProgress`
+already carried `episodeOrdinal`, and the card already had the fraction, but neither reached the screen.
+
+**Decision.** The episode belongs to the caption panel, not to the poster — the owner's wording was «чтоб вовсе не
+трогать постер». The line now opens with «Серия 3 · 63 %», then the release metadata as before. The percentage is
+computed **once**, in `ContinueWatchingMeta`, and the bar's width, the panel's text and the card's accessibility
+value all read that one integer, so they cannot drift apart. A record written before the ordinal existed shows the
+percentage alone — never a dangling «Серия ·». The rail takes `history: [Int: ContinueWatchingMeta]` instead of a
+bare fraction map, which keeps the two values together by construction.
+
+**Consequences.**
+
+- `RailInfoPanel` gained an optional `history` input and one leading piece; a rail that passes nothing renders the
+  same string as before, which `HomeUITests` still asserts on «Главная».
+- Two String Catalog keys carry the wording (`library.info.episodeProgress`, `library.info.progress`), Russian and
+  English.
+- Verified by `LibraryUITests` in both states: the history panel reads «Серия 3 · 63 %», the favourites panel has
+  neither word, and the percentage in the panel is built from the card's own value rather than a constant.
+- Not verified: the ordinal-less branch as a screen (every seeded record has an ordinal), the English rendering,
+  and the television's large text.

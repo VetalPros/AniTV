@@ -149,11 +149,12 @@ struct LibraryView: View {
             HomeRail(
                 title: "library.continue.title",
                 releases: entries.map(\.release),
-                progress: fractionsByRelease(entries),
+                history: historyByRelease(entries),
                 scale: posterScale,
                 cardIdentifier: Self.continueCardIdentifier,
                 railIdentifier: Self.continueRailIdentifier,
                 episodeRanges: store.episodeRanges,
+                infoProbeIdentifier: LibraryProbe.continueInfoIdentifier,
                 takesDefaultFocus: defaultFocusRail == Self.continueRailIdentifier,
                 onSelect: open
             )
@@ -181,6 +182,7 @@ struct LibraryView: View {
                 cardIdentifier: cardIdentifier(for: rail),
                 railIdentifier: railIdentifier(for: rail),
                 episodeRanges: store.episodeRanges,
+                infoProbeIdentifier: infoProbeIdentifier(for: rail),
                 takesDefaultFocus: defaultFocusRail == railIdentifier(for: rail),
                 onSelect: open,
                 onFocusIndexChange: { index in
@@ -242,15 +244,23 @@ struct LibraryView: View {
         }
     }
 
-    /// Fractions of «Продолжить просмотр», keyed by release id: a record without a known duration has none.
-    private func fractionsByRelease(_ entries: [ContinueWatchingViewModel.Entry]) -> [Int: Double] {
-        var fractions: [Int: Double] = [:]
+    /// Watched progress of «Продолжить просмотр», keyed by release id: a record with no known length has none.
+    private func historyByRelease(_ entries: [ContinueWatchingViewModel.Entry]) -> [Int: ContinueWatchingMeta] {
+        var history: [Int: ContinueWatchingMeta] = [:]
         for entry in entries {
-            if let fraction = entry.fraction {
-                fractions[entry.release.id] = fraction
+            if let meta = entry.meta {
+                history[entry.release.id] = meta
             }
         }
-        return fractions
+        return history
+    }
+
+    /// Caption probe of an account rail, so a test can read what the panel says without VoiceOver.
+    private func infoProbeIdentifier(for rail: LibraryReleaseRail) -> String? {
+        switch rail.kind {
+        case .favorites: LibraryProbe.favoritesInfoIdentifier
+        case .collection: nil
+        }
     }
 
     private func open(_ release: Release) {

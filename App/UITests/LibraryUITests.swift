@@ -36,7 +36,11 @@ final class LibraryUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = UITestLaunchArguments.opening(section: "library")
-            + [UITestLaunchArguments.signedOut, UITestLaunchArguments.seedProgress]
+            + [
+                UITestLaunchArguments.signedOut,
+                UITestLaunchArguments.seedProgress,
+                UITestLaunchArguments.homeProbe,
+            ]
         app.launch()
 
         XCTAssertTrue(
@@ -71,6 +75,8 @@ final class LibraryUITests: XCTestCase {
             "No card reported a watched fraction, so no progress bar was drawn: \(values)"
         )
         print("Library history — cards: \(cards.count), values: \(values)")
+
+        assertHistoryPanelNamesTheEpisode(of: cards.firstMatch, in: app)
 
         XCTAssertFalse(
             app.descendants(matching: .any)[favoritesRailIdentifier].firstMatch.exists,
@@ -113,6 +119,27 @@ final class LibraryUITests: XCTestCase {
         )
     }
 
+    /// Reads the hidden caption probe under «Продолжить просмотр» and checks what it says.
+    ///
+    /// The panel is `accessibilityHidden` — every card repeats its words — so the probe is the only way to read
+    /// it. Two things are checked: the seeded record's episode number is named, and the percentage in the panel
+    /// is the very number the card's bar was drawn from.
+    @MainActor
+    private func assertHistoryPanelNamesTheEpisode(of card: XCUIElement, in app: XCUIApplication) {
+        let panel = app.descendants(matching: .any)["library.continue.infoText"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: loadTimeout), "The history rail exposes no caption probe")
+        let panelText = (panel.value as? String) ?? ""
+        print("Library panel — \(panelText)")
+        XCTAssertTrue(panelText.contains("Серия 3"), "The panel does not name the episode: \(panelText)")
+        let cardValue = (card.value as? String) ?? ""
+        XCTAssertTrue(cardValue.hasSuffix("%"), "The focused card reports no watched percent")
+        let percentInPanel = cardValue.replacingOccurrences(of: "%", with: " %")
+        XCTAssertTrue(
+            panelText.contains(percentInPanel),
+            "The panel prints a different percentage than the bar: bar \(cardValue), panel \(panelText)"
+        )
+    }
+
     // MARK: Signed in
 
     /// With a session the account rails join the history. The account's own content is unknown, so the test
@@ -122,7 +149,7 @@ final class LibraryUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = UITestLaunchArguments.opening(section: "library")
-            + [UITestLaunchArguments.seedProgress]
+            + [UITestLaunchArguments.seedProgress, UITestLaunchArguments.homeProbe]
         app.launch()
 
         XCTAssertTrue(
@@ -163,6 +190,27 @@ final class LibraryUITests: XCTestCase {
                     .waitForExistence(timeout: loadTimeout),
                 "The favourites rail appeared without a single card"
             )
+            // The episode line belongs to the history rail only: a favourite has no watched progress behind it,
+            // and its panel must read exactly as it did before this feature.
+            let panel = app.descendants(matching: .any)["library.favorites.infoText"].firstMatch
+            XCTAssertTrue(panel.waitForExistence(timeout: loadTimeout), "The favourites rail exposes no probe")
+            let panelText = (panel.value as? String) ?? ""
+            print("Favourites panel — \(panelText)")
+            XCTAssertFalse(
+                panelText.contains("Серия"),
+                "The favourites panel names an episode: \(panelText)"
+            )
+            XCTAssertFalse(
+                panelText.contains("%"),
+                "The favourites panel prints a watched percent: \(panelText)"
+            )
+            // The panel itself sits below the fold: one row down brings the favourites rail and its caption on
+            // screen for the frame.
+            XCUIRemote.shared.press(.right)
+            Thread.sleep(forTimeInterval: 0.8)
+            XCUIRemote.shared.press(.down)
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, named: "library-favorites-panel")
         }
         for (index, collection) in collectionRails.enumerated() where collectionQueries[index].exists {
             XCTAssertTrue(

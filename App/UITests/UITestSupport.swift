@@ -43,6 +43,9 @@ enum UITestLaunchArguments {
     /// Exposes «Медиатека»'s request and refresh counters (`LibraryProbe.argument`).
     static let libraryProbe = "-uiTestingLibraryProbe"
 
+    /// Exposes the rails' caption probes (`HomeProbe.argument`), which is how a test reads the panel.
+    static let homeProbe = "-uiTestingHomeProbe"
+
     /// Launch arguments that open `section` on «Главная» / «Поиск» / «Профиль» / «Настройки».
     static func opening(section name: String) -> [String] {
         [section, name]

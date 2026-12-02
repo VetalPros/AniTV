@@ -15,7 +15,7 @@
 | Stage | **Vertical slice 1 is end-to-end verified.** Feed, release detail and player driven by XCUITest on the tvOS simulator |
 | Target platform | tvOS 27.0 (single target for now; raised on 2026-11-27, ADR 0029) |
 | Distribution | **TestFlight** (ADR 0033). App Store listing out of scope. `scripts/release-testflight.sh` + `docs/RELEASE.md`; the first upload is blocked on the paid team and an App Store Connect account (see Environment facts) |
-| Media library | **Since 2026-12-02 (ADR 0071):** «Медиатека» is the sixth sidebar section — «Продолжить просмотр» from the local progress store (one card per release, a progress bar, works signed out), «Избранное» and five collection rails with paging; empty rails are not drawn |
+| Media library | **Since 2026-12-02 (ADR 0071, 0072):** «Медиатека» is the sixth sidebar section — «Продолжить просмотр» from the local progress store (one card per release, a progress bar, «Серия 3 · 63 %» in the caption panel, works signed out), «Избранное» and five collection rails with paging; empty rails are not drawn, and every rail revalidates in place when the data behind it can change |
 | Player crew rail | «Работа над релизом» — лента стеклянных карточек 240×222, скругление 31, круглый портрет 138, ник 22 / роль 16, свой эффект фокуса (ADR 0070); лента 222 pt не выше карточки «Сведения» (229), поэтому лист не тянется вверх — полоса вкладок на 670; картинку системная панель не рисует даже с правильно собранным `Artwork` — проверено |
 | Player info panel | **Filled since 2026-12-01 (ADR 0065):** «Сведения» carry the release's synopsis, genre, year and rating, and a second tab «Работа над релизом» lists the credits (`customInfoViewControllers`). Which identifiers the sheet really paints is recorded in `docs/api-notes.md` — artwork and the episode count have no slot |
 | Latest TestFlight build | **`202612021007`** (`78fe91c`, `VALID`), uploaded on the owner's request — the crew rail rebuilt to the TV app's «В кадре» (240×222 cards, a 138 round portrait, one focus contour) and sized so the player's sheet is not pushed up (ADR 0069, 0070) |
@@ -804,6 +804,10 @@ the simulator — so both reported defects are closed against a real account, no
       crew rail inside, with the system transport and quality/audio menus intact (frames 02:25:24–02:25:46). The
       owner saw it and said no: the system sheet is back, the picture is dropped. The API facts stay in
       `docs/api-notes.md`; the code is reverted to `3d72170`.
+- [x] **The history card names its episode, 2026-12-02 (ADR 0073).** The bar showed a share with no episode, so the
+      caption panel now opens with «Серия 3 · 63 %», built from one integer the model computes and the bar and the
+      accessibility value reuse; a record without an ordinal keeps only the percentage. Only the history rail is
+      affected — the panel of every other rail is byte-for-byte what it was.
 - [x] **The library refreshes itself, 2026-12-02 (ADR 0072).** The rails used to load once and never again:
       `activate()` only asked for a page from `.idle`. Now a changed collection, a favourite, the player's final
       write, a return to the tab or to the foreground revalidate in place — the old content stays until the new
