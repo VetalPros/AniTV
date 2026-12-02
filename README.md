@@ -28,6 +28,9 @@ AniTV — клиент для просмотра аниме с AniLiberty на A
   Liquid Glass (`glassEffect`, `GlassEffectContainer`) без самодельных блюров.
 - **Воспроизведение через системный плеер.** `AVPlayerViewController` с `externalMetadata`,
   таймкодами опенинга/эндинга и сохранением места просмотра.
+- **Своя медиатека и общий прогресс.** «Продолжить просмотр» из локальной истории, избранное и
+  коллекции аккаунта, а прогресс просмотра синхронизируется с сервисом и подтягивается с других
+  устройств — отключаемым переключателем в «Настройках».
 - **Без сторонних зависимостей.** Сетевой слой, кэш изображений и работа с HLS написаны на
   Foundation/AVFoundation. Список зависимостей в `Package.swift` пуст.
 - **Публичный код без секретов.** Токен сессии живёт только в Keychain пользователя, в
@@ -37,13 +40,13 @@ AniTV — клиент для просмотра аниме с AniLiberty на A
 ### Статус проекта
 
 Проект в активной разработке: сборочный пайплайн и ядро `AniLibertyKit` готовы и покрыты
-тестами, навигация переехала на системный sidebar, основные сценарии (главная, карточка релиза,
-плеер, каталог, профиль) проходят **UI-тесты на симуляторе tvOS**. С 2026-11-27 у проекта
-**платная команда Apple Developer** (ADR 0033), и сборки уходят тестировщикам через **TestFlight** —
-последняя на момент обновления README: `202611282320`. Порядок выпуска — `docs/RELEASE.md` и
-`scripts/release-testflight.sh`. Локальная установка на приставку тоже возможна
-(`docs/INSTALL_DEVICE.md`), но профили теперь живут год, а не семь дней. Статус в таблице отражает
-то, что лежит в репозитории сейчас, а не планы.
+тестами, навигация переехала на системный sidebar, основные сценарии (главная, расписание,
+карточка релиза, плеер, каталог, медиатека, профиль) проходят **UI-тесты на симуляторе tvOS**.
+С 2026-11-27 у проекта **платная команда Apple Developer** (ADR 0033), и сборки уходят
+тестировщикам через **TestFlight** — последняя на момент обновления README: `202612021007`.
+Порядок выпуска — `docs/RELEASE.md` и `scripts/release-testflight.sh`. Локальная установка на
+приставку тоже возможна (`docs/INSTALL_DEVICE.md`), но профили теперь живут год, а не семь дней.
+Статус в таблице отражает то, что лежит в репозитории сейчас, а не планы.
 
 Обозначения: ✅ проверено командой · 🚧 код есть, нужна доработка или проверка на устройстве ·
 📋 запланировано · 💡 идея, отложена (обоснование — `docs/PROJECT_MEMORY.md`) · ❓ не проверено
@@ -58,9 +61,15 @@ AniTV — клиент для просмотра аниме с AniLiberty на A
 | Кэш постеров (`ImageCache`, actor; память и диск) | ✅ | `AniLibertyKit/Sources/AniLibertyKit/Cache/` |
 | Резолвер HLS-потоков и таймкодов опенинга/эндинга | ✅ | `AniLibertyKit/Sources/AniLibertyKit/Player/` |
 | «Главная»: бесконечные рейлы с общей подписью под лентой, состояния загрузки | ✅ | `App/Sources/Features/Home/` |
+| Возврат ряда к первой карточке одним нажатием Menu (везде, где есть `HomeRail`) | ✅ | `App/Sources/Features/Home/HomeRail.swift` |
 | «Расписание» на неделю: ленты по дням, вход из бокового меню и из ленты «Ожидается сегодня» | ✅ | `App/Sources/Features/Schedule/` |
-| Карточка релиза: чипы, рейтинги AniLiberty/Shikimori/MAL, описание, жанры, список серий, выбор серии за «Смотреть» | ✅ | `App/Sources/Features/Detail/` |
+| Карточка релиза: чипы, рейтинги AniLiberty/Shikimori/MAL, описание, жанры, панель серий за «Смотреть», блоки «Работа над релизом», «Коллекции» и «Связанные релизы» | ✅ | `App/Sources/Features/Detail/` |
 | Плеер: `AVPlayerViewController`, `externalMetadata`, переключение качества | ✅ | `App/Sources/Features/Player/` |
+| Плеер: предыдущая/следующая серия в транспорт-баре и автопереход (переключатель, по умолчанию включён) | ✅ | `App/Sources/Features/Player/` |
+| Плеер: «Сведения» о релизе и вкладка «Работа над релизом» с лентой участников в духе Apple TV | ✅ | `App/Sources/Features/Player/` |
+| Согласование частоты кадров (AFR): частота читается из потока и запрашивается у телевизора | ✅ | `App/Sources/Features/Player/`, `AniLibertyKit/Sources/AniLibertyKit/Player/` |
+| «Медиатека»: «Продолжить просмотр» из локального прогресса, «Избранное» и ленты пяти коллекций | ✅ | `App/Sources/Features/Library/` |
+| Синхронизация прогресса с аккаунтом: переключатель в «Настройках» (включён по умолчанию), очередь отправки и слияние истории | ✅ | `App/Sources/Support/ProgressSync/`, `AniLibertyKit/Sources/AniLibertyKit/API/AniLibertyClient+Progress.swift` |
 | Память позиции просмотра и кнопка «Продолжить» на карточке | ✅ | `App/Sources/Features/Player/`, `AniLibertyKit/Sources/AniLibertyKit/Persistence/` |
 | Дизайн-система: токены, стеклянные плашки, focus-стили | ✅ | `App/Sources/Design/` |
 | Пропуск опенинга/эндинга по таймкодам, подсказка и «Следующая серия» после титров | ✅ | `App/Sources/Features/Player/` |
@@ -72,7 +81,7 @@ AniTV — клиент для просмотра аниме с AniLiberty на A
 | Оценка релиза десятью звёздами с сохранением на сервере | ✅ | `App/Sources/Features/Detail/RatingStarsView.swift`, `ReleaseRatingWriter.swift` |
 | Прогресс по каждой серии, полоска на карточке эпизода | ✅ | `AniLibertyKit/Sources/AniLibertyKit/Persistence/` |
 | Кэш страниц каталога по запросу (5 минут, без ETag — его у сервиса нет) | ✅ | `AniLibertyKit/Sources/AniLibertyKit/Cache/CatalogCache.swift` |
-| «Настройки»: автопропуск опенингов и эндингов, масштаб постеров | ✅ | `App/Sources/Features/Settings/` |
+| «Настройки»: автопропуск опенингов и эндингов, автопереход, AFR, синхронизация прогресса, масштаб постеров | ✅ | `App/Sources/Features/Settings/` |
 | Масштаб постеров на «Главной» (100–150 %, по умолчанию 130 %) | ✅ | `App/Sources/Features/Settings/PosterScaleControl.swift`, `AniLibertyKit/Sources/AniLibertyKit/Persistence/PosterScale.swift` |
 | Плеер: подсказка пропуска на 30 секунд, «Следующая серия» после титров | ✅ | `App/Sources/Features/Player/` |
 | Автообновление: лента каждые 5 минут и при возврате на вкладку, избранное — при входе и каждые 3 минуты | ✅ | `App/Sources/Support/AutoRefreshPolicy.swift` |
@@ -80,16 +89,17 @@ AniTV — клиент для просмотра аниме с AniLiberty на A
 | Динамический Top Shelf: карусель свежих релизов (TV Services) | 💡 | `docs/PROJECT_MEMORY.md` |
 | Локализация ru/en (String Catalogs) | ✅ | `App/Resources/Localizable.xcstrings` |
 | Сборка приложения под симулятор tvOS (`generic/platform=tvOS Simulator`) | ✅ | `project.yml`, `App/` |
-| UI-тесты XCUITest: 26 файлов-сьютов — оболочка, лента, карточка, рейтинги, коллекции, плеер, каталог, профиль | ✅ | `App/UITests/` |
+| UI-тесты XCUITest: 40 классов-сьютов в 50 файлах — оболочка, лента, карточка, рейтинги, коллекции, плеер, каталог, медиатека, профиль | ✅ | `App/UITests/` |
 | Подпись и доставка: TestFlight (платная команда, профили на год) и локальная сборка на устройство | ✅ | `scripts/release-testflight.sh`, `docs/RELEASE.md`, `docs/INSTALL_DEVICE.md` |
 
 Значок ✅ у модулей `AniLibertyKit` означает, что `swift test --package-path AniLibertyKit`
-проходит локально (**124 теста в 14 сьютах**, без сети — на фикстурах из `Tests/…/Fixtures`).
+проходит локально (**218 тестов в 25 сьютах**, без сети — на фикстурах из `Tests/…/Fixtures`).
 Строки со 🚧 — код есть, но поведение на симуляторе/устройстве в рамках этой итерации не
 проверялось.
 
-Набор UI-тестов лежит в `App/UITests/` (26 файлов-сьютов) и ходит в живой API AniLiberty. Кадры
-для этого README снимают `ReadmeShotsUITests` и `ReadmeShellShotsUITests`, для App Store —
+Набор UI-тестов лежит в `App/UITests/` (40 классов-сьютов в 50 файлах) и ходит в живой API
+AniLiberty. Кадры для этого README снимают `ReadmeShotsUITests` и `ReadmeShellShotsUITests`, ленту
+участников в плеере — `PlayerInfoUITests`, неделю — `ScheduleUITests`, для App Store —
 `AppStoreShotsUITests`. В CI job `ui-tests` остаётся **advisory**: он уже проходил на
 GitHub-раннере (2026-11-17, 17 тестов), но после роста набора в required его ещё не перевели и
 падение теста не блокирует PR.
@@ -102,11 +112,13 @@ App Groups, Push и CloudKit в принципе доступны, но **не �
 ## Скриншоты
 
 Кадры сняты с работающего приложения на симуляторе tvOS 27.2 **съёмочными UI-тестами**
-(`ReadmeShotsUITests`, `ReadmeShellShotsUITests`) на текущем билде; данные — настоящий ответ API
-AniLiberty. Исходники — PNG 3840×2160 из `.build/shots`, в репозитории лежат JPEG 1920×1080.
-Домашний экран tvOS и «Расписание» сняты вне теста — через `xcrun simctl io booted screenshot`: прогон
-XCUITest ставит на домашний экран свою иконку раннера, а расписание в тесте открывается быстрее, чем
-сайдбар успевает свернуться.
+(`ReadmeShotsUITests`, `ReadmeShellShotsUITests`; лента участников — `PlayerInfoUITests`, неделя —
+`ScheduleUITests`) на текущем билде; данные — настоящий ответ API AniLiberty. История в «Медиатеке» на
+кадрах — тестовые записи прогресса, которые приложение пишет само (`-uiTestingSeedProgress`): релизы
+настоящие, позиции фиксированные, чтобы полоски и подпись «Серия 3 · 63 %» были одинаковыми в каждом
+прогоне. Исходники — PNG 3840×2160 из вложений съёмочных тестов, в репозитории лежат JPEG
+1920×1080. Домашний экран tvOS снят вне теста — через `xcrun simctl io booted screenshot`: прогон
+XCUITest ставит на домашний экран свою иконку раннера.
 
 | «Главная»: рейлы и общая подпись под лентой | Расписание на неделю | Карточка релиза |
 | --- | --- | --- |
@@ -116,17 +128,21 @@ XCUITest ставит на домашний экран свою иконку р�
 | --- | --- | --- |
 | ![Коллекции](docs/screenshots/detail-collections.jpg) | ![Рейтинг звёздами](docs/screenshots/detail-rating.jpg) | ![Избранное](docs/screenshots/detail-favorite.jpg) |
 
-| Прогресс серии | Сетка серий | Выбор серии за «Смотреть» |
+| «Продолжить» и полоска прогресса | Панель серий за «Смотреть» | Плеер (транспорт-бар) |
 | --- | --- | --- |
-| ![Прогресс серии](docs/screenshots/detail-progress.jpg) | ![Серии](docs/screenshots/episodes.jpg) | ![Выбор серии](docs/screenshots/episode-picker.jpg) |
+| ![Продолжить и полоска](docs/screenshots/detail-progress.jpg) | ![Панель серий](docs/screenshots/episode-panel.jpg) | ![Плеер](docs/screenshots/player.jpg) |
 
-| Каталог: сетка и фильтры | Фильтр по жанру | Плеер (транспорт-бар) |
+| «Работа над релизом» в плеере | Качество в транспорт-баре | «Медиатека»: продолжение просмотра |
 | --- | --- | --- |
-| ![Каталог](docs/screenshots/catalog.jpg) | ![Фильтр по жанру](docs/screenshots/catalog-filter.jpg) | ![Плеер](docs/screenshots/player.jpg) |
+| ![Лента участников](docs/screenshots/player-staff.jpg) | ![Выбор качества](docs/screenshots/quality.jpg) | ![Медиатека](docs/screenshots/library.jpg) |
 
-| Качество в транспорт-баре | Профиль: привязка телевизора по коду | Домашний экран tvOS: иконка и Top Shelf при фокусе |
+| «Медиатека»: коллекции аккаунта | Настройки: переключатели и синхронизация | Профиль: привязка телевизора по коду |
 | --- | --- | --- |
-| ![Выбор качества](docs/screenshots/quality.jpg) | ![Привязка телевизора](docs/screenshots/profile.jpg) | ![Иконка и Top Shelf](docs/screenshots/home.jpg) |
+| ![Ленты коллекций](docs/screenshots/library-collections.jpg) | ![Настройки](docs/screenshots/settings.jpg) | ![Привязка телевизора](docs/screenshots/profile.jpg) |
+
+| Каталог: сетка и фильтры | Фильтр по жанру | Домашний экран tvOS: иконка и Top Shelf при фокусе |
+| --- | --- | --- |
+| ![Каталог](docs/screenshots/catalog.jpg) | ![Фильтр по жанру](docs/screenshots/catalog-filter.jpg) | ![Иконка и Top Shelf](docs/screenshots/home.jpg) |
 
 ## Требования
 
@@ -200,9 +216,9 @@ xcrun devicectl device install app --device UDID \
 ```
 
 Установка на устройство проверена 2026-11-26 (тогда — бесплатной командой, по Wi-Fi, с загрузкой
-ленты; кадр — `docs/screenshots/device-feed.jpg`). Доставка через TestFlight проверена 2026-11-28 и
-2026-11-29: билды `202611280945`…`202611282320` загружены в App Store Connect; повторяется это
-командой `./scripts/release-testflight.sh`, подробности — в `docs/RELEASE.md`.
+ленты; кадр — `docs/screenshots/device-feed.jpg`). Доставка через TestFlight проверена начиная с
+2026-11-28: последний отгруженный на момент обновления README билд — `202612021007`; повторяется
+всё командой `./scripts/release-testflight.sh`, подробности — в `docs/RELEASE.md`.
 
 Перед отправкой изменений форматирование и линт обязательны:
 
@@ -214,7 +230,7 @@ swiftlint --strict
 ## Тесты
 
 Тесты живут внутри SPM-пакета и запускаются на хостовом тулчейне, без симулятора и без сети.
-Проверено 2026-11-29: **124 теста в 14 сьютах**, все зелёные.
+Проверено 2026-12-02: **218 тестов в 25 сьютах** (Swift Testing), все зелёные.
 
 ```bash
 swift test --package-path AniLibertyKit
@@ -225,21 +241,26 @@ swift test --package-path AniLibertyKit
 
 ### UI-тесты (XCUITest)
 
-В `App/UITests/` 26 файлов-сьютов; каждый файл — отдельный класс `XCTestCase`:
+В `App/UITests/` 40 классов-сьютов в 50 файлах: часть файлов — продолжения класса и общие драйверы
+(навигация по сайдбару, меню коллекций, ожидания) и собственных тестов не содержит.
 
 - оболочка и навигация: `NavigationShellUITests`, `NavigationSectionsUITests`,
   `NavigationStateUITests`, `SignedOutShellUITests`;
-- «Главная» и лента: `HomeUITests`, `LatestFeedUITests`, `AutoRefreshUITests`;
+- «Главная» и рейлы: `HomeUITests`, `LatestFeedUITests`, `AutoRefreshUITests`,
+  `HomeRailBackUITests`, `RailGeometryUITests`, `RailEpisodeRangeUITests`, `CardFocusEffectUITests`;
+- «Расписание»: `ScheduleUITests`;
 - карточка релиза: `DetailLayoutUITests`, `DetailFocusUITests`,
-  `DetailHeroFocusAppearanceUITests`, `DetailAccountUITests`, `DetailFavoriteUITests`,
-  `DetailRatingStarsUITests`, `DetailRatingPersistenceUITests`, `DetailCollectionMenuUITests`,
-  `DetailCollectionStateUITests`, `DetailEpisodePickerUITests`, `DetailResumeUITests`,
-  `DetailAndPlayerUITests`;
-- плеер: `PlayerSkipUITests`;
+  `DetailHeroFocusAppearanceUITests`, `DetailSectionsUITests`, `DetailSectionSpacingUITests`,
+  `DetailAccountUITests`, `DetailFavoriteUITests`, `DetailRatingStarsUITests`,
+  `DetailRatingPersistenceUITests`, `DetailCollectionMenuUITests`, `DetailCollectionStateUITests`,
+  `DetailEpisodePanelUITests`, `DetailResumeUITests`, `DetailAndPlayerUITests`;
+- плеер: `PlayerSkipUITests`, `PlayerEpisodeNavigationUITests`, `PlayerInfoUITests`;
+- «Медиатека»: `LibraryUITests`, `LibraryRefreshUITests`, `LibraryCollectionSyncUITests`,
+  `LibraryFixtureIsolationUITests`;
 - каталог и поиск: `CatalogUITests`;
-- профиль и настройки: `ProfileUITests`, `SettingsUITests`;
+- профиль и настройки: `ProfileUITests`, `SettingsUITests`, `SettingsLayoutUITests`;
 - кадры: `AppStoreShotsUITests` (App Store), `ReadmeShotsUITests` и `ReadmeShellShotsUITests`
-  (этот README).
+  (этот README), лента участников — `PlayerInfoUITests`, неделя — `ScheduleUITests`.
 
 Сценарии двигают фокус настоящим пультом через `XCUIRemote`, ходят в **живой API AniLiberty**
 (иначе экранам нечего показать) и требуют поднятого симулятора tvOS:
@@ -278,10 +299,10 @@ App/
   Sources/
     App/                   точка входа и sidebar-шелл (RootShellView)
     Design/                дизайн-система: токены, плашки, focus-стили
-    Features/              экраны: Home, Catalog, Detail, Player, Profile, Settings
+    Features/              экраны: Home, Schedule, Catalog, Detail, Player, Library, Profile, Settings
     Models/                view-модели навигации и воспроизведения
-    Support/               локализация ошибок, информация о сборке
-  UITests/                 XCUITest: оболочка, главная, карточка, плеер, каталог, профиль
+    Support/               локализация ошибок, AFR, очередь синхронизации прогресса, политики обновления
+  UITests/                 XCUITest: оболочка, главная, расписание, карточка, плеер, медиатека, каталог, профиль
   Resources/               Assets.xcassets, Localizable.xcstrings
   Info.plist               генерируется XcodeGen — в git не попадает
 ```

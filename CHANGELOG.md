@@ -117,6 +117,38 @@ not been released yet, so everything below is still subject to change.
   `PlaybackProgressStore`, 17 tests, one record per release, `UserDefaults`).
 - Two more UI-test scenarios (`DetailAndPlayerUITests`): scrolling the detail screen down to the
   episode list and playing an episode from it, and switching the stream quality through the chooser.
+- «Расписание» as its own sidebar section: the week from `/anime/schedule/now`, one `HomeRail` per
+  weekday under a localised day name, and a trailing tile at the end of «Ожидается сегодня» that
+  opens the full week instead of a second copy of the screen (ADR 0044).
+- Rails carry one caption panel under the row instead of a caption under every poster: the focused
+  card's title, year and season, one genre, the rating, the published episode range and the update
+  time. The episode range is prefetched around the visible window, cached per release and printed in
+  the same pass as the title (ADR 0043, 0046, 0047). «Самое актуальное» now pages
+  `POST /anime/catalog/releases` sorted `FRESH_AT_DESC` instead of ending after fourteen titles.
+- Autoplay and episode neighbours in the player: the transport bar carries the previous and next
+  episode (absent on the first and last), an episode change keeps the chosen quality, and the next
+  episode starts by itself — a third switch in «Настройки», on by default (ADR 0048).
+- Frame-rate matching: «Согласовывать частоту кадров» in «Настройки», on by default. The rate is
+  read from the stream's HLS segments, normalised to the nearest broadcast rate and requested through
+  `AVDisplayManager.preferredDisplayCriteria`; the line under the switch says whether the television
+  itself allows matching (ADR 0050, 0058, 0066).
+- The release page follows the new site: «Смотреть» opens a Liquid Glass panel with the episodes, and
+  below the synopsis sit three blocks — «Работа над релизом», the six collection counters and
+  «Связанные релизы» with «Вы здесь» (ADR 0060–0064).
+- The player's system «Сведения» describe the release (synopsis, genre, year, rating) and a second
+  tab «Работа над релизом» draws the credits as a rail shaped like the TV app's «В кадре»: glass
+  cards 240×222 with a round 138 portrait, nickname, role and one focus contour (ADR 0065, 0067,
+  0069, 0070).
+- «Медиатека», the sixth sidebar section built like «Главная»: «Продолжить просмотр» from the local
+  progress store with a progress bar on every card and «Серия 3 · 63 %» in the caption panel, then
+  «Избранное» and one rail per collection — «Смотрю», «В планах», «Просмотрено», «Отложено»,
+  «Брошено». Without an account only the history is drawn; empty rails are not drawn at all, and the
+  account rails page like «Самое актуальное» (ADR 0071, 0073).
+- Progress sync with the account: «Синхронизация прогресса» in «Настройки», on by default. The
+  player feeds a queue after every save and marks the episode watched at its end; history is read
+  once per launch and once on returning to the foreground and merged with a 30 s tolerance that never
+  lowers a local resume point. `403` leaves one line under the switch, `422` drops the item, `429`
+  honours `Retry-After`, and unsent records survive a relaunch (ADR 0075–0077).
 
 ### Changed
 
@@ -144,6 +176,19 @@ not been released yet, so everything below is still subject to change.
 - CI pins every tool it installs (XcodeGen 2.46.0 from a release archive instead of Homebrew,
   xcbeautify 3.2.1, SwiftFormat 0.64.6, SwiftLint 0.65.1) and gains an advisory `ui-tests` job that
   runs the XCUITest suite on a tvOS simulator, discovered by UDID rather than by device name.
+- Menu inside a rail returns it to the first card in one press, in every rail of «Главная»,
+  «Расписание» and «Медиатека». The strip scrolls to a landmark with focus parked outside for 0.25 s
+  — the same duration from any card — and the first card keeps the platform's own Back (ADR 0051–0057).
+- Rail geometry at ten-foot distance: 34 pt rail titles, a 48 pt gap between posters, 28 pt above the
+  carousel and a 130 % default poster scale; the catalogue grid keeps its 28 pt (ADR 0045).
+- «Медиатека» revalidates in place: a changed collection, a favourite, the player's final write, a
+  return to the tab or to the foreground reloads the affected rails with no skeleton and no rebuild;
+  two appearances in a row cost no request at all (ADR 0072).
+- «Настройки» is a `ScrollView` now that the fifth switch arrived, so every explanation keeps its own
+  height instead of being squeezed into a single ellipsised line (ADR 0077).
+- The player's «Следующая серия» hint is suppressed while autoplay is on, since the two would race for
+  the end of the file; the crew cards use the app's own scale for focus instead of the platform platter
+  that drew a second contour inside the card (ADR 0048, 0070).
 
 ### Fixed
 
@@ -155,6 +200,20 @@ not been released yet, so everything below is still subject to change.
 - The hero poster on the release detail screen was sliced horizontally: it was given a width-only
   frame while the image view fills whatever frame it gets, so the artwork was cropped to a narrow
   strip. Both dimensions now come from the 2:3 poster ratio.
+- Leaving the player right after the resume threshold could lose the position: the final save was
+  fire-and-forget while the release screen read it once. The final write is now awaited before the
+  player dismisses (ADR 0061).
+- An Apple TV could restart on quality and episode changes with frame-rate matching on. The video
+  pipeline is no longer touched at all — the rate comes from the stream's own PES timestamps — and a
+  standing display request is kept while a new item is measured instead of being withdrawn and asked
+  for again, which cost two black frames per episode change (ADR 0059, 0066).
+- The episode panel no longer paints scrolled cards over the page (its content is clipped to the
+  glass), the page's grids leave room for the lift instead of overlapping their neighbours, and the
+  related rail keeps 22 pt above and below its posters so a focused card's corners are not cut
+  (ADR 0063, 0064).
+- A stored position could name an episode a release does not publish — «Герб демонов — Серия 7» of a
+  five-episode release. The caption now drops the number but keeps the percentage, and the UI-test
+  fixtures are swept on every launch instead of outliving it (ADR 0074).
 
 ### Security
 
