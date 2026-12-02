@@ -2,27 +2,26 @@ import AniLibertyKit
 import SwiftUI
 import UIKit
 
-/// The «Работа над релизом» tab of the system player's info panel.
+/// The «Работа над релизом» tab of the app's own player info panel.
 ///
-/// The panel is the one place where the viewer can look up who made the release without leaving playback, so
-/// the tab is handed to AVKit through `AVPlayerViewController.customInfoViewControllers`: the system draws the
-/// tab strip, takes the tab's title from the controller and aligns every tab by the tallest one.
-///
-/// The shape is the one the TV app uses for «В кадре»: one **horizontal** rail of cards, each a face with the
-/// nickname and the role under it, and nothing else — which keeps the pane low enough for the sheet to sit at the
-/// bottom of the screen instead of floating in the middle of it.
+/// The shape is the TV app's «В кадре»: one **horizontal** rail of portraits, each a rounded plaque of light
+/// glass with the face, the nickname and the role on it — a card reads as a portrait, not as a grey tile.
 enum PlayerStaffInfo {
-    fileprivate static let avatarSize: CGFloat = 168
-    fileprivate static let cardWidth: CGFloat = 200
+    fileprivate static let cardWidth: CGFloat = 260
+    fileprivate static let cardHeight: CGFloat = 368
+    fileprivate static let cardCorner: CGFloat = 24
+    fileprivate static let portraitSize: CGFloat = 210
+    fileprivate static let portraitCorner: CGFloat = 20
+    fileprivate static let cardPadding: CGFloat = 20
     fileprivate static let cardSpacing: CGFloat = 24
-    fileprivate static let panePadding: CGFloat = 20
+    fileprivate static let panePadding: CGFloat = 24
 
-    /// Height of the pane: one rail of cards, captions included.
+    /// Height of the rail, captions included.
     ///
     /// The sheet is aligned by its tallest tab, and a taller pane lifts the whole sheet towards the middle of the
-    /// screen — the reason the old column was a visual defect even though the content was right.
+    /// screen — which is why the rail stays one row of cards.
     static var paneHeight: CGFloat {
-        avatarSize + 16 + 62 + panePadding * 2
+        cardHeight + panePadding * 2
     }
 
     /// The tab for `members`, or nothing at all when the release credits nobody.
@@ -35,13 +34,13 @@ enum PlayerStaffInfo {
         let controller = UIHostingController(rootView: PlayerStaffInfoView(members: members))
         controller.title = String(localized: "player.info.staff")
         controller.view.backgroundColor = .clear
-        controller.preferredContentSize = CGSize(width: 1040, height: paneHeight)
+        controller.preferredContentSize = CGSize(width: 1200, height: paneHeight)
         return controller
     }
 }
 
 /// One rail of credits: the face and the name, focusable and scrolled by the remote.
-private struct PlayerStaffInfoView: View {
+struct PlayerStaffInfoView: View {
     let members: [PlaybackInfo.Member]
 
     @FocusState private var focusedID: String?
@@ -63,43 +62,44 @@ private struct PlayerStaffInfoView: View {
         .onAppear { focusedID = members.first?.id }
     }
 
-    /// One credit: the face on its plaque, the nickname and the role underneath.
+    /// One credit: the portrait on a plaque of light glass, the nickname and the role underneath.
     private func card(for member: PlaybackInfo.Member) -> some View {
         let isFocused = focusedID == member.id
         return Button {
             // Nothing opens from a credit: the card is here to be read, and Select has no work to do.
         } label: {
-            VStack(spacing: 12) {
-                avatar(for: member)
-                VStack(spacing: 2) {
+            VStack(alignment: .leading, spacing: 12) {
+                portrait(for: member)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: member.nickname)
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.system(size: 23, weight: .semibold))
                         .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let role = member.role {
                         Text(verbatim: role)
                             .font(.system(size: 17))
-                            .foregroundStyle(.white.opacity(0.7))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                            .foregroundStyle(.white.opacity(0.75))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(16)
-            .frame(width: PlayerStaffInfo.cardWidth)
+            .padding(PlayerStaffInfo.cardPadding)
+            .frame(width: PlayerStaffInfo.cardWidth, height: PlayerStaffInfo.cardHeight, alignment: .topLeading)
+            // Light glass, not a solid tile: the card takes the colour of the video behind it.
             .background(
-                .regularMaterial,
-                in: RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
+                .ultraThinMaterial,
+                in: RoundedRectangle(cornerRadius: PlayerStaffInfo.cardCorner, style: .continuous)
             )
+            // Focus lights the plaque up instead of drawing a ring around it.
             .overlay {
-                RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
-                    .strokeBorder(.white.opacity(isFocused ? 0.9 : 0.12), lineWidth: isFocused ? 3 : 1)
+                RoundedRectangle(cornerRadius: PlayerStaffInfo.cardCorner, style: .continuous)
+                    .fill(.white.opacity(isFocused ? 0.16 : 0))
             }
-            // The platform's own focus effect is a white platter that swallows the face. A hover effect of our
-            // own replaces it with the lift the rails on «Главная» use, so the card grows instead of turning
-            // into a white rectangle.
+            // The platform's own focus effect is a white platter that swallows the face; a hover effect replaces
+            // it with the lift the rails on «Главная» use, so the focused card grows by about 8 %.
             .hoverEffect(.lift)
         }
         .buttonStyle(PosterCardButtonStyle())
@@ -109,30 +109,38 @@ private struct PlayerStaffInfoView: View {
         .accessibilityIdentifier("player.staffCard")
     }
 
-    /// The face, or the letter while the bytes are on their way.
+    /// The face, or the portrait silhouette while the bytes are on their way.
     ///
     /// The bytes come through the Kit's shared ``ImageCache`` — the same actor the posters use, with the app's
     /// one `User-Agent`, its disk buffer and its de-duplication. `AsyncImage` is deliberately not used here: it
     /// is the only way an image could leave the app without those three, and it would re-fetch every face on
     /// every open of the tab.
     @ViewBuilder
-    private func avatar(for member: PlaybackInfo.Member) -> some View {
+    private func portrait(for member: PlaybackInfo.Member) -> some View {
         if let url = member.avatarURL {
-            AvatarImage(url: url) { letter(for: member) }
+            AvatarImage(url: url) { placeholder(for: member) }
         } else {
-            letter(for: member)
+            placeholder(for: member)
         }
     }
 
-    private func letter(for member: PlaybackInfo.Member) -> some View {
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(Color.white.opacity(0.14))
-            .frame(width: PlayerStaffInfo.avatarSize, height: PlayerStaffInfo.avatarSize)
+    /// A credit with no picture: a gradient of the app's own palette with the letter on it, so the card reads as
+    /// a portrait rather than as a missing image.
+    private func placeholder(for member: PlaybackInfo.Member) -> some View {
+        RoundedRectangle(cornerRadius: PlayerStaffInfo.portraitCorner, style: .continuous)
+            .fill(
+                LinearGradient(
+                    colors: [Palette.accent.opacity(0.55), Palette.backdropTop, .black],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
             .overlay {
                 Text(verbatim: member.initial)
-                    .font(.system(size: 64, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .font(.system(size: 84, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.92))
             }
+            .frame(width: PlayerStaffInfo.portraitSize, height: PlayerStaffInfo.portraitSize)
     }
 }
 
@@ -157,8 +165,8 @@ private struct AvatarImage<Placeholder: View>: View {
                     .transition(.opacity)
             }
         }
-        .frame(width: PlayerStaffInfo.avatarSize, height: PlayerStaffInfo.avatarSize)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(width: PlayerStaffInfo.portraitSize, height: PlayerStaffInfo.portraitSize)
+        .clipShape(RoundedRectangle(cornerRadius: PlayerStaffInfo.portraitCorner, style: .continuous))
         .task(id: url) {
             guard image == nil, !hasFailed else { return }
             do {

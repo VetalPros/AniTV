@@ -15,7 +15,7 @@
 | Stage | **Vertical slice 1 is end-to-end verified.** Feed, release detail and player driven by XCUITest on the tvOS simulator |
 | Target platform | tvOS 27.0 (single target for now; raised on 2026-11-27, ADR 0029) |
 | Distribution | **TestFlight** (ADR 0033). App Store listing out of scope. `scripts/release-testflight.sh` + `docs/RELEASE.md`; the first upload is blocked on the paid team and an App Store Connect account (see Environment facts) |
-| Player crew rail | «Работа над релизом» — горизонтальная лента карточек с фокусом (ADR 0067), лист «Сведения» садится внизу; картинку системная панель не рисует даже с правильно собранным `Artwork` — проверено |
+| Player crew rail | «Работа над релизом» — горизонтальная лента стеклянных карточек 260×368 (портрет 210, ник 23, роль 17) с фокусом (ADR 0067), лист «Сведения» садится внизу и карточки видны целиком (низ 993 при экране 1080); картинку системная панель не рисует даже с правильно собранным `Artwork` — проверено |
 | Player info panel | **Filled since 2026-12-01 (ADR 0065):** «Сведения» carry the release's synopsis, genre, year and rating, and a second tab «Работа над релизом» lists the credits (`customInfoViewControllers`). Which identifiers the sheet really paints is recorded in `docs/api-notes.md` — artwork and the episode count have no slot |
 | Latest TestFlight build | **`202612011556`** (`58f5b3f`, `VALID` since 2026-12-01 17:59), uploaded on the owner's request — the release page with the episode panel, the three blocks and the second round of his notes (ADR 0060–0064) |
 | Apple Developer | **Paid membership since 2026-11-27** (ADR 0033): profiles last a year, 100 devices per type; App Groups/Push/CloudKit are *available* but not configured |
