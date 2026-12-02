@@ -15,6 +15,7 @@
 | Stage | **Vertical slice 1 is end-to-end verified.** Feed, release detail and player driven by XCUITest on the tvOS simulator |
 | Target platform | tvOS 27.0 (single target for now; raised on 2026-11-27, ADR 0029) |
 | Distribution | **TestFlight** (ADR 0033). App Store listing out of scope. `scripts/release-testflight.sh` + `docs/RELEASE.md`; the first upload is blocked on the paid team and an App Store Connect account (see Environment facts) |
+| Progress sync (queue) | **Since 2026-12-02 (ADR 0076):** `ProgressSyncQueue` actor + `ProgressHistorySync` in the Kit — latest value per episode wins, a 10 s window per episode, batches of 50, 40 writes/min, one request in flight, unsent items survive a relaunch, `403` stops the queue, `422` drops the item, `429` honours `Retry-After`, 20 s timeout, and history is merged with a 30 s tolerance that never lowers a local resume point |
 | Progress sync | **Spike passed 2026-12-02 (ADR 0075):** `views/timecodes` accepts our episode UUIDs with `200` and no body, the record lands in `views/history` in ~114 ms, and history carries the whole release and episode. The service **silently drops writes inside a 10-second window**, `/views/timecodes` lags ~5 s, unauthenticated calls answer `403`, and a well-formed but unknown UUID is accepted — the facts are in `docs/api-notes.md` |
 | Media library | **Since 2026-12-02 (ADR 0071, 0072):** «Медиатека» is the sixth sidebar section — «Продолжить просмотр» from the local progress store (one card per release, a progress bar, «Серия 3 · 63 %» in the caption panel, works signed out), «Избранное» and five collection rails with paging; empty rails are not drawn, and every rail revalidates in place when the data behind it can change |
 | Player crew rail | «Работа над релизом» — лента стеклянных карточек 240×222, скругление 31, круглый портрет 138, ник 22 / роль 16, свой эффект фокуса (ADR 0070); лента 222 pt не выше карточки «Сведения» (229), поэтому лист не тянется вверх — полоса вкладок на 670; картинку системная панель не рисует даже с правильно собранным `Artwork` — проверено |
@@ -805,6 +806,11 @@ the simulator — so both reported defects are closed against a real account, no
       crew rail inside, with the system transport and quality/audio menus intact (frames 02:25:24–02:25:46). The
       owner saw it and said no: the system sheet is back, the picture is dropped. The API facts stay in
       `docs/api-notes.md`; the code is reverted to `3d72170`.
+- [x] **The sync queue and the history merge exist, 2026-12-02 (ADR 0076).** `ProgressSyncQueue` holds the latest
+      value per episode, sends batches of 50 at 40 writes a minute with one request in flight, keeps unsent items
+      across a relaunch and maps `403`/`422`/`429`/transport to stop/drop/back off/retry; `ProgressHistorySync`
+      merges `views/history` with a 30 s tolerance and never lowers a local resume point. 218 Kit tests. The
+      settings switch and the player hooks came next.
 - [x] **The progress-sync spike passed, 2026-12-02 (ADR 0075).** Run from inside the app with the simulator's own
       session on an empty account, cleaned back to empty afterwards: writes are accepted, history reflects them in
       ~114 ms and carries the release, a 10-second window silently swallows later writes, `/views/timecodes` lags

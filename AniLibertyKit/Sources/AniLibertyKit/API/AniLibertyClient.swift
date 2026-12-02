@@ -270,6 +270,18 @@ public actor AniLibertyClient {
         _ request: URLRequest,
         over transport: (any HTTPTransport)? = nil
     ) async throws -> (data: Data, status: Int) {
+        let answer = try await performDetailed(request, over: transport)
+        return (answer.data, answer.response.statusCode)
+    }
+
+    /// Performs a request and keeps the HTTP response as well.
+    ///
+    /// The progress endpoints need response headers (`Retry-After` on `429`), which the plain
+    /// ``perform(_:over:)`` discards.
+    func performDetailed(
+        _ request: URLRequest,
+        over transport: (any HTTPTransport)? = nil
+    ) async throws -> (data: Data, response: HTTPURLResponse) {
         if Task.isCancelled {
             throw AniLibertyError.cancelled
         }
@@ -291,7 +303,7 @@ public actor AniLibertyClient {
         guard let http = response as? HTTPURLResponse else {
             throw AniLibertyError.network("The server returned a non-HTTP response.")
         }
-        return (data, http.statusCode)
+        return (data, http)
     }
 
     /// Performs a request and rejects any non-2xx status.

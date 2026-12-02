@@ -168,11 +168,15 @@ public extension AniLibertyClient {
         token: String?
     ) async throws -> ProgressAnswer<T> {
         let request = try makeRequest(path: path, method: "GET", query: query, token: token)
-        let (data, status) = try await progressExchange(request)
-        guard (200 ..< 300).contains(status) else {
-            throw AniLibertyError.httpStatus(status)
+        let answer = try await progressExchange(request)
+        guard (200 ..< 300).contains(answer.status) else {
+            throw AniLibertyError.httpStatus(answer.status)
         }
-        return try ProgressAnswer(status: status, value: decode(T.self, from: data), payload: data)
+        return try ProgressAnswer(
+            status: answer.status,
+            value: decode(T.self, from: answer.data),
+            payload: answer.data
+        )
     }
 
     /// Sends one progress request with a watchdog.
@@ -183,12 +187,44 @@ public extension AniLibertyClient {
     /// abandoned after 20 seconds.
     ///
     /// - Parameter request: Fully built request.
-    /// - Returns: The body and the HTTP status.
+    /// - Returns: The body, the HTTP status and the delay a `429` asked for.
     /// - Throws: `AniLibertyError` when the request fails or does not answer in time.
-    private func progressExchange(_ request: URLRequest) async throws -> (data: Data, status: Int) {
-        try await withTimeout(seconds: 20) { [self] in
-            try await perform(request, over: accountTransport)
+    private func progressExchange(_ request: URLRequest) async throws -> ProgressHTTPAnswer {
+        let answer = try await withTimeout(seconds: 20) { [self] in
+            try await performDetailed(request, over: accountTransport)
         }
+        return ProgressHTTPAnswer(
+            data: answer.data,
+            status: answer.response.statusCode,
+            retryAfter: Self.retryAfter(from: answer.response)
+        )
+    }
+
+    /// Parses a `Retry-After` header into a delay in seconds.
+    ///
+    /// The header may be either a number of seconds or an HTTP date; both forms are accepted, and
+    /// anything else (or a past date) is reported as "no advice".
+    ///
+    /// - Parameter response: Response whose headers are read.
+    /// - Returns: Seconds to wait, or `nil`.
+    private static func retryAfter(from response: HTTPURLResponse) -> TimeInterval? {
+        guard let raw = response.value(forHTTPHeaderField: "Retry-After")?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.isEmpty
+        else {
+            return nil
+        }
+        if let seconds = TimeInterval(raw) {
+            return max(0, seconds)
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        guard let date = formatter.date(from: raw) else {
+            return nil
+        }
+        return max(0, date.timeIntervalSinceNow)
     }
 
     /// Performs one authenticated mutation and keeps its status and body.
@@ -207,8 +243,12 @@ public extension AniLibertyClient {
         token: String?
     ) async throws -> ProgressMutation {
         let request = try makeRequest(path: path, method: method, body: body, token: token)
-        let (data, status) = try await progressExchange(request)
-        return ProgressMutation(status: status, payload: data)
+        let answer = try await progressExchange(request)
+        return ProgressMutation(
+            status: answer.status,
+            payload: answer.data,
+            retryAfter: answer.retryAfter
+        )
     }
 }
 

@@ -42,11 +42,17 @@ public struct PlaybackProgress: Sendable, Codable, Equatable {
     /// The player has the ``Episode`` at hand and can pass `ordinal`; a legacy record
     /// leaves it `nil`, and the card falls back to the position alone.
     public let episodeOrdinal: Int?
+    /// Whether the episode was watched to the end.
+    ///
+    /// A position close to the end already makes ``isResumable`` false, but the flag survives a
+    /// missing duration and is what the account's `is_watched` maps onto during history sync.
+    /// Payloads written before the flag existed decode as `false`.
+    public let isFinished: Bool
 
     /// Creates a progress value.
     ///
     /// The card metadata is optional, so existing call sites that only report a position keep
-    /// compiling: every parameter after `updatedAt` has a default of `nil`.
+    /// compiling: every parameter after `updatedAt` has a default.
     ///
     /// - Parameters:
     ///   - releaseAlias: Alias of the release the episode belongs to.
@@ -57,6 +63,7 @@ public struct PlaybackProgress: Sendable, Codable, Equatable {
     ///   - releaseTitle: Russian title of the release; defaults to `nil`.
     ///   - posterURL: Absolute poster URL of the release; defaults to `nil`.
     ///   - episodeOrdinal: One-based episode number; defaults to `nil`.
+    ///   - isFinished: Whether the episode was watched to the end; defaults to `false`.
     public init(
         releaseAlias: String,
         episodeID: UUID,
@@ -65,7 +72,8 @@ public struct PlaybackProgress: Sendable, Codable, Equatable {
         updatedAt: Date = .now,
         releaseTitle: String? = nil,
         posterURL: URL? = nil,
-        episodeOrdinal: Int? = nil
+        episodeOrdinal: Int? = nil,
+        isFinished: Bool = false
     ) {
         self.releaseAlias = releaseAlias
         self.episodeID = episodeID
@@ -75,6 +83,7 @@ public struct PlaybackProgress: Sendable, Codable, Equatable {
         self.releaseTitle = releaseTitle
         self.posterURL = posterURL
         self.episodeOrdinal = episodeOrdinal
+        self.isFinished = isFinished
     }
 
     /// Seconds of playback left, or `nil` when the duration is unknown.
@@ -100,12 +109,59 @@ public struct PlaybackProgress: Sendable, Codable, Equatable {
     /// A progress that fails these rules is still stored: the viewer may have stopped it
     /// deliberately, and the app can offer «Смотреть» from the beginning instead.
     public var isResumable: Bool {
-        guard position >= Self.minimumResumableOffset else {
+        guard !isFinished, position >= Self.minimumResumableOffset else {
             return false
         }
         guard let duration else {
             return true
         }
         return duration - position >= Self.minimumRemainingSeconds
+    }
+
+    /// Keys of the persisted shape; `isFinished` is decoded leniently for older payloads.
+    private enum CodingKeys: String, CodingKey {
+        case releaseAlias
+        case episodeID
+        case position
+        case duration
+        case updatedAt
+        case releaseTitle
+        case posterURL
+        case episodeOrdinal
+        case isFinished
+    }
+
+    /// Decodes a stored record, accepting payloads written before ``isFinished`` existed.
+    ///
+    /// - Parameter decoder: Decoder positioned on the stored object.
+    /// - Throws: `DecodingError` when a required field is missing.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        releaseAlias = try container.decode(String.self, forKey: .releaseAlias)
+        episodeID = try container.decode(UUID.self, forKey: .episodeID)
+        position = try container.decode(Double.self, forKey: .position)
+        duration = try container.decodeIfPresent(Double.self, forKey: .duration)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        releaseTitle = try container.decodeIfPresent(String.self, forKey: .releaseTitle)
+        posterURL = try container.decodeIfPresent(URL.self, forKey: .posterURL)
+        episodeOrdinal = try container.decodeIfPresent(Int.self, forKey: .episodeOrdinal)
+        isFinished = try container.decodeIfPresent(Bool.self, forKey: .isFinished) ?? false
+    }
+
+    /// Encodes the stored record; optional metadata is omitted when absent.
+    ///
+    /// - Parameter encoder: Encoder of the persistence domain.
+    /// - Throws: `EncodingError` when a value cannot be encoded.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(releaseAlias, forKey: .releaseAlias)
+        try container.encode(episodeID, forKey: .episodeID)
+        try container.encode(position, forKey: .position)
+        try container.encodeIfPresent(duration, forKey: .duration)
+        try container.encode(updatedAt, forKey: .updatedAt)
+        try container.encodeIfPresent(releaseTitle, forKey: .releaseTitle)
+        try container.encodeIfPresent(posterURL, forKey: .posterURL)
+        try container.encodeIfPresent(episodeOrdinal, forKey: .episodeOrdinal)
+        try container.encode(isFinished, forKey: .isFinished)
     }
 }

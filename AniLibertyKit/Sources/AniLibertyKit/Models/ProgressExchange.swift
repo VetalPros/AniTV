@@ -1,5 +1,18 @@
 import Foundation
 
+/// One raw progress answer: the body, the status and the delay a `429` asked for.
+///
+/// The client's internal seam returns this instead of a tuple, which keeps the `large_tuple` lint
+/// rule quiet and gives the fields names at every call site.
+struct ProgressHTTPAnswer: Sendable {
+    /// Response body; empty when the service sent none.
+    let data: Data
+    /// HTTP status.
+    let status: Int
+    /// Parsed `Retry-After` delay, when the service sent one.
+    let retryAfter: TimeInterval?
+}
+
 /// One successful answer of a progress endpoint: the HTTP status and the decoded value.
 ///
 /// The status travels with the value because the progress endpoints document their answer bodies
@@ -29,6 +42,23 @@ public struct ProgressMutation: Sendable, Equatable {
     public let status: Int
     /// Raw answer body; empty when the service sent none.
     public let payload: Data
+    /// Delay the service asked for on a `429`, in seconds, when it sent a usable `Retry-After`.
+    ///
+    /// `nil` for every other status and for a `429` without the header; the sync layer then waits
+    /// its own default.
+    public let retryAfter: TimeInterval?
+
+    /// Creates a mutation answer.
+    ///
+    /// - Parameters:
+    ///   - status: HTTP status.
+    ///   - payload: Raw answer body.
+    ///   - retryAfter: Parsed `Retry-After` delay, when present.
+    public init(status: Int, payload: Data, retryAfter: TimeInterval? = nil) {
+        self.status = status
+        self.payload = payload
+        self.retryAfter = retryAfter
+    }
 
     /// Whether the service accepted the mutation.
     public var isAccepted: Bool {

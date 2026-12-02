@@ -2844,3 +2844,37 @@ an explicit "remove from history" clears it. Episode ordinals from history are d
 - Still unknown: the real `429` threshold (not probed on purpose), the cause of the ~5 s lag and clock offset, how
   two devices writing inside the same 10-second window behave, and `?since=`.
 - 197 Kit tests, simulator build, `swiftformat` and `swiftlint --strict` clean.
+
+
+---
+
+## 0076 — The sync queue: latest wins, ten seconds per episode, and a 200 that proves nothing (2026-12-02)
+
+**Context.** ADR 0075 measured that `POST /views/timecodes` answers `200` for writes it silently drops inside a
+ten-second window, that the read endpoint lags ~5 s, and that a well-formed but unknown UUID is accepted. A naive
+"send after every save" would therefore lose positions while looking healthy.
+
+**Decision.** The Kit owns a `ProgressSyncQueue` actor; the app only feeds it. It keeps the latest value per episode
+(a later enqueue overwrites an unsent one), waits **10 s per episode** from the last request before sending again
+while remembering the newest value, batches up to **50**, keeps **one request in flight**, and limits itself to
+**40 writes a minute** — a third of the documented 120. Unsent items live in `tv.anitv.progressSync.pending` and are
+removed only on `2xx`/`422`, so a write in flight when the app dies leaves with the next launch (a test covers it).
+Errors: `403` or no token stops the queue and reports `awaitingSignIn` without dropping anything; `422` drops the
+element the response names; `429` waits for `Retry-After` or 30 s; transport and `5xx` retry 2 → 60 s with a cap.
+Every request has a 20 s watchdog, because the first spike run hung on one that never returned. Nothing ever reads a
+`200` back or treats it as confirmation.
+
+`ProgressHistorySync` reads one page of unwatched and one of watched history, and merges with a **30 s tolerance**
+(the two clocks disagree by ~5 s): a server value replaces a local one only when strictly newer, a local position is
+never lowered, `is_watched` sets `PlaybackProgress.isFinished`, and a fractional `ordinal` (`12.5`) is stored as
+`nil` rather than rounded into a different episode.
+
+**Consequences.**
+
+- `PlaybackProgress` gained `isFinished` (decoding as `false` for older payloads) and `isResumable` is now `false`
+  for a finished episode, so a watched series leaves «Продолжить просмотр».
+- `ProgressMutation` carries `retryAfter`, parsed from the header, so the queue can obey the service instead of
+  guessing.
+- 218 Kit tests in 25 suites, `swiftformat` and `swiftlint --strict` clean.
+- Not verified: the live service through this queue — the spike called the endpoints by hand, and the first real
+  synced session will be the television's.

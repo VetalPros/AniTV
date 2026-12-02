@@ -59,18 +59,49 @@ public struct WatchHistoryEpisode: Sendable, Equatable, Decodable {
     public let ordinal: Double
     /// Episode title, when the service publishes one.
     public let name: String?
+    /// Episode duration in seconds, when the embedded episode carries one.
+    ///
+    /// The history row has no duration of its own, so this keeps a local record's duration when a
+    /// merge needs one.
+    public let duration: Double?
     /// The release the episode belongs to, when embedded.
     public let release: WatchHistoryRelease?
 }
 
 /// The release embedded in a history entry: only the fields a history card needs.
 public struct WatchHistoryRelease: Sendable, Equatable, Decodable {
+    /// Keys after `.convertFromSnakeCase`: `poster` is an object, not a `posterURL` string.
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case alias
+        case name
+        case poster
+    }
+
     /// Numeric identifier of the release.
     public let id: Int
     /// URL slug of the release, which the detail screen accepts.
     public let alias: String
     /// Titles of the release, when the service sends them.
     public let name: Release.Name?
+    /// Absolute poster URL, preferring the optimised variant; `nil` when the release has none.
+    public let posterURL: URL?
+
+    /// Decodes the embedded release, tolerating a missing title or poster.
+    ///
+    /// - Parameter decoder: Decoder positioned on the release object.
+    /// - Throws: `DecodingError` when the identity is missing.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        alias = try container.decode(String.self, forKey: .alias)
+        name = try? container.decodeIfPresent(Release.Name.self, forKey: .name)
+        if let picture = try? container.decode(Picture.self, forKey: .poster) {
+            posterURL = ServiceURL.absoluteURL(from: picture.optimized?.src ?? picture.src)
+        } else {
+            posterURL = ServiceURL.absoluteURL(from: try? container.decode(String.self, forKey: .poster))
+        }
+    }
 }
 
 /// The counters the history envelope reports under `meta.counts`.
