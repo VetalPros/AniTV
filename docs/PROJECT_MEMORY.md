@@ -798,6 +798,11 @@ the simulator — so both reported defects are closed against a real account, no
       `customInfoViewControllers`. `PlaybackInfo` (Kit) carries the facts; no extra request is spent. The sheet paints
       only four slots — artwork and episode count are ignored, and the release title stays in the transport strip;
       the verified table lives in `docs/api-notes.md`. `PlayerInfoUITests` opens the sheet with presses.
+- [x] **A panel of our own was tried and dropped, 2026-12-02 (ADR 0068).** `playbackControlsIncludeInfoViews = false`
+      plus `customOverlayViewController` do give a panel that looks like the TV app's — still, chips, resume, the
+      crew rail inside, with the system transport and quality/audio menus intact (frames 02:25:24–02:25:46). The
+      owner saw it and said no: the system sheet is back, the picture is dropped. The API facts stay in
+      `docs/api-notes.md`; the code is reverted to `3d72170`.
 - [x] **The crew tab became a rail, 2026-12-02 (ADR 0067).** «Работа над релизом» now draws one horizontal rail of
       200 pt cards (face 168, nickname, role) with a working focus and the poster lift; the tab's compact height
       puts the info sheet at the bottom of the screen like the Apple TV app. The sheet still shows no picture: a

@@ -413,3 +413,19 @@ dead reckoning (down from the timeline onto the strip, right along it, Select).
 `Data` (JPEG/PNG `dataType`, no language, no timecode), loaded through `ImageCache` before the player existed and
 applied before `play()`. The sheet still paints nothing — no still, no poster — and its layout is unaffected.
 The picture slot the TV app shows belongs to its own player UI, not to this sheet.
+
+## Player panels: what AVKit actually allows (2026-12-02, measured in the simulator)
+
+- **`AVPlayerViewController.playbackControlsIncludeInfoViews` (tvOS 11+)** is the switch that removes the built-in
+  «Сведения / Субтитры / Аудио» panels: with `showsPlaybackControls = true` and this `false` the transport stays
+  (title, scrubber, quality chip, audio chip) and Down/Select opens nothing. Set `showsPlaybackControls = false`
+  and the whole transport disappears, so the two are not the same knob.
+- **`customInfoViewControllers` only appends** a tab; there is no public way to remove a built-in one while keeping
+  its chip.
+- **`customOverlayViewController` (tvOS 13+)** is the sanctioned place for a panel of one's own. Its chip stays in
+  the transport even with info views off (accessibility label «Показать дополнительные параметры», reachable with
+  Select → Up → Right ×3 → Select), and the header warns against installing one's own swipe recogniser.
+- **Artwork in the system sheet does not paint**, in four independent attempts with frames: `commonIdentifierArtwork`
+  before playback, the same after `readyToPlay`, `iTunesMetadataCoverArt`, and `MPNowPlayingInfoCenter` (which
+  crashes inside `_MPToMRNowPlayingInfoDictionary` on this project). `value` cannot be a `UIImage` either — the
+  property is typed `NSCopying & NSObjectProtocol`.

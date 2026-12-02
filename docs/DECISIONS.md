@@ -2576,3 +2576,35 @@ and no picture. His instruction was explicit: follow the reference, do not inven
 - `swift test` 174, simulator build, `swiftformat --lint .` 0/200, `swiftlint --strict` 0.
 - Unverified: the television (card size and role legibility at ten feet, overscan) and Reduce Motion — the lift is
   not suppressed there, and the static ring may be the better answer once it is seen.
+
+
+---
+
+## 0068 — The custom info panel was built, seen and rejected; the system sheet stays (2026-12-02)
+
+**Context.** The owner compared the player's panel with the Apple TV app's, which shows a 16:9 still, a title, chips
+and actions in a card at the bottom. The system sheet cannot paint artwork (ADR 0067, four separate attempts with
+frames), so the only way to that look was a panel of our own.
+
+**What was built.** The research first answered the API question: `AVPlayerViewController.playbackControlsIncludeInfoViews`
+(tvOS 11+) with `showsPlaybackControls = true` removes the built-in «Сведения / Субтитры / Аудио» panels while the
+transport, scrubbing, quality menu and audio menu stay, and `customOverlayViewController` (tvOS 13+) is the
+sanctioned place for a panel of one's own — its chip remains in the transport even with info views off (the
+accessibility label is «Показать дополнительные параметры»). On top of that a `PlayerInfoPanel` was written: a tab
+strip «Сведения» / «Работа над релизом», a 16:9 still from `Episode.previewURL`, the episode title, the synopsis
+with «ЕЩЕ», a metadata line with chips (`HD`, year, the API's age rating, the score) and the actions «С начала» and
+«Продолжить с 1:36», with the crew rail reused inside the second tab. It worked: frames at 02:25:34 and 02:25:39,
+Menu closed it and the transport took the remote again, quality and audio menus untouched.
+
+**Decision.** The owner looked at it and rejected it — «фигня, возвращай системную панель, обойдёмся без
+картинки». The panel build is **reverted in full** (working tree back to `3d72170`, the file deleted, the project
+regenerated), and the player keeps the system sheet with its two tabs and the crew rail from ADR 0067.
+
+**Consequences.**
+
+- No picture in the player's info panel, by decision, not by defect: the system sheet has no slot for one, and a
+  panel of our own is not wanted.
+- The knowledge is kept so nobody repeats the work blind: `playbackControlsIncludeInfoViews`, the behaviour of
+  `customOverlayViewController` and its chip, and the four failed artwork routes are in `docs/api-notes.md`.
+- `swift test` 174 and the simulator build are green on `3d72170`; `xcodegen generate` is required after removing
+  a file, otherwise the generated project still lists it as an input.
