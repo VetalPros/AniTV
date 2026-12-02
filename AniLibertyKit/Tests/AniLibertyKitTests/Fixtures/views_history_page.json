@@ -1,0 +1,51 @@
+{
+    "data": [
+        {
+            "id": 265012806,
+            "time": 123,
+            "is_watched": false,
+            "updated_at": "2026-12-02T14:02:50+00:00",
+            "release_episode_id": "b374ec00-def6-4a79-b732-c296fd960ef0",
+            "release_episode": {
+                "id": "b374ec00-def6-4a79-b732-c296fd960ef0",
+                "name": null,
+                "ordinal": 1,
+                "opening": {
+                    "stop": null,
+                    "start": null
+                },
+                "ending": {
+                    "stop": null,
+                    "start": null
+                },
+                "release": {
+                    "id": 9162,
+                    "alias": "shijou-saikyou-no-daimaou-murabito-a-ni-tensei-suru",
+                    "name": {
+                        "main": "Величайший повелитель демонов перерождается как типичное ничтожество",
+                        "english": null,
+                        "alternative": null
+                    },
+                    "year": 2026
+                }
+            }
+        }
+    ],
+    "meta": {
+        "pagination": {
+            "total": 1,
+            "count": 1,
+            "per_page": 20,
+            "current_page": 1,
+            "total_pages": 1
+        },
+        "counts": {
+            "today": 1,
+            "yesterday": 0,
+            "week": 1,
+            "month": 1,
+            "unwatched": 1,
+            "watched": 0
+        }
+    }
+}

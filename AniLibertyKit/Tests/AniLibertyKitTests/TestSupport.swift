@@ -132,6 +132,29 @@ enum Fixtures {
     static func franchisesEmpty() throws -> Data {
         try data(named: "franchises_empty")
     }
+
+    /// Answer of `GET /accounts/users/me/views/timecodes`, built from the live run of 2026-12-02.
+    ///
+    /// The endpoint answers positional `[uuid, time, is_watched]` triples; the first element carries the
+    /// exact values the service returned for the spike's record (`123`, `false`), the second exercises the
+    /// fractional-time and watched shape from the same schema. The raw body was not archived, only decoded.
+    static func watchTimecodes() throws -> Data {
+        try data(named: "views_timecodes")
+    }
+
+    /// Answer of `GET /accounts/users/me/views/history?f[status]=unwatched&limit=20`, recorded live on
+    /// 2026-12-02 and trimmed to the fields the history model reads: the entry fields are verbatim, while
+    /// `user_id`, the HLS links and the picture block were removed — they are personal data and the test
+    /// account's stream links, which this public repository has no use for.
+    static func watchHistoryPage() throws -> Data {
+        try data(named: "views_history_page")
+    }
+
+    /// Answer of `GET /anime/releases/episodes/{id}/timecode`, recorded live on 2026-12-02 with
+    /// `user_id` removed.
+    static func episodeTimecode() throws -> Data {
+        try data(named: "episode_timecode")
+    }
 }
 
 /// In-memory ``AuthTokenStoring`` for tests and previews.

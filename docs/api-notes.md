@@ -429,3 +429,45 @@ The picture slot the TV app shows belongs to its own player UI, not to this shee
   before playback, the same after `readyToPlay`, `iTunesMetadataCoverArt`, and `MPNowPlayingInfoCenter` (which
   crashes inside `_MPToMRNowPlayingInfoDictionary` on this project). `value` cannot be a `UIImage` either — the
   property is typed `NSCopying & NSObjectProtocol`.
+
+
+## Watch progress on the server: measured 2026-12-02 with the test account
+
+The spike ran inside the app (token from the Keychain, never logged), against an account whose history was empty
+before and after it. Raw evidence: `.build/evidence/progress-sync-spike-run.log`.
+
+**Writing.** `POST /api/v1/accounts/users/me/views/timecodes` takes an **array** of
+`{"time": number, "is_watched": bool, "release_episode_id": "<uuid>"}` and answers **`200` with an empty body**, so
+success is the status alone. Limits and traps, all observed:
+
+| Case | Answer |
+| --- | --- |
+| `[{"time":123,"is_watched":false,"release_episode_id":"b374ec00-…"}]` | `200`, empty body, the record appears in history **114 ms** later |
+| 1001 elements | `422` `{"errors":{"timecodes":["No more than 1000 timecodes at once."]}}` |
+| Three writes 2.5 s apart | all `200`, **only the first applied** — the service silently drops anything inside a 10-second window; 11 s later a write lands again |
+| Well-formed but non-existent UUID (`0000…`) | `200` — **no validation by the service**, so the app must send only ids it holds |
+| Malformed id | `422` `{"errors":{"0.release_episode_id":["Количество символов в поле … должно быть равным 36."]}}` |
+| No `Authorization` header / bogus token | `403` `{"message":"This action is unauthorized."}` — **never 401** |
+| `DELETE` an id that is already gone | `200` |
+
+**Reading.** `GET /views/timecodes` answers positional triples `["<uuid>", time, is_watched]` with no release data,
+and it **lags the write by ~5 s** (right after a `POST` it still returns the previous snapshot, and after a `DELETE`
+it still lists the deleted record). `GET /views/history?f[status]=unwatched&limit=20` is the fresh source: each
+entry is the flat record (`id`, `time`, `user_id`, `is_watched`, `updated_at`, `release_episode_id`) **plus**
+`release_episode` (a full episode) **plus** `release_episode.release` (a full release) — so a history card needs no
+second request. `f[status]` (`unwatched`/`watched`) and `f[period]` (`today`/`yesterday`/`week`/`month`) filter
+correctly, and `meta.counts` carries the five counters.
+
+`is_watched: true` is exactly the "finished" flag and it is reversible: the episode leaves the unwatched bucket and
+returns when a later write says `is_watched: false`, even inside the 10-second window (a position that goes
+backwards is accepted — only the *frequency* is throttled).
+
+**Timestamps and ordinals.** `updated_at` came back **~5 s ahead of the device clock** (written 14:02:44.9, stored
+14:02:50), so comparing it to a local `Date` naively always says "the server is newer"; the sync needs a tolerance.
+`release_episode.ordinal` is a **number**, and the schema allows halves (`12.5`), while the Kit's `Episode.ordinal`
+is `Int` and would drop the whole episode array on such a value.
+
+**Per-release endpoints.** `GET /anime/releases/episodes/{id}/timecode` answers the flat record but is **cached for
+1–2 minutes** (it still said `time=123` after the value had become 400), so it must not be read right after a
+write. `GET /anime/releases/{idOrAlias}/episodes/timecodes` is the **user's progress for that release**, not skip
+timecodes — the earlier line in this file that called them timecodes was wrong.

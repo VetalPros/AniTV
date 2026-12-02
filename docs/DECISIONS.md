@@ -2796,3 +2796,51 @@ panel, so a stale record cannot name an impossible episode.
 - Not verified: a second real record on the same alias in the store itself (the filter is proven on values in
   memory, with the production predicate), the branch where a release has no episode list at all, and the
   television.
+
+
+---
+
+## 0075 — The progress-sync spike: what the service really does, and how the sync will be built (2026-12-02)
+
+**Context.** The owner wants watch progress synced to the service, after the library and with a spike first. The app
+had only ever written progress into `UserDefaults`, so the shape and the behaviour of `views/timecodes` and
+`views/history` were taken from the OpenAPI document and never observed.
+
+**What the spike proved** (measured from inside the app, token read from the Keychain and never logged, account
+empty before and after, raw log in `.build/evidence/`; the details live in `docs/api-notes.md`):
+
+- `POST /views/timecodes` accepts the episode UUIDs the detail payload already carries, answers `200` with an empty
+  body, and the record reaches `GET /views/history` in **114 ms**, where it comes with the **full release and
+  episode** — a history card needs no second request.
+- The service **silently drops** any write inside a 10-second window per episode: `200`, applied, nothing. So `200`
+  is not a confirmation and the newest sent value is not necessarily the stored one.
+- `/views/timecodes` answers positional triples and **lags ~5 s**; `updated_at` came back ~5 s ahead of the device.
+- A well-formed UUID that does not exist is accepted with `200`; unauthorised calls answer `403`, never `401`;
+  malformed ids and arrays over 1000 answer `422`.
+
+**Decision — how the sync will be built (next step, not yet in the player).** A separate
+`ProgressSyncQueue` actor owns everything network: a map `episodeID → latest value` (latest wins), one request in
+flight, batches of 20–50, a token bucket well under the documented 120 writes/minute. It is fed on pause, on leaving
+the player, on the end of an episode (`is_watched: true`), on an episode change, and by a safety tick every 15 s —
+never more often than every 10 s per episode, because that is wasted. The queue persists its unsent items next to
+the local progress, retries with backoff, stops on `403` (keeping every local record and asking the viewer to sign in
+again), drops an item on `422`, and waits 30 s on `429`. Every request has a timeout: the first spike run hung on a
+request that never returned.
+
+Reading happens once per launch/activation, not on a timer: `GET /views/history?f[status]=unwatched&limit=20`
+upserts into the local store (alias, title, poster and ordinal come with the release), and the library keeps drawing
+from the local store, so nothing in the UI changes. A server value is applied only when it is newer than the local
+one **by at least 30 s**, because the two clocks disagree by ~5 s; the local resume point is never lowered, and only
+an explicit "remove from history" clears it. Episode ordinals from history are decoded as `Double`.
+
+**Consequences.**
+
+- The client grew `AniLibertyClient+Progress` (read/write/delete, the history filters, a 20 s watchdog) and the
+  models `WatchProgress`, `WatchHistory`, `ProgressExchange`, with three fixtures taken from the real answers plus
+  one observation: `user_id` and the account's signed stream URLs were stripped, because the repository is public.
+- `ProgressSyncSpike` (four small files under `App/Sources/Support/`) stays behind `-uiTestingProgressSyncSpike` and
+  `-uiTestingProgressSpikeCleanup`, so the proof can be re-run on the television; without the argument it does
+  nothing.
+- Still unknown: the real `429` threshold (not probed on purpose), the cause of the ~5 s lag and clock offset, how
+  two devices writing inside the same 10-second window behave, and `?since=`.
+- 197 Kit tests, simulator build, `swiftformat` and `swiftlint --strict` clean.
