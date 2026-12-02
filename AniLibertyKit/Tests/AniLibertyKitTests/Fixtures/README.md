@@ -63,9 +63,12 @@ recorded data without a new capture.
 | --- | --- |
 | `user_profile.json` | OpenAPI `models.users.v1.user`; every value is fictional. The `torrents.passkey` value is a placeholder — the model deliberately never exposes it |
 | `favorites_releases.json` | OpenAPI `responses.v1.accounts.users.me.favorites.releases`; the release objects are copied verbatim from the recorded catalogue payload, the envelope and pagination are hand-written |
+| `favorites_releases_empty.json` | the same OpenAPI envelope with `data: []` and a zero-total pagination, to prove an empty list is a normal page |
+| `collection_releases.json` | OpenAPI `responses.v1.accounts.users.collections.releases` for `GET /accounts/users/me/collections/releases`; the two release objects are copied from `favorites_releases.json`, the `episodes` array of the first one and the one-page envelope are hand-written |
+| `collection_releases_empty.json` | the same OpenAPI envelope with `data: []` and a zero-total pagination |
 | `collection_memberships.json` | OpenAPI `responses.api.v1.accounts.users.me.collections.ids`: the answer of `GET /accounts/users/me/collections/ids` is an array of `[release_id, "TYPE"]` positional pairs; the identifiers are fictional |
 
-Both files start with a `_provenance` key that says the same thing inside the JSON
+All four files start with a `_provenance` key that says the same thing inside the JSON
 itself. The Kit's decoders ignore unknown keys, so the marker costs nothing at runtime.
 
 **What this means:** no authenticated call (`profile`, `favorites`, password login) has

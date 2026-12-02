@@ -1,5 +1,6 @@
 @testable import AniLibertyKit
 import Foundation
+import Testing
 
 /// Loads the captured API payloads that live in `Fixtures/`.
 ///
@@ -100,6 +101,24 @@ enum Fixtures {
     /// because no account is available to record it from.
     static func favoritesReleases() throws -> Data {
         try data(named: "favorites_releases")
+    }
+
+    /// **Synthesized** empty favourites page: `data: []` with a zero-total pagination,
+    /// built from the OpenAPI envelope schema.
+    static func favoritesReleasesEmpty() throws -> Data {
+        try data(named: "favorites_releases_empty")
+    }
+
+    /// **Synthesized** one-page answer of
+    /// `GET /accounts/users/me/collections/releases?type_of_collection=…`, built from the
+    /// OpenAPI schema — never recorded, because no account is available.
+    static func collectionReleases() throws -> Data {
+        try data(named: "collection_releases")
+    }
+
+    /// **Synthesized** empty collection page: `data: []` with a zero-total pagination.
+    static func collectionReleasesEmpty() throws -> Data {
+        try data(named: "collection_releases_empty")
     }
 
     /// Recorded answer of `GET /anime/franchises/release/9660`, trimmed to three of the eight
@@ -245,5 +264,20 @@ actor StubTransport: HTTPTransport {
             throw StubError.responseCreationFailed
         }
         return response
+    }
+}
+
+/// A `UserDefaults` domain that lasts for one test and is deleted afterwards.
+struct ThrowawayDefaults {
+    let suiteName: String
+    let defaults: UserDefaults
+
+    init() throws {
+        suiteName = "anilibertykit-tests-\(UUID().uuidString)"
+        defaults = try #require(UserDefaults(suiteName: suiteName))
+    }
+
+    func cleanUp() {
+        defaults.removePersistentDomain(forName: suiteName)
     }
 }

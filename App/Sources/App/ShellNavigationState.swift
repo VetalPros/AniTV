@@ -9,7 +9,8 @@ import Observation
 /// «Настройки» and came back. Holding the paths above the tabs makes a section survive its own view being
 /// recreated, which is the behavioural difference the routing tests of `NavigationStateUITests` measure.
 ///
-/// «Медиатека» gets a fourth path when its screen exists.
+/// «Медиатека» gets its own path for the same reason: a release opened from a library rail belongs to that
+/// section's back path, not to «Главная»'s.
 @MainActor
 @Observable
 final class ShellNavigationState {
@@ -19,5 +20,6 @@ final class ShellNavigationState {
     /// «Расписание» has its own stack because a schedule card opens the release detail: the week stays behind
     /// it and Back returns to the rail the viewer came from, not to whatever «Главная» last pushed.
     var schedule: [ReleaseRoute] = []
+    var library: [ReleaseRoute] = []
     var profile: [ReleaseRoute] = []
 }

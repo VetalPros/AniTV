@@ -313,18 +313,3 @@ struct PlaybackProgressStoreTests {
         )
     }
 }
-
-/// A `UserDefaults` domain that lasts for one test and is deleted afterwards.
-private struct ThrowawayDefaults {
-    let suiteName: String
-    let defaults: UserDefaults
-
-    init() throws {
-        suiteName = "anilibertykit-tests-\(UUID().uuidString)"
-        defaults = try #require(UserDefaults(suiteName: suiteName))
-    }
-
-    func cleanUp() {
-        defaults.removePersistentDomain(forName: suiteName)
-    }
-}

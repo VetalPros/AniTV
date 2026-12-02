@@ -28,8 +28,25 @@ public struct PlaybackProgress: Sendable, Codable, Equatable {
     public let duration: Double?
     /// Moment the position was recorded, used to break ties between devices.
     public let updatedAt: Date
+    /// Title of the release, so a «Продолжить просмотр» card needs no extra request.
+    ///
+    /// Optional because payloads written by earlier versions of the kit carry no title;
+    /// a record without one is still perfectly valid, the card just has less to show.
+    public let releaseTitle: String?
+    /// Absolute URL of the release poster, for the same card.
+    ///
+    /// Optional for the same reason as ``releaseTitle``: legacy payloads do not have it.
+    public let posterURL: URL?
+    /// One-based number of the episode inside the release, when the caller knew it.
+    ///
+    /// The player has the ``Episode`` at hand and can pass `ordinal`; a legacy record
+    /// leaves it `nil`, and the card falls back to the position alone.
+    public let episodeOrdinal: Int?
 
     /// Creates a progress value.
+    ///
+    /// The card metadata is optional, so existing call sites that only report a position keep
+    /// compiling: every parameter after `updatedAt` has a default of `nil`.
     ///
     /// - Parameters:
     ///   - releaseAlias: Alias of the release the episode belongs to.
@@ -37,18 +54,27 @@ public struct PlaybackProgress: Sendable, Codable, Equatable {
     ///   - position: Playback position in seconds.
     ///   - duration: Episode duration in seconds; `nil` when unknown.
     ///   - updatedAt: Moment the position was recorded; defaults to now.
+    ///   - releaseTitle: Russian title of the release; defaults to `nil`.
+    ///   - posterURL: Absolute poster URL of the release; defaults to `nil`.
+    ///   - episodeOrdinal: One-based episode number; defaults to `nil`.
     public init(
         releaseAlias: String,
         episodeID: UUID,
         position: Double,
         duration: Double?,
-        updatedAt: Date = .now
+        updatedAt: Date = .now,
+        releaseTitle: String? = nil,
+        posterURL: URL? = nil,
+        episodeOrdinal: Int? = nil
     ) {
         self.releaseAlias = releaseAlias
         self.episodeID = episodeID
         self.position = position
         self.duration = duration
         self.updatedAt = updatedAt
+        self.releaseTitle = releaseTitle
+        self.posterURL = posterURL
+        self.episodeOrdinal = episodeOrdinal
     }
 
     /// Seconds of playback left, or `nil` when the duration is unknown.

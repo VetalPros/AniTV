@@ -37,6 +37,9 @@ enum UITestLaunchArguments {
     /// every screen without steering focus through the panel.
     static let section = "-uiTestingSection"
 
+    /// Writes the deterministic «Продолжить просмотр» fixtures at launch (`LibraryProgressSeed.argument`).
+    static let seedProgress = "-uiTestingSeedProgress"
+
     /// Launch arguments that open `section` on «Главная» / «Поиск» / «Профиль» / «Настройки».
     static func opening(section name: String) -> [String] {
         [section, name]
@@ -103,6 +106,7 @@ enum ShellSection: String, CaseIterable {
     case home
     case catalog
     case schedule
+    case library
     case settings
 
     /// What proves the section is on display once Select has been pressed.
@@ -112,6 +116,7 @@ enum ShellSection: String, CaseIterable {
         case .home: ["latest.posterCard"]
         case .catalog: ["catalog.genreChip"]
         case .schedule: ["schedule.screen"]
+        case .library: ["library.screen"]
         case .settings: ["settings.screen"]
         }
     }

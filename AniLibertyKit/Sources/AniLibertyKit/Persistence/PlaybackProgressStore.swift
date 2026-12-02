@@ -26,6 +26,12 @@ public final class PlaybackProgressStore: PlaybackProgressStoring {
     /// Prefix shared by every key the store writes.
     public static let keyPrefix = "tv.anitv.playbackProgress."
 
+    /// Page size ``recentProgress(limit:)`` uses when the caller does not care.
+    ///
+    /// One screenful of a «Продолжить просмотр» rail: enough to fill the row without
+    /// decoding the whole domain of a viewer who has been watching for years.
+    public static let defaultRecentLimit = 20
+
     private let defaults: DefaultsBox
 
     /// Creates a store.
@@ -101,19 +107,95 @@ public final class PlaybackProgressStore: PlaybackProgressStoring {
         defaults.value.removeObject(forKey: Self.storageKey(forReleaseAlias: alias))
     }
 
+    /// Latest record of every release, newest first, at most `limit` entries.
+    ///
+    /// This is what a «Продолжить просмотр» rail needs: one entry per release, so a show
+    /// the viewer has watched half of does not fill the row with every episode, and the
+    /// order matches what was played last. Within a release the record is chosen the same
+    /// way ``progress(forReleaseAlias:)`` chooses it.
+    ///
+    /// The persistence domain is enumerated **once** and the records are decoded from that
+    /// snapshot, so the cost does not grow with one lookup per stored key. Payloads this
+    /// version cannot read — corrupt JSON, an unknown shape — are skipped rather than
+    /// failing the whole list.
+    ///
+    /// Finished episodes are included, exactly like ``progress(forReleaseAlias:)`` includes
+    /// them: use ``recentResumableProgress(limit:)`` when only resumable entries belong on
+    /// screen.
+    ///
+    /// - Parameter limit: Maximum number of releases to return; values below 1 answer `[]`.
+    /// - Returns: The most recent record of each release with stored progress.
+    public func recentProgress(limit: Int = PlaybackProgressStore.defaultRecentLimit) async -> [PlaybackProgress] {
+        guard limit > 0 else {
+            return []
+        }
+        return Array(latestRecords().prefix(limit))
+    }
+
+    /// Latest **resumable** record of every release, newest first, at most `limit` entries.
+    ///
+    /// The filter runs before the limit, so a rail asking for 10 entries still gets 10 when
+    /// the viewer has finished several shows in between: ``PlaybackProgress/isResumable``
+    /// decides, following the same rules the release screen uses.
+    ///
+    /// - Parameter limit: Maximum number of releases to return; values below 1 answer `[]`.
+    /// - Returns: The most recent record of each release whose episode is worth resuming.
+    public func recentResumableProgress(
+        limit: Int = PlaybackProgressStore.defaultRecentLimit
+    ) async -> [PlaybackProgress] {
+        guard limit > 0 else {
+            return []
+        }
+        return Array(latestRecords().filter(\.isResumable).prefix(limit))
+    }
+
+    /// Reads the persistence domain once and answers the newest record of each release.
+    private func latestRecords() -> [PlaybackProgress] {
+        let snapshot = defaults.value.dictionaryRepresentation()
+        let latest = snapshot.compactMap { key, value -> PlaybackProgress? in
+            guard key.hasPrefix(Self.keyPrefix), let data = Self.data(from: value) else {
+                return nil
+            }
+            return Self.decodeRecords(from: data).max(by: Self.isOlder)
+        }
+        return latest.sorted(by: Self.isNewer)
+    }
+
     /// Reads every record of a release, accepting both the current and the legacy shape.
     private func records(forReleaseAlias alias: String) -> [PlaybackProgress] {
         guard let data = defaults.value.data(forKey: Self.storageKey(forReleaseAlias: alias)) else {
             return []
         }
+        return Self.decodeRecords(from: data)
+    }
+
+    /// Decodes one stored slot, accepting both the current and the legacy shape.
+    ///
+    /// Before per-episode progress the key held one object; it becomes the only record of
+    /// the release. Anything else — junk, an array of numbers, a wrong shape — reads as no
+    /// records at all.
+    private static func decodeRecords(from data: Data) -> [PlaybackProgress] {
         if let records = try? JSONDecoder().decode([PlaybackProgress].self, from: data) {
             return records
         }
-        // Before per-episode progress the key held one object; treat it as the only record.
         if let single = try? JSONDecoder().decode(PlaybackProgress.self, from: data) {
             return [single]
         }
         return []
+    }
+
+    /// Bridges a `UserDefaults` snapshot value to `Data`.
+    ///
+    /// `dictionaryRepresentation()` bridges stored `Data` values either as `Data` or as
+    /// `NSData`, depending on the platform, so both are accepted.
+    private static func data(from value: Any) -> Data? {
+        if let data = value as? Data {
+            return data
+        }
+        if let data = value as? NSData {
+            return data as Data
+        }
+        return nil
     }
 
     /// Orders records from the least to the most recent.
@@ -122,5 +204,10 @@ public final class PlaybackProgressStore: PlaybackProgressStoring {
             return lhs.updatedAt < rhs.updatedAt
         }
         return lhs.position < rhs.position
+    }
+
+    /// Orders records from the most to the least recent.
+    private static func isNewer(_ lhs: PlaybackProgress, _ rhs: PlaybackProgress) -> Bool {
+        isOlder(rhs, lhs)
     }
 }

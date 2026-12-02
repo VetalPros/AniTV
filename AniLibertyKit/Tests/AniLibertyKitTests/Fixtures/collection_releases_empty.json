@@ -1,0 +1,17 @@
+{
+  "_provenance": "SYNTHESIZED empty page of GET /accounts/users/me/collections/releases, built from the OpenAPI pagination schema on 2026-12-02. No authenticated request was ever made.",
+  "data": [],
+  "meta": {
+    "pagination": {
+      "total": 0,
+      "count": 0,
+      "per_page": 15,
+      "current_page": 1,
+      "total_pages": 0,
+      "links": {
+        "previous": null,
+        "next": null
+      }
+    }
+  }
+}

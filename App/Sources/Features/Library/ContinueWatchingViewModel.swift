@@ -1,0 +1,173 @@
+import AniLibertyKit
+import Foundation
+import Observation
+import os
+
+/// «Продолжить просмотр»: the releases the viewer is in the middle of, newest first, one card per release.
+///
+/// This is the only rail of «Медиатека» that works without an account, because the positions live on the
+/// device (``PlaybackProgressStore``), not on the service. The store keeps a record by alias only, so the rail
+/// resolves the releases themselves through ``ReleaseAliasCache`` — at most four requests at once, cached for
+/// the next visit.
+///
+/// The model is owned by ``LibraryStore`` above the tabs (ADR 0028 §7), so a section switch repaints the last
+/// answer instead of starting over. Its request therefore runs in a task it owns, and a cancelled one returns
+/// to `.idle`, exactly like the «Главная» rails (see ``LatestReleasesViewModel``).
+@MainActor
+@Observable
+final class ContinueWatchingViewModel {
+    /// One card: the release and how much of its episode was watched.
+    struct Entry: Identifiable, Equatable {
+        let release: Release
+        /// Watched fraction of the episode in `0...1`, `nil` when the duration was never known.
+        let fraction: Double?
+
+        var id: Int {
+            release.id
+        }
+    }
+
+    enum State: Equatable {
+        case idle
+        case loading
+        case loaded([Entry])
+        case empty
+        /// The positions exist, but not one of their releases could be loaded. Retrying is the only way out.
+        case failed
+    }
+
+    /// How many releases the rail asks the store for: one screenful of a rail, walked left to right.
+    static let limit = 20
+
+    private static let logger = Logger(subsystem: "tv.anitv.client", category: "Library")
+
+    private(set) var state: State = .idle
+    /// When the rail was last brought up to date; feeds the hidden UI-test probe if one is ever added.
+    private(set) var updatedAt: Date?
+
+    @ObservationIgnored private let client: AniLibertyClient
+    @ObservationIgnored private let progressStore: PlaybackProgressStoring
+    @ObservationIgnored private let cache: ReleaseAliasCache
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
+
+    init(
+        client: AniLibertyClient = AniLibertyClient(),
+        progressStore: PlaybackProgressStoring = PlaybackProgressStore(),
+        cache: ReleaseAliasCache = ReleaseAliasCache()
+    ) {
+        self.client = client
+        self.progressStore = progressStore
+        self.cache = cache
+    }
+
+    var entries: [Entry] {
+        if case let .loaded(entries) = state {
+            return entries
+        }
+        return []
+    }
+
+    /// Whether the rail has cards to draw.
+    var hasContent: Bool {
+        !entries.isEmpty
+    }
+
+    /// Whether the model has no answer yet; a `.failed` model is settled, it just has nothing to draw.
+    var isPending: Bool {
+        switch state {
+        case .idle, .loading: true
+        case .loaded, .empty, .failed: false
+        }
+    }
+
+    /// Loads the rail the first time. A later visit is handled by ``refresh()``.
+    func loadIfNeeded() {
+        guard isPending, task == nil else {
+            return
+        }
+        start(showSpinner: true)
+    }
+
+    /// Reads the history again without hiding what is on screen.
+    ///
+    /// The section is revisited after playback, which is exactly when a position changed, so this is the
+    /// normal path, not the exception. `.idle` has nothing to keep and starts with the spinner.
+    func refresh() {
+        guard task == nil else {
+            return
+        }
+        start(showSpinner: isPending)
+    }
+
+    /// Drops the current answer and starts over; the retry action of the failed rail.
+    func reload() {
+        start(showSpinner: true)
+    }
+
+    private func start(showSpinner: Bool) {
+        generation += 1
+        let current = generation
+        task?.cancel()
+        if showSpinner {
+            state = .loading
+        }
+        task = Task { [weak self] in
+            guard let self else {
+                return
+            }
+            await load()
+            finish(current)
+        }
+    }
+
+    /// Clears the bookkeeping of a finished load, and rescues a load that never produced a result.
+    ///
+    /// The generation check keeps a replaced load from clearing its successor's task.
+    private func finish(_ current: Int) {
+        guard generation == current else {
+            return
+        }
+        task = nil
+        if case .loading = state {
+            state = .idle
+        }
+    }
+
+    private func load() async {
+        let records = await progressStore.recentResumableProgress(limit: Self.limit)
+        guard !Task.isCancelled else {
+            return
+        }
+        guard !records.isEmpty else {
+            updatedAt = .now
+            state = .empty
+            return
+        }
+
+        let releases = await cache.resolve(records.map(\.releaseAlias), using: client)
+        guard !Task.isCancelled else {
+            return
+        }
+
+        let entries = records.compactMap { record -> Entry? in
+            guard let release = releases[record.releaseAlias] else {
+                return nil
+            }
+            return Entry(release: release, fraction: Self.fraction(of: record))
+        }
+        updatedAt = .now
+        // A position whose release cannot be loaded leaves nothing to draw; saying "your library is empty"
+        // over a store that is not would hide the failure, so the rail asks for a retry instead.
+        state = entries.isEmpty ? .failed : .loaded(entries)
+        Self.logger.info("Loaded \(entries.count, privacy: .public) continue-watching cards")
+    }
+
+    /// Watched fraction of the record, `nil` when the episode's length is unknown.
+    private static func fraction(of record: PlaybackProgress) -> Double? {
+        guard let duration = record.duration, duration > 0 else {
+            return nil
+        }
+        return min(max(record.position / duration, 0), 1)
+    }
+}

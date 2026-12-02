@@ -64,6 +64,68 @@ struct PlaybackProgressTests {
         #expect(decoded.duration == original.duration)
     }
 
+    @Test("Coding round trip preserves the card metadata")
+    func codableRoundTripWithCardMetadata() throws {
+        let poster = URL(string: "https://aniliberty.top/storage/releases/posters/10306/poster.webp")
+        let original = PlaybackProgress(
+            releaseAlias: "magicalexplorer",
+            episodeID: UUID(),
+            position: 320.5,
+            duration: 1440,
+            updatedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            releaseTitle: "Магический исследователь",
+            posterURL: poster,
+            episodeOrdinal: 7
+        )
+
+        let encoded = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(PlaybackProgress.self, from: encoded)
+
+        #expect(decoded == original)
+        #expect(decoded.releaseTitle == "Магический исследователь")
+        #expect(decoded.posterURL == poster)
+        #expect(decoded.episodeOrdinal == 7)
+    }
+
+    @Test("A payload without the card metadata still decodes")
+    func legacyPayloadWithoutCardMetadata() throws {
+        // Exactly the shape the previous version of the kit wrote: five keys, no title,
+        // no poster and no episode ordinal.
+        let payload = try JSONEncoder().encode(
+            LegacyProgress(
+                releaseAlias: "mezametara-saikyou-soubi",
+                episodeID: UUID(),
+                position: 320.5,
+                duration: 1440,
+                updatedAt: Date(timeIntervalSince1970: 1_800_000_000)
+            )
+        )
+
+        let decoded = try JSONDecoder().decode(PlaybackProgress.self, from: payload)
+
+        #expect(decoded.releaseAlias == "mezametara-saikyou-soubi")
+        #expect(decoded.position == 320.5)
+        #expect(decoded.duration == 1440)
+        #expect(decoded.releaseTitle == nil)
+        #expect(decoded.posterURL == nil)
+        #expect(decoded.episodeOrdinal == nil)
+        #expect(decoded.isResumable)
+    }
+
+    @Test("The card metadata defaults to nil so old call sites keep compiling")
+    func cardMetadataDefaults() {
+        let progress = PlaybackProgress(
+            releaseAlias: "mezametara-saikyou-soubi",
+            episodeID: UUID(),
+            position: 320,
+            duration: 1440
+        )
+
+        #expect(progress.releaseTitle == nil)
+        #expect(progress.posterURL == nil)
+        #expect(progress.episodeOrdinal == nil)
+    }
+
     private static func progress(position: Double, duration: Double?) -> PlaybackProgress {
         PlaybackProgress(
             releaseAlias: "mezametara-saikyou-soubi",
@@ -73,4 +135,13 @@ struct PlaybackProgressTests {
             updatedAt: Date(timeIntervalSince1970: 1_800_000_000)
         )
     }
+}
+
+/// The five-key payload the kit wrote before the card metadata existed.
+private struct LegacyProgress: Encodable {
+    let releaseAlias: String
+    let episodeID: UUID
+    let position: Double
+    let duration: Double?
+    let updatedAt: Date
 }

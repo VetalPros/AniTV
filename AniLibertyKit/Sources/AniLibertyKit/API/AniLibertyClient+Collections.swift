@@ -6,6 +6,51 @@ import Foundation
 /// the same clean session, the same `Bearer` header and the same
 /// ``AniLibertyError/httpStatus(_:)`` mapping for 401/403.
 public extension AniLibertyClient {
+    /// Fetches one page of the releases in one of the user's collections.
+    ///
+    /// `GET /accounts/users/me/collections/releases` returns the same
+    /// `data`/`meta.pagination` envelope as the catalogue and the favourites list — each
+    /// element is a ``Release`` with its genres and episodes — so ``CatalogPage`` is reused
+    /// and the pagination needs no second decoder. `type_of_collection` is **required** by
+    /// the schema and must be one of the five ``CollectionType`` raw values.
+    ///
+    /// `page` and `limit` are clamped like the catalogue's: the service rejects a page size
+    /// above ``CatalogPage/maximumLimit`` with HTTP 422, and a screen must not fail because
+    /// a slider went too far. No retry is attempted; an expired session answers
+    /// ``AniLibertyError/httpStatus(_:)`` with 401/403 exactly like the favourites calls.
+    ///
+    /// - Parameters:
+    ///   - collection: Collection to list.
+    ///   - token: Session token.
+    ///   - page: One-based page number; values below 1 become 1.
+    ///   - limit: Page size; clamped into `1...CatalogPage.maximumLimit`.
+    /// - Returns: The releases of this page with their pagination.
+    /// - Throws: `AniLibertyError` mapped from the failure that occurred.
+    func collectionReleases(
+        _ collection: CollectionType,
+        token: String,
+        page: Int = 1,
+        limit: Int = CatalogPage.defaultLimit
+    ) async throws -> CatalogPage {
+        let safePage = max(1, page)
+        let safeLimit = min(max(1, limit), CatalogPage.maximumLimit)
+        let request = try makeRequest(
+            path: "\(ServiceURL.apiPrefix)/accounts/users/me/collections/releases",
+            method: "GET",
+            query: [
+                URLQueryItem(name: "type_of_collection", value: collection.rawValue),
+                URLQueryItem(name: "page", value: String(safePage)),
+                URLQueryItem(name: "limit", value: String(safeLimit)),
+            ],
+            token: token
+        )
+        let (data, status) = try await perform(request, over: accountTransport)
+        guard (200 ..< 300).contains(status) else {
+            throw AniLibertyError.httpStatus(status)
+        }
+        return try decode(CatalogPage.self, from: data)
+    }
+
     /// Fetches every release the user has placed into a collection.
     ///
     /// `GET /accounts/users/me/collections/ids` answers the same positional pairs as the

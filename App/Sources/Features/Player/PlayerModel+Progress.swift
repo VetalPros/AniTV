@@ -38,13 +38,20 @@ extension PlayerModel {
     }
 
     /// Record of `playhead` for this episode, or `nil` when there is no position worth storing.
+    ///
+    /// The release's title, poster and the episode's ordinal travel with the position, so a stored record
+    /// describes itself: a consumer that cannot reach the service still knows what the episode was. A record
+    /// written by an older build carries `nil` for all three and still decodes.
     func progress(at playhead: Double) -> PlaybackProgress? {
         guard playhead.isFinite, playhead > 0 else { return nil }
         return PlaybackProgress(
             releaseAlias: request.releaseAlias,
             episodeID: request.episode.id,
             position: playhead,
-            duration: itemDuration()
+            duration: itemDuration(),
+            releaseTitle: request.releaseTitle,
+            posterURL: request.info?.posterURL,
+            episodeOrdinal: request.episode.ordinal
         )
     }
 

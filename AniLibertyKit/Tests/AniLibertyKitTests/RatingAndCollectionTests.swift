@@ -179,6 +179,83 @@ struct RatingAndCollectionTests {
         #expect(request.body == nil)
     }
 
+    @Test("Collection releases decode into the catalogue page")
+    func collectionReleasesDecoding() async throws {
+        // SYNTHESIZED fixture: see Fixtures/README.md — no account exists to record one.
+        let transport = try StubTransport.serving(Fixtures.collectionReleases())
+        let client = AniLibertyClient(transport: transport, accountTransport: transport)
+
+        let page = try await client.collectionReleases(.watching, token: Self.token, page: 1, limit: 2)
+
+        let request = try #require(await transport.recorded.first)
+        #expect(
+            request.url?.path(percentEncoded: false)
+                == "/api/v1/accounts/users/me/collections/releases"
+        )
+        #expect(request.method == "GET")
+        #expect(request.authorization == "Bearer \(Self.token)")
+        #expect(request.body == nil)
+        let query = try #require(request.url?.query(percentEncoded: false))
+        #expect(query.contains("type_of_collection=WATCHING"))
+        #expect(query.contains("page=1"))
+        #expect(query.contains("limit=2"))
+
+        #expect(page.total == 2)
+        #expect(page.releases.count == 2)
+        #expect(page.perPage == 2)
+        #expect(page.currentPage == 1)
+        #expect(page.hasNextPage == false)
+        #expect(page.releases.first?.alias == "magicalexplorer")
+        // The envelope carries episodes; the release decoder sorts them by ordinal.
+        let episodes = try #require(page.releases.first?.episodes)
+        #expect(episodes.map(\.ordinal) == [1, 2])
+        #expect(episodes.first?.hls1080 != nil)
+    }
+
+    @Test("Collection releases are clamped and send the enum raw value")
+    func collectionReleasesClamping() async throws {
+        for type in CollectionType.allCases {
+            let transport = try StubTransport.serving(Fixtures.collectionReleasesEmpty())
+            let client = AniLibertyClient(transport: transport, accountTransport: transport)
+
+            _ = try await client.collectionReleases(type, token: Self.token, page: 0, limit: 500)
+
+            let request = try #require(await transport.recorded.first)
+            let query = try #require(request.url?.query(percentEncoded: false))
+            #expect(query.contains("type_of_collection=\(type.rawValue)"))
+            #expect(query.contains("page=1"))
+            #expect(query.contains("limit=50"))
+        }
+    }
+
+    @Test("An empty collection page decodes to an empty page, not an error")
+    func collectionReleasesEmpty() async throws {
+        let transport = try StubTransport.serving(Fixtures.collectionReleasesEmpty())
+        let client = AniLibertyClient(transport: transport, accountTransport: transport)
+
+        let page = try await client.collectionReleases(.planned, token: Self.token)
+
+        #expect(page.releases.isEmpty)
+        #expect(page.total == 0)
+        #expect(page.currentPage == 1)
+        #expect(page.hasNextPage == false)
+    }
+
+    @Test("Collection releases map an expired session to the HTTP status")
+    func collectionReleasesAuthorizationErrors() async throws {
+        for status in [401, 403] {
+            let transport = StubTransport.serving(
+                Data(#"{"message":"This action is unauthorized."}"#.utf8),
+                status: status
+            )
+            let client = AniLibertyClient(transport: transport, accountTransport: transport)
+
+            await #expect(throws: AniLibertyError.httpStatus(status)) {
+                _ = try await client.collectionReleases(.watching, token: Self.token)
+            }
+        }
+    }
+
     @Test("One membership is looked up by release id")
     func singleCollectionMembership() async throws {
         let transport = try StubTransport.serving(Fixtures.collectionMemberships())

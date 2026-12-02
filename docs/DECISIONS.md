@@ -2666,3 +2666,43 @@ below the info card's 229, so the crew tab can no longer be the tallest one. The
   card's; 174 Kit tests, build, `swiftformat` and `swiftlint --strict` green. Still not verified: the television
   (overscan, the 1.05 growth at ten feet) and Reduce Motion, where the growth is a plain animation we do not
   switch off.
+
+
+---
+
+## 0071 — «Медиатека» is built on the local history and the account's own lists (2026-12-02)
+
+**Context.** The owner asked for a library section with «Продолжить просмотр», «Избранное» and a rail per
+collection, formatted 1:1 like «Главная». The service publishes everything but the history: `favorites/releases`
+and `collections/releases?type_of_collection=` both answer `{data: [Release + genres + episodes], meta}` pages
+(verified against the public OpenAPI document). `/views/history`, however, is empty for this app — the player
+writes progress into `UserDefaults` only and never posts `views/timecodes`, so a server-side history would show
+nothing until the sync exists.
+
+**Decision.** «Продолжить просмотр» comes from `PlaybackProgressStore`, not from the service, and therefore works
+signed out — as the owner put it, the same behaviour as the Android TV client. `PlaybackProgress` gained three
+optional fields (`releaseTitle`, `posterURL`, `episodeOrdinal`) so a stored record describes itself; a record from
+an older build decodes with `nil` and still gets its bar. The screen is `HomeRail` verbatim — same posters, one
+caption panel under the row, the viewer's poster scale, the same `ReleaseRoute` — with one additive parameter
+(`progress: [Int: Double]`) that draws a thin bar on the cards of the history rail and changes nothing on the
+other rails. Favourites and the five collections page like «Самое актуальное» (focus within five cards of the
+end fetches the next page); an empty collection rail is not drawn at all; an account with nothing shows one
+«Медиатека пуста» state; a failed rail keeps its error to itself. Section order and titles: «Смотрю», «В планах»,
+«Просмотрено», «Отложено», «Брошено».
+
+**Consequences.**
+
+- `AniLibertyKit` gained `collectionReleases(_:token:page:limit:)` (favourites already existed) and
+  `recentProgress` / `recentResumableProgress` on the store, which read the domain's snapshot once instead of per
+  key; the resumable filter runs before the limit, so a title watched to the end does not empty the rail.
+- The player now writes the title, the poster and the episode ordinal with the position, which is what lets a
+  history card be drawn without a request per title; a record written before this change resolves its release by
+  alias instead (at most four requests at a time, twelve aliases cached).
+- Fixtures for the two account endpoints are synthesised from the schema — no authenticated response has been
+  recorded — so the live shapes stay `unverified` in `docs/api-notes.md` until the next signed-in run.
+- The next step, by the owner's decision, is the progress-sync spike: `views/timecodes` writes, `views/history`
+  reads, batched and best effort, with the newer `updated_at` winning.
+- Verified in the simulator: `LibraryUITests` both states (signed out: three seeded cards with 63 %, 21 %, 83 %;
+  signed in: favourites and two non-empty collections), navigation, home and resume regressions; 187 Kit tests,
+  build, `swiftformat` and `swiftlint --strict` clean. Not verified: the television, the focus feel on the rails,
+  a failed-rail network and the empty state with an account.

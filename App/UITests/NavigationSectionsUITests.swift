@@ -15,6 +15,7 @@ final class NavigationSectionsUITests: XCTestCase {
             ("search", ["catalog.searchField"]),
             ("catalog", ["catalog.genreChip"]),
             ("schedule", ["schedule.screen"]),
+            ("library", ["library.screen"]),
             ("settings", ["settings.screen"]),
         ]
 

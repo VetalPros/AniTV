@@ -249,6 +249,20 @@ struct AccountTests {
         #expect(query.contains("limit=50"))
     }
 
+    @Test("An empty favourites page decodes to an empty page, not an error")
+    func favoritesEmpty() async throws {
+        // SYNTHESIZED fixture: the zero-total pagination from the OpenAPI schema.
+        let transport = try StubTransport.serving(Fixtures.favoritesReleasesEmpty())
+        let client = AniLibertyClient(transport: transport, accountTransport: transport)
+
+        let page = try await client.favorites(token: Self.token)
+
+        #expect(page.releases.isEmpty)
+        #expect(page.total == 0)
+        #expect(page.currentPage == 1)
+        #expect(page.hasNextPage == false)
+    }
+
     @Test("Favourite identifiers decode from a plain JSON array")
     func favoriteIDs() async throws {
         // Schema-shaped payload: nobody has captured a live authenticated response yet.

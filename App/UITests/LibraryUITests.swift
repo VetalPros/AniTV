@@ -1,0 +1,197 @@
+import XCTest
+
+/// Proves the two states of «Медиатека» that the owner asked for: a signed-out TV sees the local
+/// «Продолжить просмотр» history and nothing else, and a paired one sees the account rails beside it.
+///
+/// The history fixtures are written by the app itself under `-uiTestingSeedProgress` (``LibraryProgressSeed``):
+/// three records whose releases exist on the service, so the rail's alias lookups resolve and the cards carry
+/// a deterministic progress bar. The account half is honest about the simulator: a TV without a session, or
+/// an account with no favourites and no collection, has nothing to check and the test skips instead of
+/// asserting a state it invented.
+final class LibraryUITests: XCTestCase {
+    private let loadTimeout: TimeInterval = 60
+    /// Waiting for the account rails is a network round trip per rail; the first launch of a simulator is slow.
+    private let accountTimeout: TimeInterval = 45
+
+    private let screenIdentifier = "library.screen"
+    private let continueRailIdentifier = "library.rail.continue"
+    private let continueCardIdentifier = "library.continueCard"
+    private let favoritesRailIdentifier = "library.rail.favorites"
+    private let emptyIdentifier = "library.empty"
+
+    /// Every rail of the five collections, in the owner's order, with the card identifier of its rail.
+    private let collectionRails = [
+        (rail: "library.rail.collection.watching", card: "library.collectionCard.watching"),
+        (rail: "library.rail.collection.planned", card: "library.collectionCard.planned"),
+        (rail: "library.rail.collection.watched", card: "library.collectionCard.watched"),
+        (rail: "library.rail.collection.postponed", card: "library.collectionCard.postponed"),
+        (rail: "library.rail.collection.abandoned", card: "library.collectionCard.abandoned"),
+    ]
+
+    // MARK: Signed out
+
+    /// Without an account the section is the local history and nothing else: no empty strips, no sign-in nudge.
+    @MainActor
+    func testSignedOutLibraryShowsOnlyTheHistoryRail() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = UITestLaunchArguments.opening(section: "library")
+            + [UITestLaunchArguments.signedOut, UITestLaunchArguments.seedProgress]
+        app.launch()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)[screenIdentifier].firstMatch.waitForExistence(timeout: loadTimeout),
+            "«Медиатека» never came up"
+        )
+
+        let rail = app.descendants(matching: .any)[continueRailIdentifier].firstMatch
+        XCTAssertTrue(
+            rail.waitForExistence(timeout: loadTimeout),
+            "The «Продолжить просмотр» rail never appeared: \(app.debugDescription)"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["\(continueRailIdentifier).title"].firstMatch.exists,
+            "The rail has no title above its posters"
+        )
+
+        let cards = app.descendants(matching: .any).matching(identifier: continueCardIdentifier)
+        XCTAssertTrue(
+            cards.firstMatch.waitForExistence(timeout: loadTimeout),
+            "The «Продолжить просмотр» rail shows no cards"
+        )
+        // Three fixtures were seeded; a card whose release the service no longer knows is dropped, so this is
+        // the honest lower bound rather than an exact count of what the rail holds.
+        XCTAssertGreaterThanOrEqual(cards.count, 3, "The seeded history did not produce three cards")
+
+        // The bar is drawn only where a fraction exists, and the card reports that fraction as its value; a
+        // card without one has an empty value. 900/1440, 300/1400 and 1200/1450 all reach this channel.
+        let values = (0 ..< cards.count).compactMap { cards.element(boundBy: $0).value as? String }
+        XCTAssertTrue(
+            values.contains { $0.hasSuffix("%") },
+            "No card reported a watched fraction, so no progress bar was drawn: \(values)"
+        )
+        print("Library history — cards: \(cards.count), values: \(values)")
+
+        XCTAssertFalse(
+            app.descendants(matching: .any)[favoritesRailIdentifier].firstMatch.exists,
+            "A signed-out viewer got a favourites rail"
+        )
+        for collection in collectionRails {
+            XCTAssertFalse(
+                app.descendants(matching: .any)[collection.rail].firstMatch.exists,
+                "A signed-out viewer got the \(collection.rail) rail"
+            )
+        }
+        XCTAssertFalse(
+            app.descendants(matching: .any)[emptyIdentifier].firstMatch.exists,
+            "The section is not empty, yet it drew the empty screen"
+        )
+
+        // The panel starts expanded with focus on the section row; one press out of it collapses the panel,
+        // which is the state a viewer reads the rail in, and the frame the report shows.
+        XCUIRemote.shared.press(.right)
+        Thread.sleep(forTimeInterval: 1.5)
+        attach(app, named: "library-signed-out-history")
+
+        // A history card is a door to the same release screen the other sections push, on this section's own
+        // stack, and Back must return to the rail rather than to another section.
+        XCUIRemote.shared.press(.select)
+        let detail = app.descendants(matching: .any)["detail.screen"].firstMatch
+        XCTAssertTrue(
+            detail.waitForExistence(timeout: loadTimeout),
+            "Selecting a history card did not open the release screen"
+        )
+        attach(app, named: "library-detail-from-history")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(
+            UITestWait.forDisappearance(of: detail, timeout: 20),
+            "Back did not leave the release screen"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)[continueRailIdentifier].firstMatch.waitForExistence(timeout: 20),
+            "Back from the release did not return to «Медиатека»"
+        )
+    }
+
+    // MARK: Signed in
+
+    /// With a session the account rails join the history. The account's own content is unknown, so the test
+    /// proves the rails that exist carry cards, and skips when the TV has neither a session nor a collection.
+    @MainActor
+    func testSignedInLibraryShowsTheAccountRails() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = UITestLaunchArguments.opening(section: "library")
+            + [UITestLaunchArguments.seedProgress]
+        app.launch()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)[screenIdentifier].firstMatch.waitForExistence(timeout: loadTimeout),
+            "«Медиатека» never came up"
+        )
+
+        guard let signedIn = ShellNavigator.accountSignedIn(in: app) else {
+            throw XCTSkip("The panel header never reported whether this TV is paired")
+        }
+        guard signedIn else {
+            attach(app, named: "library-signed-out-history")
+            throw XCTSkip("The simulator holds no session, so the account rails cannot be checked")
+        }
+
+        // The history is local, so this part must hold for a paired TV too.
+        let history = app.descendants(matching: .any)[continueRailIdentifier].firstMatch
+        XCTAssertTrue(
+            history.waitForExistence(timeout: loadTimeout),
+            "A paired TV lost the «Продолжить просмотр» rail"
+        )
+
+        let favorites = app.descendants(matching: .any)[favoritesRailIdentifier].firstMatch
+        let collectionQueries = collectionRails.map { app.descendants(matching: .any)[$0.rail].firstMatch }
+        let foundAccountRail = UITestWait.until(accountTimeout) {
+            favorites.exists || collectionQueries.contains { $0.exists }
+        }
+        guard foundAccountRail else {
+            attach(app, named: "library-signed-in-empty-account")
+            throw XCTSkip(
+                "This account has no favourites and no collection, so there is no account rail to check"
+            )
+        }
+
+        if favorites.exists {
+            XCTAssertTrue(
+                app.descendants(matching: .any).matching(identifier: "library.favoriteCard").firstMatch
+                    .waitForExistence(timeout: loadTimeout),
+                "The favourites rail appeared without a single card"
+            )
+        }
+        for (index, collection) in collectionRails.enumerated() where collectionQueries[index].exists {
+            XCTAssertTrue(
+                app.descendants(matching: .any).matching(identifier: collection.card).firstMatch
+                    .waitForExistence(timeout: loadTimeout),
+                "The rail \(collection.rail) appeared without a single card"
+            )
+        }
+
+        // What this account actually has, so the run itself records which rails the frames below are of.
+        print("Library rails — favourites: \(favorites.exists), collections: \(collectionQueries.map(\.exists))")
+
+        XCUIRemote.shared.press(.right)
+        Thread.sleep(forTimeInterval: 1.5)
+        attach(app, named: "library-signed-in-rails")
+
+        // The collection rails sit below the fold; walking down repaints and scrolls the page to them.
+        for _ in 0 ..< 3 {
+            XCUIRemote.shared.press(.down)
+            Thread.sleep(forTimeInterval: 1.2)
+        }
+        attach(app, named: "library-signed-in-lower-rails")
+    }
+
+    @MainActor
+    private func attach(_ app: XCUIApplication, named name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

@@ -5,14 +5,16 @@ import SwiftUI
 /// as the panel's own header (ADR 0032).
 ///
 /// The panel, its collapse-on-leave behaviour, its focus handling and its glass are the platform's; this
-/// type owns which section is selected, the header's account read, and the profile cover. «Медиатека»
-/// joins when the favourites and continue-watching screens exist — a dead row is worse than a missing one.
+/// type owns which section is selected, the header's account read, and the profile cover. «Медиатека» sits
+/// between «Расписание» and «Настройки»: what the viewer is watching, kept and filed, is content rather than
+/// configuration, so it stays above the settings row.
 struct RootShellView: View {
     private enum Section: Hashable {
         case search
         case home
         case catalog
         case schedule
+        case library
         case settings
     }
 
@@ -23,6 +25,8 @@ struct RootShellView: View {
     /// The «Главная» rails live above the tabs, so a section switch repaints what was already loaded
     /// instead of refetching behind a spinner (ADR 0028 §7, `HomeStore`).
     @State private var home = HomeStore()
+    /// «Медиатека»'s rails live here for the same reason (`LibraryStore`).
+    @State private var library = LibraryStore()
     /// «Расписание»'s week lives here for the same reason, and its own episode-range cache with it.
     @State private var schedule = ScheduleViewModel()
     @State private var account = SidebarProfileModel()
@@ -31,13 +35,14 @@ struct RootShellView: View {
     @State private var showsProfile = RootShellView.startsOnProfile
 
     /// Section to open on launch. Production always starts on «Главная»; a UI test may ask for another
-    /// one with `-uiTestingSection <search|home|catalog|schedule|profile|settings>` so it can capture every
-    /// screen without walking the focus engine into the panel. `profile` opens the cover instead of a tab.
+    /// one with `-uiTestingSection <search|home|catalog|schedule|library|profile|settings>` so it can capture
+    /// every screen without walking the focus engine into the panel. `profile` opens the cover instead of a tab.
     private static var initialSection: Section {
         switch requestedSection {
         case "search": .search
         case "catalog": .catalog
         case "schedule": .schedule
+        case "library": .library
         case "settings": .settings
         default: .home
         }
@@ -82,6 +87,10 @@ struct RootShellView: View {
                 ScheduleView(store: schedule, path: $navigation.schedule)
             }
 
+            Tab("nav.library", systemImage: "rectangle.stack", value: Section.library) {
+                LibraryView(store: library, path: $navigation.library)
+            }
+
             Tab("nav.settings", systemImage: "gearshape", value: Section.settings) {
                 SettingsView()
             }
@@ -93,12 +102,14 @@ struct RootShellView: View {
         .fullScreenCover(isPresented: $showsProfile) {
             ProfileView(path: $navigation.profile)
                 // Signing in or out happens inside the cover, and the header is the only place that shows
-                // the result, so the account is re-read when the cover goes away. The home rails are asked
-                // again too: the cover does not unload «Главная», but the favourites belong to that account.
+                // the result, so the account is re-read when the cover goes away. The home and library rails
+                // are asked again too: the cover does not unload those sections, but the favourites and the
+                // collections belong to that account.
                 .onDisappear {
                     Task {
                         await account.reload()
                         home.sessionMayHaveChanged()
+                        library.sessionMayHaveChanged()
                     }
                 }
         }

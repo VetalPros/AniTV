@@ -25,6 +25,20 @@ public protocol PlaybackProgressStoring: Sendable {
     /// - Returns: The record of that episode, or `nil` when it was never played.
     func progress(forReleaseAlias alias: String, episodeID: UUID) async -> PlaybackProgress?
 
+    /// Latest record of every release, newest first, at most `limit` entries.
+    ///
+    /// - Parameter limit: Maximum number of releases to return.
+    /// - Returns: One record per release with stored progress, or `[]` when the store
+    ///   cannot enumerate its contents.
+    func recentProgress(limit: Int) async -> [PlaybackProgress]
+
+    /// Latest **resumable** record of every release, newest first, at most `limit` entries.
+    ///
+    /// - Parameter limit: Maximum number of releases to return.
+    /// - Returns: One record per release whose episode is worth resuming, or `[]` when the
+    ///   store cannot enumerate its contents.
+    func recentResumableProgress(limit: Int) async -> [PlaybackProgress]
+
     /// Stores a progress value, replacing the previous record of the same episode.
     ///
     /// Records of other episodes of the same release are kept.
@@ -51,6 +65,26 @@ public extension PlaybackProgressStoring {
             return nil
         }
         return progress
+    }
+
+    /// Default implementation for stores that cannot enumerate their contents.
+    ///
+    /// A request-scoped fake only knows the releases it was asked about, so it reports no
+    /// list at all rather than inventing one. ``PlaybackProgressStore`` overrides this with
+    /// a real listing of its persistence domain.
+    ///
+    /// - Parameter limit: Maximum number of releases to return.
+    /// - Returns: An empty list.
+    func recentProgress(limit _: Int) async -> [PlaybackProgress] {
+        []
+    }
+
+    /// Default implementation for stores that cannot enumerate their contents.
+    ///
+    /// - Parameter limit: Maximum number of releases to return.
+    /// - Returns: An empty list.
+    func recentResumableProgress(limit _: Int) async -> [PlaybackProgress] {
+        []
     }
 
     /// Progress of a release, but only when it is worth resuming.

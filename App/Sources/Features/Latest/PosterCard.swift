@@ -88,6 +88,11 @@ struct PosterCard: View {
     /// «Главная» hides it: a rail there has one caption panel for the focused card (``RailInfoPanel``), and a
     /// caption under every poster would repeat it dozens of times. The catalogue grid keeps it.
     var showsCaption = true
+    /// Watched fraction of this card's episode, or `nil` when the card has no history behind it.
+    ///
+    /// Only «Продолжить просмотр» passes a value: it draws a thin bar along the foot of the poster and reports
+    /// the same number as the card's accessibility value. Every other card passes nothing and keeps its shape.
+    var progressFraction: Double?
     /// Called when focus enters or leaves the card, so a rail can follow the viewer's attention.
     var onFocusChange: (Bool) -> Void = { _ in }
     /// External focus slot, set only when the enclosing rail wants to move focus to this card itself.
@@ -108,6 +113,7 @@ struct PosterCard: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(release.title). \(release.subtitle)"))
+        .accessibilityValue(Text(verbatim: progressValue))
         .accessibilityIdentifier(identifier)
         // One change signal for both owners: the card's own state, or the slot its rail handed down. Reading
         // the slot through the computed property keeps a single `onChange` instead of one per focus mode.
@@ -158,6 +164,9 @@ struct PosterCard: View {
             .overlay(alignment: .topLeading) {
                 badges.padding(style.badgeInset)
             }
+            .overlay(alignment: .bottom) {
+                progressBar
+            }
             .overlay {
                 focusRing
             }
@@ -175,6 +184,39 @@ struct PosterCard: View {
         if reduceMotion, isFocused {
             RoundedRectangle(cornerRadius: DesignTokens.cardCornerRadius, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.9), lineWidth: 3)
+        }
+    }
+
+    /// How much of the episode was watched, as the card's accessibility value.
+    ///
+    /// The bar itself is drawn inside a card that ignores its children, so this string is what VoiceOver reads
+    /// — and what a UI test can assert without measuring pixels.
+    private var progressValue: String {
+        guard let progressFraction else {
+            return ""
+        }
+        let fraction = min(max(progressFraction, 0), 1)
+        return "\(Int((fraction * 100).rounded()))%"
+    }
+
+    /// Watched fraction of a «Продолжить просмотр» card: a thin bar along the foot of the poster.
+    ///
+    /// Built only when a fraction arrives, so the other rails keep the poster's exact height and shape. The
+    /// bar sits under the badge overlay and before the clip, so its ends follow the card's corner radius.
+    @ViewBuilder
+    private var progressBar: some View {
+        if let progressFraction {
+            GeometryReader { container in
+                ZStack(alignment: .leading) {
+                    Rectangle()
+                        .fill(Color.black.opacity(0.55))
+                    Rectangle()
+                        .fill(Palette.accent)
+                        .frame(width: container.size.width * min(max(progressFraction, 0), 1))
+                }
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
         }
     }
 
