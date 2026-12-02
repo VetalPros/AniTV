@@ -38,7 +38,7 @@ import json, os, shutil, subprocess, sys
 
 shots, out = sys.argv[1], sys.argv[2]
 manifest = json.load(open(os.path.join(shots, "manifest.json"), encoding="utf-8"))
-wanted = {"01-home", "02-search", "03-catalog", "04-detail", "05-settings"}
+wanted = {"01-home", "02-search", "03-catalog", "04-detail", "05-settings", "06-library", "07-sections", "08-episodes"}
 written = []
 for entry in manifest[0]["attachments"]:
     name = entry["suggestedHumanReadableName"].split("_")[0]
