@@ -43,6 +43,7 @@ struct LibraryView: View {
             .accessibilityIdentifier(Self.screenIdentifier)
             .overlay(alignment: .topLeading) { requestsProbe }
             .overlay(alignment: .topLeading) { refreshesProbe }
+            .overlay(alignment: .topLeading) { sweepProbe }
             .navigationDestination(for: ReleaseRoute.self) { route in
                 ReleaseDetailView(route: route)
             }
@@ -73,6 +74,17 @@ struct LibraryView: View {
             LibraryProbeStamp(
                 identifier: LibraryProbe.requestsIdentifier,
                 value: String(store.metrics.requests)
+            )
+        }
+    }
+
+    /// Outcome of the fixture sweep's self-check, invisible and test-only (see ``LibraryProbe``).
+    @ViewBuilder
+    private var sweepProbe: some View {
+        if LibraryProbe.isEnabled() {
+            LibraryProbeStamp(
+                identifier: LibraryProbe.sweepIdentifier,
+                value: LibraryProgressSeed.sweepCheckValue
             )
         }
     }

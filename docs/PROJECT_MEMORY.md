@@ -804,6 +804,10 @@ the simulator — so both reported defects are closed against a real account, no
       crew rail inside, with the system transport and quality/audio menus intact (frames 02:25:24–02:25:46). The
       owner saw it and said no: the system sheet is back, the picture is dropped. The API facts stay in
       `docs/api-notes.md`; the code is reverted to `3d72170`.
+- [x] **UI-test fixtures no longer pass for history, 2026-12-02 (ADR 0074).** The seeded library wrote three
+      fabricated records into the app's own defaults and never removed them, so «Герб демонов — Серия 7» of a
+      five-episode release survived relaunches. Every launch now sweeps exactly those three episode identifiers,
+      and the caption drops «Серия N» when the release does not publish that episode — the percentage stays.
 - [x] **The history card names its episode, 2026-12-02 (ADR 0073).** The bar showed a share with no episode, so the
       caption panel now opens with «Серия 3 · 63 %», built from one integer the model computes and the bar and the
       accessibility value reuse; a record without an ordinal keeps only the percentage. Only the history rail is

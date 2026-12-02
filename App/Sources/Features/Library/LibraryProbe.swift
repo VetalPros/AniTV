@@ -17,6 +17,10 @@ enum LibraryProbe {
     /// Identifier whose value is the number of refresh cycles that did something.
     static let refreshesIdentifier = "library.refreshes"
 
+    /// Identifier whose value is the outcome of the fixture sweep's self-check (`2->1` when only a foreign
+    /// record on the same title survives, `2->0` if the sweep matched by alias).
+    static let sweepIdentifier = "library.fixtureSweep"
+
     /// Identifier of the caption probe under «Продолжить просмотр».
     ///
     /// The panel itself is `accessibilityHidden` — every card already carries the same words — so its text can

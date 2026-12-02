@@ -164,7 +164,7 @@ final class ContinueWatchingViewModel {
             guard let release = releases.releases[record.releaseAlias] else {
                 return nil
             }
-            return Entry(release: release, meta: Self.meta(of: record))
+            return Entry(release: release, meta: Self.meta(of: record, in: release))
         }
         updatedAt = .now
         // A position whose release cannot be loaded leaves nothing to draw; saying "your library is empty"
@@ -180,16 +180,21 @@ final class ContinueWatchingViewModel {
     /// The fraction is clamped once and rounded once, here: everything downstream — the bar's width, the number
     /// in the caption panel and the card's accessibility value — is this same integer.
     ///
-    /// - Parameter record: Stored position of one episode.
+    /// The episode number is kept only while `release` still publishes it (``Release/publishedOrdinal(_:)``):
+    /// the release is the authority on how many episodes exist, never the stored record.
+    ///
+    /// - Parameters:
+    ///   - record: Stored position of one episode.
+    ///   - release: Release the position belongs to, as the service returns it today.
     /// - Returns: The progress, or `nil` when the episode's length is unknown.
-    private static func meta(of record: PlaybackProgress) -> ContinueWatchingMeta? {
+    private static func meta(of record: PlaybackProgress, in release: Release) -> ContinueWatchingMeta? {
         guard let duration = record.duration, duration > 0 else {
             return nil
         }
         let fraction = min(max(record.position / duration, 0), 1)
         return ContinueWatchingMeta(
             percent: Int((fraction * 100).rounded()),
-            episodeOrdinal: record.episodeOrdinal
+            episodeOrdinal: release.publishedOrdinal(record.episodeOrdinal)
         )
     }
 }

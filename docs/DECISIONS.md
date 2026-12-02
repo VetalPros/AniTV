@@ -2767,3 +2767,32 @@ bare fraction map, which keeps the two values together by construction.
   neither word, and the percentage in the panel is built from the card's own value rather than a constant.
 - Not verified: the ordinal-less branch as a screen (every seeded record has an ordinal), the English rendering,
   and the television's large text.
+
+
+---
+
+## 0074 — Test fixtures are swept on every launch, and the caption refuses episodes a release does not have (2026-12-02)
+
+**Context.** The owner saw «Герб демонов — Серия 7 · 83 %» on a release that publishes five episodes. The store
+explained it: `-uiTestingSeedProgress` wrote three fabricated records (bleach 3, hunter-x-hunter 12, demons-crest 7,
+all with synthetic episode identifiers `A1000000-…`) into the app's **standard** defaults and never removed them, so
+they outlived every relaunch and read as real history next to a genuine record.
+
+**Decision.** Two defences, because the first alone leaves a visible lie possible. `LibraryProgressSeed.prepare()`
+runs on every launch: it always sweeps the three fixture identifiers from their three aliases — a record is kept
+unless its `episodeID` is one of the synthetic ones — and only a launch with the argument writes them back. Second,
+the caption shows «Серия N» only when the release actually publishes that episode (`Release.lastPublishedEpisodeOrdinal`
+from the release the rail already fetched, or the announced count, and no hiding at all when neither is known); the
+percentage and the bar stay either way. The value is filtered in the view model, before it reaches the card or the
+panel, so a stale record cannot name an impossible episode.
+
+**Consequences.**
+
+- The sweep reads three keys at every launch, in release builds too, and compares identifiers rather than titles —
+  real progress for the same releases, including another episode of the same title, is untouched
+  (`LibraryFixtureIsolationUITests` prints `2->1` for such a pair; a filter by alias would print `2->0`).
+- `LibraryFixtureIsolationUITests` also relaunches without the argument and asserts none of the three cards return.
+- The simulator was left clean: one real slot (`kanata-kara` from `DetailResumeUITests`), no fixtures.
+- Not verified: a second real record on the same alias in the store itself (the filter is proven on values in
+  memory, with the production predicate), the branch where a release has no episode list at all, and the
+  television.

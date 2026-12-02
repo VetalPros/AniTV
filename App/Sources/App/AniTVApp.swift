@@ -7,10 +7,11 @@ import SwiftUI
 /// playback resolution happen inside `AniLibertyKit`.
 @main
 struct AniTVApp: App {
-    /// UI-test fixtures are written before the first view exists, so «Медиатека» cannot read the progress
-    /// store ahead of them. Only a launch argument reaches the seed (``LibraryProgressSeed``).
+    /// The UI-test fixtures are swept — and written again only under a launch argument — before the first view
+    /// exists, so «Медиатека» reads one state or the other and never a half-applied one
+    /// (``LibraryProgressSeed``). A production launch only sweeps, so the fixtures cannot outlive the app.
     init() {
-        LibraryProgressSeed.applyIfAsked()
+        LibraryProgressSeed.prepare()
     }
 
     var body: some Scene {

@@ -10,7 +10,10 @@ import Foundation
 /// (`bleach`, `hunter-x-hunter`, `demons-crest`). The test asserts the cards and the progress bar, not the
 /// titles: those belong to the service and may be renamed without any code changing.
 ///
-/// Only a launch argument reaches this: a production launch never writes a position.
+/// **The fixtures are guests, not history.** They live in the app's real `UserDefaults` domain — that is the
+/// only domain the library reads — so every launch removes them again, with or without the argument: the sweep
+/// runs first and the writing second. The sweep matches on the fixture's own `episodeID`, never on the release
+/// alias, so a position a real session wrote for `bleach` (the service's own episode id) is left untouched.
 enum LibraryProgressSeed {
     /// Launch argument that writes the fixtures before the app starts.
     static let argument = "-uiTestingSeedProgress"
@@ -57,31 +60,112 @@ enum LibraryProgressSeed {
         ),
     ]
 
-    /// Writes the fixtures into the same domain ``PlaybackProgressStore`` reads, and nothing when the launch
-    /// argument is absent.
+    /// Episode every fixture must be told apart from when the sweep is checked: one a real session would have
+    /// written for the same title, with the service's own identifier.
+    private static let foreignEpisodeID = identifier("B1000000-0000-4000-8000-000000000001")
+
+    // MARK: Entry point
+
+    /// Cleans the fixture records a previous run left behind, then writes them again when the launch argument
+    /// is present.
+    ///
+    /// Called from ``AniTVApp/init()`` on every launch: a normal launch only sweeps, so the fixtures cannot
+    /// outlive the app (the report that started this: three seeded records showed up as the viewer's history).
     ///
     /// - Parameter arguments: Process arguments; injectable for tests.
-    static func applyIfAsked(arguments: [String] = ProcessInfo.processInfo.arguments) {
+    static func prepare(arguments: [String] = ProcessInfo.processInfo.arguments) {
+        sweepFixtures()
         guard arguments.contains(argument) else {
             return
         }
+        writeFixtures()
+    }
+
+    /// Whether `arguments` ask for the fixtures to be written.
+    ///
+    /// - Parameter arguments: Process arguments; injectable for tests.
+    /// - Returns: `true` when the seeding argument is present.
+    static func isRequested(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        arguments.contains(argument)
+    }
+
+    // MARK: Sweep
+
+    /// Removes the fixture records from the store, and nothing else.
+    ///
+    /// A title may legitimately have both a fixture and a real record: the fixture is dropped by its episode id
+    /// and the real position stays in the same slot. A slot that is left empty is removed rather than rewritten.
+    static func sweepFixtures() {
+        for alias in Set(fixtures.map(\.alias)) {
+            let key = PlaybackProgressStore.storageKey(forReleaseAlias: alias)
+            guard let data = UserDefaults.standard.data(forKey: key),
+                  let records = try? JSONDecoder().decode([PlaybackProgress].self, from: data)
+            else {
+                continue
+            }
+            let kept = kept(from: records)
+            guard kept.count != records.count else {
+                continue
+            }
+            if kept.isEmpty {
+                UserDefaults.standard.removeObject(forKey: key)
+            } else if let encoded = try? JSONEncoder().encode(kept) {
+                UserDefaults.standard.set(encoded, forKey: key)
+            }
+        }
+    }
+
+    /// The records a sweep keeps: every record whose episode is not one of the fixtures.
+    ///
+    /// - Parameter records: Records read from one release's slot.
+    /// - Returns: The records that do not belong to the fixtures.
+    static func kept(from records: [PlaybackProgress]) -> [PlaybackProgress] {
+        let ours = Set(fixtures.map(\.episodeID))
+        return records.filter { !ours.contains($0.episodeID) }
+    }
+
+    /// Self-check of ``kept(from:)`` for the hidden UI-test probe.
+    ///
+    /// The pair is one fixture and one record a real session would have written for the same title: only the
+    /// second may survive. A filter that matched by alias would answer `2->0`; matching by episode id answers
+    /// `2->1`. It runs on a value in memory, so checking it never touches the simulator's store.
+    static var sweepCheckValue: String {
+        guard let fixture = fixtures.first else {
+            return "-"
+        }
+        let foreign = PlaybackProgress(
+            releaseAlias: fixture.alias,
+            episodeID: foreignEpisodeID,
+            position: 120,
+            duration: fixture.duration
+        )
+        return "2->\(kept(from: [record(for: fixture), foreign]).count)"
+    }
+
+    // MARK: Writing
+
+    /// Writes the fixtures into the same domain ``PlaybackProgressStore`` reads.
+    private static func writeFixtures() {
         let now = Date()
         for fixture in fixtures {
-            let record = PlaybackProgress(
-                releaseAlias: fixture.alias,
-                episodeID: fixture.episodeID,
-                position: fixture.position,
-                duration: fixture.duration,
-                updatedAt: now.addingTimeInterval(-fixture.age),
-                releaseTitle: fixture.title,
-                posterURL: nil,
-                episodeOrdinal: fixture.ordinal
-            )
-            guard let data = try? JSONEncoder().encode([record]) else {
+            guard let data = try? JSONEncoder().encode([record(for: fixture, now: now)]) else {
                 continue
             }
             UserDefaults.standard.set(data, forKey: PlaybackProgressStore.storageKey(forReleaseAlias: fixture.alias))
         }
+    }
+
+    private static func record(for fixture: Fixture, now: Date = .now) -> PlaybackProgress {
+        PlaybackProgress(
+            releaseAlias: fixture.alias,
+            episodeID: fixture.episodeID,
+            position: fixture.position,
+            duration: fixture.duration,
+            updatedAt: now.addingTimeInterval(-fixture.age),
+            releaseTitle: fixture.title,
+            posterURL: nil,
+            episodeOrdinal: fixture.ordinal
+        )
     }
 
     /// A fixed UUID, so a rerun overwrites the same episode instead of adding a second record to it.

@@ -140,6 +140,50 @@ final class LibraryUITests: XCTestCase {
         )
     }
 
+    /// A stored position can outlive its episode. The seeded «Герб демонов» record names episode 7 while the
+    /// release publishes five, so the panel must keep the percentage and drop the number — the owner's report.
+    @MainActor
+    func testEpisodeNumberIsHiddenWhenTheReleasePublishesFewer() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = UITestLaunchArguments.opening(section: "library")
+            + [
+                UITestLaunchArguments.signedOut,
+                UITestLaunchArguments.seedProgress,
+                UITestLaunchArguments.homeProbe,
+            ]
+        app.launch()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)[continueRailIdentifier].firstMatch.waitForExistence(timeout: loadTimeout),
+            "«Медиатека» never showed its history rail"
+        )
+        let panel = app.descendants(matching: .any)["library.continue.infoText"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: loadTimeout), "The history rail exposes no caption probe")
+
+        // Walk right until the panel describes the seeded third card; the rail starts focused on the first.
+        var panelText = (panel.value as? String) ?? ""
+        for _ in 0 ..< 5 where !panelText.contains("Герб демонов") {
+            XCUIRemote.shared.press(.right)
+            _ = UITestWait.until(3) { ((panel.value as? String) ?? "").contains("Герб демонов") }
+            panelText = (panel.value as? String) ?? ""
+        }
+        print("Library impossibly-numbered panel — \(panelText)")
+        XCTAssertTrue(
+            panelText.contains("Герб демонов"),
+            "The rail never focused the seeded card: \(panelText)"
+        )
+        XCTAssertTrue(
+            panelText.contains("83 %"),
+            "The panel lost the watched percent: \(panelText)"
+        )
+        XCTAssertFalse(
+            panelText.contains("Серия 7"),
+            "The panel names an episode the release does not publish: \(panelText)"
+        )
+        attach(app, named: "library-impossible-episode")
+    }
+
     // MARK: Signed in
 
     /// With a session the account rails join the history. The account's own content is unknown, so the test
