@@ -21,7 +21,7 @@ final class DetailAndPlayerUITests: XCTestCase {
     func testDetailPanelPlaysAnEpisode() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         openFirstRelease(in: app)
 
         // The page itself has no episode block any more: «Смотреть» opens the panel, and the panel focuses
@@ -51,7 +51,7 @@ final class DetailAndPlayerUITests: XCTestCase {
     func testTransportBarQualityMenuSwitchesTheStream() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         openFirstRelease(in: app)
 
         // «Смотреть» opens the episode panel; «Продолжить» holds default focus when the release has saved

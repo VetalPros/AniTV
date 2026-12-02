@@ -24,7 +24,7 @@ final class DetailSectionsUITests: XCTestCase {
     func testStaffRelatedAndCollectionsAppear() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         openReleaseWithFranchise(in: app)
 
         XCTAssertTrue(

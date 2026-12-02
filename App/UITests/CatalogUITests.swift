@@ -10,7 +10,7 @@ final class CatalogUITests: XCTestCase {
     func testCatalogLoadsAndFiltersNarrowTheResult() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         openCatalog(in: app, mode: .catalog)
         attach(app, named: "catalog-grid")
@@ -64,7 +64,7 @@ final class CatalogUITests: XCTestCase {
     func testResetClearsTheFilter() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         openCatalog(in: app, mode: .catalog)
         let count = app.staticTexts["catalog.resultCount"]
@@ -94,7 +94,7 @@ final class CatalogUITests: XCTestCase {
     func testSearchTypingNarrowsTheCatalogue() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         openCatalog(in: app, mode: .search)
         let count = app.staticTexts["catalog.resultCount"]

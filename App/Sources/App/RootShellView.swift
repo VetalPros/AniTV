@@ -18,6 +18,8 @@ struct RootShellView: View {
         case settings
     }
 
+    @Environment(\.scenePhase) private var scenePhase
+
     @State private var selection: Section = RootShellView.initialSection
     /// Section paths live here, above the tabs, so a section keeps its stack when the tab is unloaded
     /// and reloaded (`ShellNavigationState`, ADR 0028 §7).
@@ -110,12 +112,25 @@ struct RootShellView: View {
                         await account.reload()
                         home.sessionMayHaveChanged()
                         library.sessionMayHaveChanged()
+                        // The only place signing in or out happens is inside this cover, so this is where the
+                        // sync layer learns about it: a new session resumes a queue that stopped on `403` and
+                        // merges the account's history, a removed one leaves the pending records alone.
+                        await ProgressSyncService.shared.accountMayHaveChanged(isSignedIn: account.isSignedIn)
                     }
                 }
         }
         .task {
             await account.reload()
             await resetSettingsIfAsked()
+            // Once per activation and never on a timer: the account's positions are merged into the local
+            // store before «Медиатека» is done loading, and the rail is told when something arrived.
+            await ProgressSyncService.shared.syncOnActivation()
+        }
+        // A television app is suspended and resumed, not relaunched: coming back is a second activation, and
+        // that is the only other moment the history is read.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await ProgressSyncService.shared.syncOnActivation() }
         }
         // «Медиатека» holds its own rails, and the screens that change them (a favourite, a collection, a
         // saved position) live in other sections or inside a pushed detail. The changes travel as the project's
@@ -134,10 +149,14 @@ struct RootShellView: View {
 
     /// Restores the playback switches and the poster size to their shipped defaults when a UI test asks for
     /// it. A test that changes a setting must not leave it for the next one.
+    ///
+    /// Progress syncing is one of those switches and ships on, so it is reset here too — a test that turns it
+    /// off to check the local history must not leave the next launch with the account frozen.
     private func resetSettingsIfAsked() async {
         guard ProcessInfo.processInfo.arguments.contains("-uiTestingResetSettings") else { return }
         await PlaybackSettingsStore().save(.defaults)
         await PosterScaleStore().save(.default)
+        ProgressSyncService.shared.setEnabled(ProgressSyncSettings.defaults.isEnabled)
     }
 }
 

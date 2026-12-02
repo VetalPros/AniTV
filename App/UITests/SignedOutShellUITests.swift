@@ -10,7 +10,7 @@ final class SignedOutShellUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [UITestLaunchArguments.signedOut]
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),

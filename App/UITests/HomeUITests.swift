@@ -14,7 +14,7 @@ final class HomeUITests: XCTestCase {
     func testLatestRailShowsReleaseCards() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         let rail = app.descendants(matching: .any)["home.rail.latest"].firstMatch
         XCTAssertTrue(rail.waitForExistence(timeout: loadTimeout), "The «Самое актуальное» rail never appeared")
@@ -33,7 +33,7 @@ final class HomeUITests: XCTestCase {
     func testFreshnessProbeIsAbsentWithoutTheLaunchArgument() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),
@@ -53,7 +53,7 @@ final class HomeUITests: XCTestCase {
     func testFavouritesRailFollowsTheAccount() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),
@@ -84,7 +84,7 @@ final class HomeUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [UITestLaunchArguments.signedOut]
-        app.launch()
+        app.launchForTesting()
 
         // The fresh rail has to be there, otherwise the assertion below would pass for the wrong reason.
         XCTAssertTrue(
@@ -104,7 +104,7 @@ final class HomeUITests: XCTestCase {
     func testReturningFromCatalogPaintsTheRailsWithoutTheSpinner() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         let rail = app.descendants(matching: .any)["home.rail.latest"].firstMatch
         XCTAssertTrue(rail.waitForExistence(timeout: loadTimeout), "The «Самое актуальное» rail never appeared")
@@ -134,7 +134,7 @@ final class HomeUITests: XCTestCase {
     func testExpectedTodayRailSitsBelowTheFavouritesRail() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),
@@ -191,7 +191,7 @@ final class HomeUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [homeProbe]
-        app.launch()
+        app.launchForTesting()
 
         let rail = app.descendants(matching: .any)["home.rail.latest"].firstMatch
         XCTAssertTrue(rail.waitForExistence(timeout: loadTimeout), "The «Самое актуальное» rail never appeared")
@@ -243,7 +243,7 @@ final class HomeUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [homeProbe]
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),
@@ -285,7 +285,7 @@ final class HomeUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [homeProbe]
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),

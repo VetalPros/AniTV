@@ -17,7 +17,7 @@ final class LibraryFixtureIsolationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = UITestLaunchArguments.opening(section: "library")
             + [UITestLaunchArguments.signedOut, UITestLaunchArguments.libraryProbe]
-        app.launch()
+        app.launchForTesting()
 
         let probe = app.descendants(matching: .any)["library.fixtureSweep"].firstMatch
         XCTAssertTrue(probe.waitForExistence(timeout: loadTimeout), "The fixture sweep exposes no probe")
@@ -85,7 +85,7 @@ final class LibraryFixtureIsolationUITests: XCTestCase {
         app.launchArguments = UITestLaunchArguments.opening(section: "library")
             + [UITestLaunchArguments.signedOut]
             + (seeded ? [UITestLaunchArguments.seedProgress] : [])
-        app.launch()
+        app.launchForTesting()
     }
 
     /// A card of «Продолжить просмотр» whose accessibility label starts with `prefix` — the release's title.

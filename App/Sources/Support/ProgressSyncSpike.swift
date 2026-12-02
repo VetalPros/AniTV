@@ -9,8 +9,8 @@ import Foundation
 /// status and answer in ``ProgressSyncSpikeReport``. It touches one episode of a release that has no progress
 /// on any episode, and deletes every record it wrote before it ends.
 ///
-/// Nothing here runs without the launch argument, and the player keeps writing progress locally only: this is
-/// an experiment, not the sync layer.
+/// Nothing here runs without the launch argument: this is the proof of the endpoints, not the sync layer the
+/// player uses (`ProgressSyncService` owns that).
 enum ProgressSyncSpike {
     /// Launch argument that runs the spike. No production launch passes it, so it never fires for a viewer.
     static let argument = "-uiTestingProgressSyncSpike"

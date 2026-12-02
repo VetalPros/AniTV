@@ -28,7 +28,7 @@ final class AutoRefreshUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = launchArguments
-        app.launch()
+        app.launchForTesting()
 
         let probe = element(identifier: "latest.updatedAt", in: app)
         XCTAssertTrue(probe.waitForExistence(timeout: screenTimeout), "The feed exposes no freshness probe")
@@ -64,7 +64,7 @@ final class AutoRefreshUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = launchArguments
-        app.launch()
+        app.launchForTesting()
 
         let cards = app.descendants(matching: .any).matching(identifier: "latest.posterCard")
         XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: screenTimeout), "The feed never loaded")
@@ -110,7 +110,7 @@ final class AutoRefreshUITests: XCTestCase {
             UITestLaunchArguments.staleAfter, "3600",
             UITestLaunchArguments.refreshProbe,
         ]
-        app.launch()
+        app.launchForTesting()
 
         let cards = app.descendants(matching: .any).matching(identifier: "latest.posterCard")
         XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: screenTimeout), "The feed never loaded")
@@ -152,7 +152,7 @@ final class AutoRefreshUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = launchArguments
-        app.launch()
+        app.launchForTesting()
 
         let rail = element(identifier: "home.rail.favorites", in: app)
         guard rail.waitForExistence(timeout: screenTimeout) else {

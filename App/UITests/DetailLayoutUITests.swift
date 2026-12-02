@@ -14,7 +14,7 @@ final class DetailLayoutUITests: XCTestCase {
     func testCaptureReleaseScreen() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         openFirstRelease(in: app)
 
         XCTAssertTrue(

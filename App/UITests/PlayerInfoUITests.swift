@@ -25,7 +25,7 @@ final class PlayerInfoUITests: XCTestCase {
     func testInfoPanelDescribesTheReleaseAndListsTheStaff() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         let facts = openReleaseWithStaff(in: app)
         print("PLAYER_INFO facts title=«\(facts.title)» staff=\(facts.staff.count)")
 

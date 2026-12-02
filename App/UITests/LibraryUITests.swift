@@ -41,7 +41,7 @@ final class LibraryUITests: XCTestCase {
                 UITestLaunchArguments.seedProgress,
                 UITestLaunchArguments.homeProbe,
             ]
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)[screenIdentifier].firstMatch.waitForExistence(timeout: loadTimeout),
@@ -152,7 +152,7 @@ final class LibraryUITests: XCTestCase {
                 UITestLaunchArguments.seedProgress,
                 UITestLaunchArguments.homeProbe,
             ]
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)[continueRailIdentifier].firstMatch.waitForExistence(timeout: loadTimeout),
@@ -184,6 +184,38 @@ final class LibraryUITests: XCTestCase {
         attach(app, named: "library-impossible-episode")
     }
 
+    /// The sync switch governs the account, not the television: with it off the section still draws the local
+    /// «Продолжить просмотр» rail from the device's own store. This is the half of the switch that must never
+    /// regress — a viewer who does not want an account still gets resume.
+    @MainActor
+    func testSyncOffStillShowsTheLocalHistoryRail() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = UITestLaunchArguments.opening(section: "library")
+            + [
+                UITestLaunchArguments.progressSyncOff,
+                UITestLaunchArguments.seedProgress,
+            ]
+        app.launchForTesting()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)[screenIdentifier].firstMatch.waitForExistence(timeout: loadTimeout),
+            "«Медиатека» never came up with syncing off"
+        )
+        let rail = app.descendants(matching: .any)[continueRailIdentifier].firstMatch
+        XCTAssertTrue(
+            rail.waitForExistence(timeout: loadTimeout),
+            "Turning syncing off removed the local history rail"
+        )
+        let cards = app.descendants(matching: .any).matching(identifier: continueCardIdentifier)
+        XCTAssertTrue(
+            cards.firstMatch.waitForExistence(timeout: loadTimeout),
+            "The local history rail shows no cards with syncing off"
+        )
+        XCTAssertGreaterThanOrEqual(cards.count, 3, "The seeded history did not produce three cards with syncing off")
+        attach(app, named: "library-sync-off-history")
+    }
+
     // MARK: Signed in
 
     /// With a session the account rails join the history. The account's own content is unknown, so the test
@@ -194,7 +226,7 @@ final class LibraryUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = UITestLaunchArguments.opening(section: "library")
             + [UITestLaunchArguments.seedProgress, UITestLaunchArguments.homeProbe]
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)[screenIdentifier].firstMatch.waitForExistence(timeout: loadTimeout),

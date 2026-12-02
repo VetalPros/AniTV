@@ -15,7 +15,7 @@ final class DetailSectionSpacingUITests: XCTestCase {
     func testFocusedCardsDoNotOverlapTheirNeighbours() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         openFirstRelease(in: app)
 
         XCTAssertTrue(

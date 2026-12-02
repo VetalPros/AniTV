@@ -29,7 +29,7 @@ final class ReadmeShotsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = [UITestLaunchArguments.resetSettings]
             + UITestLaunchArguments.hintLifetime(1)
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),

@@ -18,7 +18,7 @@ final class DetailRatingPersistenceUITests: XCTestCase {
     func testScoreSurvivesLeavingTheScreen() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         guard ShellNavigator.accountSignedIn(in: app) == true else {
             throw XCTSkip("The simulator has no account; the rating needs one.")

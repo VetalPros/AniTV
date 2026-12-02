@@ -13,7 +13,7 @@ final class NavigationShellUITests: XCTestCase {
     func testFocusLeavesTheSidebarAndComesBack() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         let posterCards = app.descendants(matching: .any).matching(identifier: "latest.posterCard")
         XCTAssertTrue(

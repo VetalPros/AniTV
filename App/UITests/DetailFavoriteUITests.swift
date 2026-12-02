@@ -19,7 +19,7 @@ final class DetailFavoriteUITests: XCTestCase {
         let app = XCUIApplication()
         // A deterministic signed-out session: the signed-in path is reported as unverified.
         app.launchArguments = [UITestLaunchArguments.signedOut]
-        app.launch()
+        app.launchForTesting()
         openFirstRelease(in: app)
 
         // The heart exists and is not the control the screen opens on (ADR 0012 keeps resume/play).

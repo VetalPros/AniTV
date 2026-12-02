@@ -2878,3 +2878,36 @@ never lowered, `is_watched` sets `PlaybackProgress.isFinished`, and a fractional
 - 218 Kit tests in 25 suites, `swiftformat` and `swiftlint --strict` clean.
 - Not verified: the live service through this queue — the spike called the endpoints by hand, and the first real
   synced session will be the television's.
+
+
+---
+
+## 0077 — The sync runs from a switch that starts on, and the settings page learned to scroll (2026-12-02)
+
+**Context.** With the queue in the Kit (ADR 0076) the app had to decide when to feed it, when to read history, and
+how the viewer turns the whole thing off. The owner asked for a settings switch, **on by default**.
+
+**Decision.** One `ProgressSyncService` per process owns the queue, and the switch writes through it:
+`tv.anitv.progressSync.enabled`, absent meaning on. Turning it off pauses the queue — the in-flight request is
+cancelled back into the pending items, which survive — and makes `syncOnActivation` return immediately, so nothing is
+sent and no history is read; turning it on resumes and delivers what accumulated. The player enqueues after **every**
+local save (periodic and final) and flags `isWatched` when the item reached its end or fewer than the 30 s that count
+as credits are left; the local write stays awaited, so the exit race of ADR 0061 is untouched, while the network work
+is fire-and-forget. History is read once per launch and once on returning to the foreground — never on a timer — only
+with the switch on and a token present; `notSignedIn` is silent, and `applied > 0` posts
+`.anitvPlaybackProgressChanged` so «Медиатека» re-reads its rail. A `403` shows one line under the switch instead of
+a modal, and every pending record survives it.
+
+**Consequences.**
+
+- The settings page is now a `ScrollView`: the fifth switch pushed the captions past the screen and a fixed `VStack`
+  squeezed every caption into one truncated line — caught on the frame before the commit. `SettingsLayoutUITests`
+  asserts the focus walks all five switches into the poster chips and that no caption is a single line.
+- UI tests launch through `launchForTesting()`, which passes `-uiTestingSession` and gives them offline doubles and
+  their own defaults domains. `TESTMANAGERD_*` cannot be the test marker: it lingers in the simulator's environment
+  after a run and reaches a plain `simctl launch`.
+- Verified: 218 Kit tests, simulator build, `swiftformat` 0/240, `swiftlint --strict` clean, 13 UI tests green
+  (`SettingsUITests`, `SettingsLayoutUITests`, navigation, library, resume). A real launch without arguments read
+  the live history with the account's token and merged nothing, because that account's history is empty.
+- Not verified: a real **write** through the queue to the service (the spike wrote by hand), a live `403`, and the
+  television.

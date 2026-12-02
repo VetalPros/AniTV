@@ -33,7 +33,7 @@ final class LatestFeedUITests: XCTestCase {
     func testSelectingPosterOpensDetailAndMenuReturnsToFeed() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         // The feed needs a real network round-trip, so the first card can take a while to appear.
         let posterCards = app.descendants(matching: .any).matching(identifier: "latest.posterCard")
@@ -99,7 +99,7 @@ final class LatestFeedUITests: XCTestCase {
     func testPlayButtonOpensPlayerAndMenuReturnsToDetail() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         let posterCards = app.descendants(matching: .any).matching(identifier: "latest.posterCard")
         XCTAssertTrue(

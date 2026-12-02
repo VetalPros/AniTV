@@ -19,7 +19,7 @@ final class ReadmeShellShotsUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = UITestLaunchArguments.opening(section: "catalog")
-        app.launch()
+        app.launchForTesting()
 
         let chip = app.buttons["catalog.genreChip"]
         XCTAssertTrue(chip.waitForExistence(timeout: loadTimeout), "«Каталог» never showed its filter chips")
@@ -46,7 +46,7 @@ final class ReadmeShellShotsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = [UITestLaunchArguments.signedOut]
             + UITestLaunchArguments.opening(section: "profile")
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             element("profile.pairingCode", in: app).waitForExistence(timeout: screenTimeout),

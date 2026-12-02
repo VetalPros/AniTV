@@ -21,6 +21,17 @@ final class SidebarProfileModel {
 
     private(set) var state: State = .loading
 
+    /// Whether the header currently knows of a paired account.
+    ///
+    /// `.failed` counts as signed out: the sync layer must not resume a queue on a state it cannot confirm.
+    var isSignedIn: Bool {
+        if case .signedIn = state {
+            true
+        } else {
+            false
+        }
+    }
+
     private let client: AniLibertyClient
     private let tokenStore: AuthTokenStoring
 

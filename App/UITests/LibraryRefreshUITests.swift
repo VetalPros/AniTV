@@ -32,7 +32,7 @@ final class LibraryRefreshUITests: XCTestCase {
             UITestLaunchArguments.libraryProbe,
             UITestLaunchArguments.staleAfter, "3600",
         ]
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             element(railIdentifier, in: app).waitForExistence(timeout: loadTimeout),
@@ -72,7 +72,7 @@ final class LibraryRefreshUITests: XCTestCase {
             UITestLaunchArguments.libraryProbe,
             UITestLaunchArguments.staleAfter, "1",
         ]
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             element(railIdentifier, in: app).waitForExistence(timeout: loadTimeout),

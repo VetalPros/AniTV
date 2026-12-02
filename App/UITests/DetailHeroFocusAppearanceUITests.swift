@@ -17,7 +17,7 @@ final class DetailHeroFocusAppearanceUITests: XCTestCase {
     func testHeroActionLabelsInvertInFocus() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         openFirstRelease(in: app)
 
@@ -65,7 +65,7 @@ final class DetailHeroFocusAppearanceUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [UITestLaunchArguments.signedOut]
-        app.launch()
+        app.launchForTesting()
 
         openFirstRelease(in: app)
 

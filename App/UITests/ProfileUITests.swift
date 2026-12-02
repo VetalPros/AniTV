@@ -19,7 +19,7 @@ final class ProfileUITests: XCTestCase {
         // The simulator's Keychain may hold a real session; the pairing screen is asserted on a
         // deliberately signed-out process (see AuthTokenStoreFactory).
         app.launchArguments = [UITestLaunchArguments.signedOut]
-        app.launch()
+        app.launchForTesting()
 
         // The app is up once the feed has cards; tabs are reached from the content with Up.
         let posterCards = app.descendants(matching: .any).matching(identifier: "latest.posterCard")

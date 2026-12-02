@@ -137,7 +137,7 @@ final class RailGeometryUITests: XCTestCase {
         let homeProbe = "-uiTestingHomeProbe"
         let app = XCUIApplication()
         app.launchArguments = [homeProbe]
-        app.launch()
+        app.launchForTesting()
 
         let rail = app.descendants(matching: .any)["home.rail.expected"].firstMatch
         XCTAssertTrue(rail.waitForExistence(timeout: loadTimeout), "The «Ожидается сегодня» rail never appeared")
@@ -210,7 +210,7 @@ final class RailGeometryUITests: XCTestCase {
     private func launchAtPosterScale(_ scale: Int?) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [UITestLaunchArguments.resetSettings]
-        app.launch()
+        app.launchForTesting()
         guard let scale else { return app }
 
         XCTAssertTrue(ShellNavigator.open(.settings, in: app), "The sidebar never reached «Настройки»")

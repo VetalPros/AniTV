@@ -16,7 +16,7 @@ final class CardFocusEffectUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [UITestLaunchArguments.resetSettings]
-        app.launch()
+        app.launchForTesting()
 
         let rail = app.descendants(matching: .any)["home.rail.latest"].firstMatch
         XCTAssertTrue(rail.waitForExistence(timeout: loadTimeout), "The «Новинки» rail never appeared")

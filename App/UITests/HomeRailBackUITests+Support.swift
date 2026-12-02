@@ -238,7 +238,7 @@ extension HomeRailBackUITests {
     func launch(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = arguments
-        app.launch()
+        app.launchForTesting()
         return app
     }
 

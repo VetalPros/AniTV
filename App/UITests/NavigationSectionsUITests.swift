@@ -23,7 +23,7 @@ final class NavigationSectionsUITests: XCTestCase {
             continueAfterFailure = false
             let app = XCUIApplication()
             app.launchArguments = UITestLaunchArguments.opening(section: section.name)
-            app.launch()
+            app.launchForTesting()
 
             let marker = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "identifier IN %@", section.markers))
@@ -48,7 +48,7 @@ final class NavigationSectionsUITests: XCTestCase {
     func testProfileCoverRenders() {
         let app = XCUIApplication()
         app.launchArguments = UITestLaunchArguments.opening(section: "profile")
-        app.launch()
+        app.launchForTesting()
 
         let marker = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier IN %@", profileMarkers))

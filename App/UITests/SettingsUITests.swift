@@ -118,6 +118,49 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(isOn(persisted), "The frame-rate switch did not turn back on")
     }
 
+    /// Progress syncing ships **on**: the position started on another device is what the account is for. The
+    /// switch must exist, turn off, and keep its value across a relaunch; it is turned back on because the
+    /// rest of the suite starts from the shipped default.
+    ///
+    /// The run also proves the two screens the switch governs: the explanation under it is there, the
+    /// «нужен вход» line is *not* shown (the test process is offline on purpose and never reaches a `403`), and
+    /// the switch is the only thing that changes.
+    @MainActor
+    func testProgressSyncSwitchStartsOnFlipsAndSurvivesRelaunch() {
+        continueAfterFailure = false
+        let app = launch(reset: true)
+        openSettings(in: app)
+
+        let sync = app.descendants(matching: .any).matching(identifier: "settings.progressSync").firstMatch
+        XCTAssertTrue(sync.waitForExistence(timeout: screenTimeout), "No progress-sync switch in the settings tab")
+        XCTAssertTrue(isOn(sync), "A fresh install should keep the watch progress in the account")
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(identifier: "settings.progressSync.caption").firstMatch.exists,
+            "The progress-sync switch has no explanation under it"
+        )
+        XCTAssertFalse(
+            app.descendants(matching: .any).matching(identifier: "settings.progressSync.state").firstMatch.exists,
+            "The settings claim the account needs a sign-in although nothing was refused"
+        )
+        attach(app, named: "settings-progress-sync-on")
+
+        XCTAssertTrue(flip(sync, in: app), "The progress-sync switch never took focus")
+        XCTAssertFalse(isOn(sync), "The progress-sync switch did not turn off")
+        attach(app, named: "settings-progress-sync-off")
+
+        app.terminate()
+        let relaunched = launch(reset: false)
+        openSettings(in: relaunched)
+        let persisted = relaunched.descendants(matching: .any)
+            .matching(identifier: "settings.progressSync").firstMatch
+        XCTAssertTrue(persisted.waitForExistence(timeout: screenTimeout), "The settings tab lost its switches")
+        XCTAssertFalse(isOn(persisted), "The progress-sync switch did not survive a relaunch")
+
+        // Leave the app as it was found: every other launch starts from the shipped default.
+        XCTAssertTrue(flip(persisted, in: relaunched), "The progress-sync switch never took focus after relaunch")
+        XCTAssertTrue(isOn(persisted), "The progress-sync switch did not turn back on")
+    }
+
     /// A fresh install must show 130 % — the shipped default — and that default must reach «Главная» with the
     /// geometry the scale promises (130 % is a 317 pt tile, interpolated between the pinned 244 and 366 pt
     /// edges). Choosing another step must be honoured and survive a relaunch.
@@ -169,13 +212,18 @@ final class SettingsUITests: XCTestCase {
 
     // MARK: Steps
 
+    @MainActor
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
     /// Launches the app; `reset` restores the shipped defaults, which is exactly what a persistence check must
     /// not do on the second launch.
     @MainActor
     private func launch(reset: Bool) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = reset ? [UITestLaunchArguments.resetSettings] : []
-        app.launch()
+        app.launchForTesting()
         return app
     }
 

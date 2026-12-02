@@ -20,7 +20,7 @@ final class RailEpisodeRangeUITests: XCTestCase {
         continueAfterFailure = true
         let app = XCUIApplication()
         app.launchArguments = [homeProbe]
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),

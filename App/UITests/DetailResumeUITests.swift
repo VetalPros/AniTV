@@ -35,7 +35,7 @@ final class DetailResumeUITests: XCTestCase {
     func testPlayingEpisodeOffersResumeAtTheSavedPosition() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         let cardLabel = openFirstRelease(in: app)
 
         startPlaybackFromTheBeginning(in: app)

@@ -16,7 +16,7 @@ final class ScheduleUITests: XCTestCase {
     func testSidebarOpensTheWeek() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),
@@ -46,7 +46,7 @@ final class ScheduleUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = UITestLaunchArguments.opening(section: "schedule")
-        app.launch()
+        app.launchForTesting()
 
         let card = app.descendants(matching: .any).matching(identifier: scheduleCardIdentifier).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: loadTimeout), "The week never loaded a card")
@@ -76,7 +76,7 @@ final class ScheduleUITests: XCTestCase {
     func testExpectedTodayTileOpensTheWeek() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),

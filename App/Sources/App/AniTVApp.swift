@@ -12,9 +12,8 @@ struct AniTVApp: App {
     /// (``LibraryProgressSeed``). A production launch only sweeps, so the fixtures cannot outlive the app.
     init() {
         LibraryProgressSeed.prepare()
-        // Diagnostic only: `-uiTestingProgressSyncSpike` proves the account progress endpoints before the
-        // player is allowed to use them. Without the argument it does nothing, so the player keeps writing
-        // progress locally (see `ProgressSyncSpike`).
+        // Diagnostic only: `-uiTestingProgressSyncSpike` proves the account progress endpoints. The player
+        // itself is fed by `ProgressSyncService`; without the argument this does nothing.
         ProgressSyncSpike.startIfRequested()
     }
 

@@ -2409,6 +2409,58 @@
         }
       }
     },
+    "settings.progressSync": {
+      "comment": "Fifth switch on «Настройки»: keeps the watch progress in the account.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync watch progress"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизация прогресса"
+          }
+        }
+      }
+    },
+    "settings.progressSync.caption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The position is saved in your account and picked up on your other devices: start an episode on the phone and continue it here. With the switch off, the position stays on this Apple TV only."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Позиция сохраняется в аккаунте и подхватывается на других устройствах: начните серию на телефоне и продолжите её здесь. Если выключить, прогресс останется только на этом Apple TV."
+          }
+        }
+      }
+    },
+    "settings.progressSync.signIn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in needed: pair this Apple TV in «Profile» so the progress can be sent again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужен вход: привяжите этот Apple TV в разделе «Профиль», чтобы прогресс снова отправлялся."
+          }
+        }
+      }
+    },
     "settings.posterScale.title": {
       "extractionState": "manual",
       "localizations": {

@@ -22,7 +22,7 @@ final class DetailEpisodePanelUITests: XCTestCase {
     func testWatchOpensThePanelWithAFocusedEpisode() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         openFirstRelease(in: app)
         focusPlayButton(in: app)
 
@@ -106,7 +106,7 @@ final class DetailEpisodePanelUITests: XCTestCase {
     func testCaptureFocusedAndRestingCard() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         openFirstRelease(in: app)
         focusPlayButton(in: app)
         XCUIRemote.shared.press(.select)
@@ -135,7 +135,7 @@ final class DetailEpisodePanelUITests: XCTestCase {
     func testScrolledListStaysInsideThePanel() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         openFirstRelease(in: app)
         focusPlayButton(in: app)
         XCUIRemote.shared.press(.select)
@@ -176,7 +176,7 @@ final class DetailEpisodePanelUITests: XCTestCase {
     func testMenuClosesThePanelAndReturnsFocusToWatch() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         openFirstRelease(in: app)
         focusPlayButton(in: app)
 
@@ -210,7 +210,7 @@ final class DetailEpisodePanelUITests: XCTestCase {
     func testFocusStaysInsideTheOpenPanel() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         openFirstRelease(in: app)
         focusPlayButton(in: app)
 
@@ -274,7 +274,7 @@ final class DetailEpisodePanelUITests: XCTestCase {
     func testSelectingAnEpisodeInThePanelStartsIt() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         openFirstRelease(in: app)
         focusPlayButton(in: app)
 

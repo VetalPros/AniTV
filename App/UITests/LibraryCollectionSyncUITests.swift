@@ -23,7 +23,7 @@ final class LibraryCollectionSyncUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = UITestLaunchArguments.opening(section: "library")
             + [UITestLaunchArguments.seedProgress, UITestLaunchArguments.libraryProbe]
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             element("library.rail.continue", in: app).waitForExistence(timeout: screenTimeout),

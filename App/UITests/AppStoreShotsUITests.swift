@@ -13,7 +13,7 @@ final class AppStoreShotsUITests: XCTestCase {
     func testCaptureStoreScreenshots() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["home.rail.latest"].firstMatch.waitForExistence(timeout: loadTimeout),

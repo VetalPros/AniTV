@@ -36,7 +36,7 @@ final class DetailFocusUITests: XCTestCase {
     func testFocusWalksFromHeroToSynopsisAndBack() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
         // The chain this test asserts needs a release whose synopsis is collapsed behind its toggle:
         // without one there is no stop between the hero and the rest of the page. A release of that shape
         // is looked for in today's feed instead of assuming the first card is one.
@@ -134,7 +134,7 @@ final class DetailFocusUITests: XCTestCase {
     func testSynopsisToggleAppearsOnlyWhenTheTextIsClipped() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         var measured: [String] = []
         var exercised = 0

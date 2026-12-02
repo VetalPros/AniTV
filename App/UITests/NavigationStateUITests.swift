@@ -11,7 +11,7 @@ final class NavigationStateUITests: XCTestCase {
     func testPushedDetailSurvivesASectionSwitch() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(ShellNavigator.open(.home, in: app), "«Главная» never opened")
         XCTAssertTrue(ShellNavigator.focus("latest.posterCard", in: app), "Focus never reached a poster")
@@ -49,7 +49,7 @@ final class NavigationStateUITests: XCTestCase {
         )
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         // A grid screen, not «Главная»: the home screen is rails since ADR 0031, and a rail does not have
         // the "two rows down" the measurement needs.
@@ -82,7 +82,7 @@ final class NavigationStateUITests: XCTestCase {
     func testBackPopsTheSectionStackWithoutChangingSection() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         XCTAssertTrue(ShellNavigator.open(.home, in: app), "«Главная» never opened")
         XCTAssertTrue(ShellNavigator.focus("latest.posterCard", in: app), "Focus never reached a poster")

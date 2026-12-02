@@ -32,7 +32,7 @@ final class DetailAccountUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [UITestLaunchArguments.signedOut]
-        app.launch()
+        app.launchForTesting()
         openFirstRelease(in: app)
 
         // The rating block explains how to pair instead of offering live stars.
@@ -72,7 +72,7 @@ final class DetailAccountUITests: XCTestCase {
     func testRatingAndCollectionRoundTripOnSignedInAccount() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launch()
+        app.launchForTesting()
 
         guard ShellNavigator.accountSignedIn(in: app) == true else {
             throw XCTSkip("The simulator has no account; the signed-in rating/collection test needs one.")

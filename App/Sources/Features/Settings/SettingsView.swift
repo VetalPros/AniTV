@@ -10,6 +10,9 @@ import UIKit
 struct SettingsView: View {
     @State private var settings = PlaybackSettings.defaults
     @State private var posterScale = PosterScale.default
+    /// The one progress-sync instance of the process: the switch, the queue and the «нужен вход» line all
+    /// read and write it.
+    @State private var progressSync = ProgressSyncService.shared
     /// Whether the Apple TV itself allows apps to ask for a display mode; `nil` until it is read.
     @State private var isFrameRateMatchingAllowed: Bool?
     @State private var isLoaded = false
@@ -27,39 +30,52 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 28) {
-                // The shared header, so «Настройки» starts exactly where every other section does — the
-                // shell has no top bar of its own to compensate for (ADR 0028).
-                ScreenHeader(title: "screen.settings.title", subtitle: "screen.settings.subtitle")
-
+            // Scrolling like every other section («Главная», «Расписание», «Медиатека»): a fixed stack had to
+            // squeeze the explanations whenever a switch was added, and a squeezed `Text` answers with one
+            // ellipsised line. Inside a scroll view every caption keeps its own height and reads whole.
+            ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 28) {
-                    Toggle("settings.openings", isOn: $settings.skipsOpenings)
-                        .accessibilityIdentifier("settings.openings")
-                    Toggle("settings.endings", isOn: $settings.skipsEndings)
-                        .accessibilityIdentifier("settings.endings")
-                    Toggle("settings.autoplay", isOn: $settings.autoplaysNextEpisode)
-                        .accessibilityIdentifier("settings.autoplay")
-                    Toggle("settings.matchesFrameRate", isOn: $settings.matchesDisplayFrameRate)
-                        .accessibilityIdentifier("settings.matchesFrameRate")
+                    // The shared header, so «Настройки» starts exactly where every other section does — the
+                    // shell has no top bar of its own to compensate for (ADR 0028).
+                    ScreenHeader(title: "screen.settings.title", subtitle: "screen.settings.subtitle")
+
+                    VStack(alignment: .leading, spacing: 28) {
+                        Toggle("settings.openings", isOn: $settings.skipsOpenings)
+                            .accessibilityIdentifier("settings.openings")
+                        Toggle("settings.endings", isOn: $settings.skipsEndings)
+                            .accessibilityIdentifier("settings.endings")
+                        Toggle("settings.autoplay", isOn: $settings.autoplaysNextEpisode)
+                            .accessibilityIdentifier("settings.autoplay")
+                        Toggle("settings.matchesFrameRate", isOn: $settings.matchesDisplayFrameRate)
+                            .accessibilityIdentifier("settings.matchesFrameRate")
+                        Toggle("settings.progressSync", isOn: progressSyncBinding)
+                            .accessibilityIdentifier("settings.progressSync")
+                    }
+                    .padding(.horizontal, DesignTokens.screenInset)
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("settings.autoplay.caption")
+                            .accessibilityIdentifier("settings.autoplay.caption")
+                        Text("settings.matchesFrameRate.caption")
+                            .accessibilityIdentifier("settings.matchesFrameRate.caption")
+                        frameRateStatus
+                        Text("settings.hint.caption")
+                            .accessibilityIdentifier("settings.hint.caption")
+                        Text("settings.progressSync.caption")
+                            .accessibilityIdentifier("settings.progressSync.caption")
+                        progressSyncState
+                    }
+                    .font(DesignTokens.Typography.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: 900, alignment: .leading)
+                    .padding(.horizontal, DesignTokens.screenInset)
+
+                    posterSize
                 }
-                .padding(.horizontal, DesignTokens.screenInset)
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("settings.autoplay.caption")
-                    Text("settings.matchesFrameRate.caption")
-                    frameRateStatus
-                    Text("settings.hint.caption")
-                }
-                .font(DesignTokens.Typography.callout)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 900, alignment: .leading)
-                .padding(.horizontal, DesignTokens.screenInset)
-
-                posterSize
-
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(.bottom, 64)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .scrollClipDisabled()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.screen")
@@ -76,6 +92,27 @@ struct SettingsView: View {
         .onChange(of: posterScale) { _, value in
             guard isLoaded else { return }
             Task { await posterScaleStore.save(value) }
+        }
+    }
+
+    /// The switch writes through the service, which owns the queue: turning it off pauses the queue and keeps
+    /// every unsent record, turning it on resumes it.
+    private var progressSyncBinding: Binding<Bool> {
+        Binding(
+            get: { progressSync.isEnabled },
+            set: { progressSync.setEnabled($0) }
+        )
+    }
+
+    /// The one line syncing can need: the account refused the last write with `403`, so nothing more can be
+    /// delivered until this television is paired again. Shown under the switch instead of a modal — the same
+    /// wording and tone the release screen uses for an expired session.
+    @ViewBuilder
+    private var progressSyncState: some View {
+        if progressSync.state == .awaitingSignIn {
+            Text("settings.progressSync.signIn")
+                .foregroundStyle(Palette.accent)
+                .accessibilityIdentifier("settings.progressSync.state")
         }
     }
 

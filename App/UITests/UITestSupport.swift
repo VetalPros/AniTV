@@ -33,6 +33,15 @@ enum UITestLaunchArguments {
     /// Restores both playback switches to their shipped defaults at launch.
     static let resetSettings = "-uiTestingResetSettings"
 
+    /// Starts the app with account syncing off (`ProgressSyncEnvironment.disabledArgument`), so a test can
+    /// check that the local history keeps working without the account.
+    static let progressSyncOff = "-uiTestingProgressSyncOff"
+
+    /// Marks a UI-test launch (`ProgressSyncEnvironment.isUITesting`). Every test adds it through
+    /// `XCUIApplication.launchForTesting()`, so a test process never reaches the live account even when it
+    /// asks for no other argument.
+    static let session = "-uiTestingSession"
+
     /// Opens a specific sidebar section at launch (`RootShellView.initialSection`), so a test can reach
     /// every screen without steering focus through the panel.
     static let section = "-uiTestingSection"
@@ -71,6 +80,23 @@ enum UITestLaunchArguments {
     /// - Returns: The launch argument and its value.
     static func startNearEnd(_ seconds: Int) -> [String] {
         [startNearEndKey, String(seconds)]
+    }
+}
+
+/// Launches the app the way every UI test does.
+///
+/// The progress-sync layer must not touch the live account from a test: a write would leave a position on a
+/// title the test never opened, and the account's own history would merge into the local store between two
+/// suites, so «Продолжить просмотр» would stop being the fixtures a test seeded. Marking the launch as a test
+/// keeps the whole layer offline; a suite that needs the switch itself off passes
+/// `UITestLaunchArguments.progressSyncOff` on top.
+extension XCUIApplication {
+    /// Marks the launch as a test and starts the app with whatever arguments the caller set.
+    func launchForTesting() {
+        if !launchArguments.contains(UITestLaunchArguments.session) {
+            launchArguments.append(UITestLaunchArguments.session)
+        }
+        launch()
     }
 }
 
