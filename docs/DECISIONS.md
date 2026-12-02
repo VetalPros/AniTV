@@ -2706,3 +2706,37 @@ end fetches the next page); an empty collection rail is not drawn at all; an acc
   signed in: favourites and two non-empty collections), navigation, home and resume regressions; 187 Kit tests,
   build, `swiftformat` and `swiftlint --strict` clean. Not verified: the television, the focus feel on the rails,
   a failed-rail network and the empty state with an account.
+
+
+---
+
+## 0072 — «Медиатека» refreshes in place, and the app says when its own data changed (2026-12-02)
+
+**Context.** The owner added a release to «В планах» and «Отложено» and saw the library change only after a
+relaunch. The cause was structural: `LibraryView.onAppear` → `LibraryStore.activate()` → `loadIfNeeded()` on each
+rail, and that method returns immediately for anything not `.idle`. Nothing else triggered a load — not the return
+from a pushed release, not a return to the tab, not the foreground. A second, smaller fault lived in the same
+place: two `onAppear` calls (the section root and the stack) cancelled and restarted an in-flight load, so the
+first paint made 15 requests where 9 were needed.
+
+**Decision.** Every event that can change the data now names itself, and the price of the response follows the
+event: `.anitvCollectionsChanged` (posted by `ReleaseAccountModel` after a successful mutation) reloads the five
+collection rails, `.anitvFavoritesChanged` reloads favourites, a new `.anitvPlaybackProgressChanged` (the player's
+final write on the way out, not the periodic ones) re-reads the local history, and a single `RefreshLoop` with
+`AutoRefreshPolicy.Kind.library` handles time and life-cycle (180 s, and "away ≥ 3 s" → one cycle). A refresh never
+sets `.loading`: the old array stays until the new one replaces it wholesale — merging would keep a release that
+was removed from a collection in the tail of the pages.
+
+**Consequences.**
+
+- Two appearances in a row cost **zero** requests (hidden `LibraryProbe` under `-uiTestingLibraryProbe`), and a
+  real return after being away costs one refresh, with no skeleton and the row still in place.
+- Empty and non-empty rails are handled by the same rule as before: a rail that empties disappears, one that fills
+  appears.
+- `DetailCollectionMenuUITests` was loosened where it depended on the system popover's rows leaving the
+  accessibility tree after a tap; the outcome is still read from the button and the menu.
+- Verified in one app session without a relaunch: frames of «В планах» before, after adding «Блич» from the release
+  screen and after removing it; `LibraryUITests`, `LibraryRefreshUITests`, `LibraryCollectionSyncUITests` and the
+  detail/home regressions green; 187 Kit tests, build, `swiftformat`, `swiftlint --strict` clean.
+- Not verified: the whole «Медиатека → релиз → плеер → назад» loop as one test (each half is covered), and the
+  return of the history rail past the twelve-alias cache.

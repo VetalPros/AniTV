@@ -117,6 +117,19 @@ struct RootShellView: View {
             await account.reload()
             await resetSettingsIfAsked()
         }
+        // «Медиатека» holds its own rails, and the screens that change them (a favourite, a collection, a
+        // saved position) live in other sections or inside a pushed detail. The changes travel as the project's
+        // existing broadcast signals, so a rail is right before the viewer returns to it — no relaunch, no
+        // waiting for a timer.
+        .onReceive(NotificationCenter.default.publisher(for: .anitvFavoritesChanged)) { _ in
+            library.favoritesChanged()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .anitvCollectionsChanged)) { _ in
+            library.collectionsChanged()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .anitvPlaybackProgressChanged)) { _ in
+            library.playbackProgressChanged()
+        }
     }
 
     /// Restores the playback switches and the poster size to their shipped defaults when a UI test asks for

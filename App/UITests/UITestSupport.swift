@@ -40,6 +40,9 @@ enum UITestLaunchArguments {
     /// Writes the deterministic «Продолжить просмотр» fixtures at launch (`LibraryProgressSeed.argument`).
     static let seedProgress = "-uiTestingSeedProgress"
 
+    /// Exposes «Медиатека»'s request and refresh counters (`LibraryProbe.argument`).
+    static let libraryProbe = "-uiTestingLibraryProbe"
+
     /// Launch arguments that open `section` on «Главная» / «Поиск» / «Профиль» / «Настройки».
     static func opening(section name: String) -> [String] {
         [section, name]

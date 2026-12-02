@@ -804,6 +804,11 @@ the simulator — so both reported defects are closed against a real account, no
       crew rail inside, with the system transport and quality/audio menus intact (frames 02:25:24–02:25:46). The
       owner saw it and said no: the system sheet is back, the picture is dropped. The API facts stay in
       `docs/api-notes.md`; the code is reverted to `3d72170`.
+- [x] **The library refreshes itself, 2026-12-02 (ADR 0072).** The rails used to load once and never again:
+      `activate()` only asked for a page from `.idle`. Now a changed collection, a favourite, the player's final
+      write, a return to the tab or to the foreground revalidate in place — the old content stays until the new
+      arrives — and a `RefreshLoop` with `AutoRefreshPolicy.Kind.library` covers time passing (180 s). Two
+      appearances in a row cost no request at all (measured with the hidden `LibraryProbe`).
 - [x] **«Медиатека» exists, 2026-12-02 (ADR 0071).** The sixth section: «Продолжить просмотр» built from the
       local progress store (one card per release, a progress bar, no account needed), «Избранное» and the five
       collections from `favorites/releases` and `collections/releases?type_of_collection=`, all through the

@@ -31,10 +31,15 @@ extension PlayerModel {
     ///
     /// Nothing is remembered here that the store does not have: a write that fails or never runs leaves the
     /// previous record in place, and the release screen keeps showing what is really stored.
+    ///
+    /// The announcement is sent only from here — the awaited write on the way out — and not from the periodic
+    /// save: «Продолжить просмотр» on «Медиатека» must re-read the store when the viewer is back, and a
+    /// notification every five seconds during playback would only make the library work behind the picture.
     func writeProgress(at playhead: Double) async {
         guard let progress = progress(at: playhead) else { return }
         await progressStore.save(progress)
         Self.logger.debug("Saved progress at \(playhead, privacy: .public)s")
+        NotificationCenter.default.post(name: .anitvPlaybackProgressChanged, object: nil)
     }
 
     /// Record of `playhead` for this episode, or `nil` when there is no position worth storing.

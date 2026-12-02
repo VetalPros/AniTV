@@ -338,6 +338,9 @@ final class ReleaseAccountModel {
             Self.logger.info(
                 "Release \(self.releaseID, privacy: .public) collection is \(self.collection?.rawValue ?? "none", privacy: .public)"
             )
+            // «Медиатека» owns the collection rails and this screen cannot reach it: the change travels as a
+            // notification so the rail is right before the viewer goes back, with no relaunch and no timer.
+            NotificationCenter.default.post(name: .anitvCollectionsChanged, object: nil)
             return nil
         } catch {
             guard !Task.isCancelled else { return nil }

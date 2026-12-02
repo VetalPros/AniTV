@@ -17,6 +17,8 @@ struct AutoRefreshPolicy: Sendable {
         case latest
         case favorites
         case expectedToday
+        /// «Медиатека»: the history and the six account rails share one cadence.
+        case library
     }
 
     /// Launch argument that overrides ``interval`` for every screen, in seconds.
@@ -36,6 +38,10 @@ struct AutoRefreshPolicy: Sendable {
     /// the rail is fetched once per visibility activation and then on this timer — not faster, and never
     /// twice in a row. A schedule that moves twice a quarter of an hour is already generous.
     static let expectedTodayInterval: Duration = .seconds(900)
+    /// Three minutes for «Медиатека»: the same cadence as the favourites it contains. Changes made inside the
+    /// app arrive as notifications at once, so the timer only keeps a section left open in front of somebody
+    /// current — and one cycle is six small account requests, not a feed.
+    static let libraryInterval: Duration = .seconds(180)
     /// A minute away is enough for the feed behind a tab switch to have moved on; shorter and a quick
     /// look at «Каталог» would refetch for nothing.
     static let defaultStaleAfter: TimeInterval = 60
@@ -43,6 +49,9 @@ struct AutoRefreshPolicy: Sendable {
     /// viewer who comes back wants to see them. Entering the tab re-reads the list; the three-second floor
     /// only stops a bounce between tabs from firing two requests within a second.
     static let favoritesStaleAfter: TimeInterval = 3
+    /// «Медиатека» follows the favourites: coming back from a release page or from another section must
+    /// re-read the lists, and three seconds is long enough that two appearances in a row cost one refresh.
+    static let libraryStaleAfter: TimeInterval = 3
     /// Following the feed's own window: a return to «Главная» after a minute is a new visit for the
     /// schedule, and the 185 KB request must not fire more often than that.
     static let expectedTodayStaleAfter: TimeInterval = 60
@@ -66,6 +75,9 @@ struct AutoRefreshPolicy: Sendable {
         case .expectedToday:
             production = expectedTodayInterval
             productionStaleAfter = expectedTodayStaleAfter
+        case .library:
+            production = libraryInterval
+            productionStaleAfter = libraryStaleAfter
         }
         let interval = seconds(for: intervalArgument, in: arguments)
             .map { Duration.seconds($0) } ?? production

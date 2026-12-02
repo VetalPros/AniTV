@@ -48,17 +48,21 @@ final class ContinueWatchingViewModel {
     @ObservationIgnored private let client: AniLibertyClient
     @ObservationIgnored private let progressStore: PlaybackProgressStoring
     @ObservationIgnored private let cache: ReleaseAliasCache
+    /// Traffic of the whole section, shared with the other rails.
+    @ObservationIgnored private let metrics: LibraryMetrics
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
 
     init(
         client: AniLibertyClient = AniLibertyClient(),
         progressStore: PlaybackProgressStoring = PlaybackProgressStore(),
-        cache: ReleaseAliasCache = ReleaseAliasCache()
+        cache: ReleaseAliasCache = ReleaseAliasCache(),
+        metrics: LibraryMetrics = LibraryMetrics()
     ) {
         self.client = client
         self.progressStore = progressStore
         self.cache = cache
+        self.metrics = metrics
     }
 
     var entries: [Entry] {
@@ -89,15 +93,20 @@ final class ContinueWatchingViewModel {
         start(showSpinner: true)
     }
 
-    /// Reads the history again without hiding what is on screen.
+    /// Re-reads the store right now and keeps the current cards until the answer is in.
     ///
-    /// The section is revisited after playback, which is exactly when a position changed, so this is the
-    /// normal path, not the exception. `.idle` has nothing to keep and starts with the spinner.
-    func refresh() {
-        guard task == nil else {
-            return
+    /// Called by the change signals (the player wrote its final position) and by the section's refresh timer.
+    /// The store read is local, and the alias cache usually answers without a request, so this is cheap enough
+    /// to run on every visit.
+    ///
+    /// - Returns: `true` when a refresh started; `false` when a load already owns the model.
+    @discardableResult
+    func refreshNow() -> Bool {
+        guard task == nil, !isPending else {
+            return false
         }
-        start(showSpinner: isPending)
+        start(showSpinner: false)
+        return true
     }
 
     /// Drops the current answer and starts over; the retry action of the failed rail.
@@ -146,12 +155,13 @@ final class ContinueWatchingViewModel {
         }
 
         let releases = await cache.resolve(records.map(\.releaseAlias), using: client)
+        metrics.countRequests(releases.fetchedCount)
         guard !Task.isCancelled else {
             return
         }
 
         let entries = records.compactMap { record -> Entry? in
-            guard let release = releases[record.releaseAlias] else {
+            guard let release = releases.releases[record.releaseAlias] else {
                 return nil
             }
             return Entry(release: release, fraction: Self.fraction(of: record))
@@ -160,7 +170,9 @@ final class ContinueWatchingViewModel {
         // A position whose release cannot be loaded leaves nothing to draw; saying "your library is empty"
         // over a store that is not would hide the failure, so the rail asks for a retry instead.
         state = entries.isEmpty ? .failed : .loaded(entries)
-        Self.logger.info("Loaded \(entries.count, privacy: .public) continue-watching cards")
+        Self.logger.info(
+            "Loaded \(entries.count, privacy: .public) continue-watching cards from \(records.count, privacy: .public) records, \(releases.fetchedCount, privacy: .public) fetched"
+        )
     }
 
     /// Watched fraction of the record, `nil` when the episode's length is unknown.

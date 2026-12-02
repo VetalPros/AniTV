@@ -56,6 +56,14 @@ actor ReleaseAliasCache {
 }
 
 extension ReleaseAliasCache {
+    /// Answer of ``resolve(_:using:)``: the releases, and what resolving them cost.
+    struct Resolution {
+        /// The resolved releases, keyed by alias; an alias that could not be fetched is absent.
+        let releases: [String: Release]
+        /// How many aliases had to be fetched; a cache hit costs nothing.
+        let fetchedCount: Int
+    }
+
     /// Resolves every alias, from the cache when possible and with a bounded number of requests otherwise.
     ///
     /// At most ``maximumConcurrentRequests`` fetches are in flight, and a title that cannot be resolved is
@@ -64,8 +72,8 @@ extension ReleaseAliasCache {
     /// - Parameters:
     ///   - aliases: Slugs of the releases, in display order.
     ///   - client: Client the requests go through.
-    /// - Returns: The resolved releases, keyed by alias.
-    nonisolated func resolve(_ aliases: [String], using client: AniLibertyClient) async -> [String: Release] {
+    /// - Returns: The resolved releases by alias, and how many of them needed a request.
+    nonisolated func resolve(_ aliases: [String], using client: AniLibertyClient) async -> Resolution {
         var resolved: [String: Release] = [:]
         var missing: [String] = []
         for alias in Self.unique(aliases) {
@@ -76,7 +84,7 @@ extension ReleaseAliasCache {
             }
         }
         guard !missing.isEmpty else {
-            return resolved
+            return Resolution(releases: resolved, fetchedCount: 0)
         }
 
         let fetched = await withTaskGroup(of: (String, Release?).self, returning: [String: Release].self) { group in
@@ -106,7 +114,7 @@ extension ReleaseAliasCache {
             await store(release, for: alias)
             resolved[alias] = release
         }
-        return resolved
+        return Resolution(releases: resolved, fetchedCount: missing.count)
     }
 
     /// Keeps the order and drops repeats, so a caller never pays twice for the same slug.

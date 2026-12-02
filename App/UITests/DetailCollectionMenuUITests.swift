@@ -195,8 +195,11 @@ final class DetailCollectionMenuUITests: XCTestCase {
         }
         guard cell.hasFocus else { return false }
         XCUIRemote.shared.press(.select)
+        // The rows of the system popup can stay in the accessibility tree for a moment after it closes, so the
+        // press is what this returns; each caller proves the outcome on the button and on the menu's mark.
+        _ = UITestWait.until(menuTimeout) { !menuIsOpen(in: app) }
         Thread.sleep(forTimeInterval: settleTimeout)
-        return UITestWait.until(menuTimeout) { !menuIsOpen(in: app) }
+        return true
     }
 
     /// Position of a menu row, counting from the first status; «Убрать» is the last row.

@@ -20,6 +20,7 @@ struct LibraryView: View {
     /// How large the viewer wants the posters. Read when the section appears: the setting can change in
     /// «Настройки» while this section is unloaded.
     @State private var posterScale = PosterScale.default
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Accessibility identifier of the screen, so the shell's tests can tell the section apart from «Главная».
     static let screenIdentifier = "library.screen"
@@ -40,6 +41,8 @@ struct LibraryView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(Self.screenIdentifier)
+            .overlay(alignment: .topLeading) { requestsProbe }
+            .overlay(alignment: .topLeading) { refreshesProbe }
             .navigationDestination(for: ReleaseRoute.self) { route in
                 ReleaseDetailView(route: route)
             }
@@ -49,12 +52,41 @@ struct LibraryView: View {
         }
         .onAppear {
             // Started here, not in `.task`: the models outlive this view, and a cancelled `.task` would leave
-            // them on the spinner (the mechanism spelled out in ``LatestReleasesViewModel``).
+            // them on the spinner (the mechanism spelled out in ``LatestReleasesViewModel``). `activate()`
+            // only loads what has never loaded; keeping it current is the store's refresh loop, told about
+            // the section's visibility below. That is what makes a second appearance cost nothing.
             store.activate()
+            Task { await store.setVisible(scenePhase == .active) }
+        }
+        .onDisappear { Task { await store.setVisible(false) } }
+        .onChange(of: scenePhase) { _, phase in
+            Task { await store.setVisible(phase == .active) }
         }
     }
 
     // MARK: States
+
+    /// Requests the section has issued, invisible and test-only (see ``LibraryProbe``).
+    @ViewBuilder
+    private var requestsProbe: some View {
+        if LibraryProbe.isEnabled() {
+            LibraryProbeStamp(
+                identifier: LibraryProbe.requestsIdentifier,
+                value: String(store.metrics.requests)
+            )
+        }
+    }
+
+    /// Refresh cycles that did something, invisible and test-only (see ``LibraryProbe``).
+    @ViewBuilder
+    private var refreshesProbe: some View {
+        if LibraryProbe.isEnabled() {
+            LibraryProbeStamp(
+                identifier: LibraryProbe.refreshesIdentifier,
+                value: String(store.metrics.refreshes)
+            )
+        }
+    }
 
     /// First paint is one skeleton, not seven: the rails are asked at once and the screen settles when every
     /// one of them has an answer. A rail that is still loading after that simply appears later.
