@@ -30,18 +30,45 @@ final class PlayerInfoUITests: XCTestCase {
         print("PLAYER_INFO facts title=«\(facts.title)» staff=\(facts.staff.count)")
 
         startPlayback(in: app, cardLabel: facts.cardLabel)
-        // The transport bar carries the panel: one press on the remote brings it up.
         XCUIRemote.shared.press(.select)
         Thread.sleep(forTimeInterval: 2)
-        print(playerTexts(in: app))
-        attach(app, named: "player-info")
+        assertPlayerStripShowsRelease(facts, in: app)
 
-        // Everything is read inside the player: the page the player covers prints the same title and synopsis,
-        // and an unscoped query would happily match those instead.
+        // «Сведения»: down from the timeline onto the strip, Select opens the sheet.
+        XCUIRemote.shared.press(.down)
+        Thread.sleep(forTimeInterval: 1.2)
+        XCUIRemote.shared.press(.select)
+        Thread.sleep(forTimeInterval: 2.5)
+        attach(app, named: "player-info-details")
+        let summarySheetTop = sheetTop(in: app)
+        print("PLAYER_INFO sheetTop=summary \(String(describing: summarySheetTop))")
+
+        // «Работа над релизом»: the tab the app hands AVKit, one press right of «Сведения».
+        XCUIRemote.shared.press(.right)
+        Thread.sleep(forTimeInterval: 1.2)
+        XCUIRemote.shared.press(.select)
+        Thread.sleep(forTimeInterval: 2.5)
+        attach(app, named: "player-info-staff")
+
+        let staffSheetTop = sheetTop(in: app)
+        print("PLAYER_INFO sheetTop=staff \(String(describing: staffSheetTop))")
+        assertSheetDidNotMove(from: summarySheetTop, to: staffSheetTop)
+        assertStaffRail(facts: facts, in: app)
+    }
+
+    /// The player's strip has to print the release and its episode, read inside the player only: the page the
+    /// player covers prints the same words.
+    @MainActor
+    private func assertPlayerStripShowsRelease(_ facts: ReleaseFacts, in app: XCUIApplication) {
         let player = element(identifier: "player.screen", in: app)
+        let title = player.staticTexts.matching(NSPredicate(format: "label == %@", facts.title)).firstMatch
+        for _ in 0 ..< 3 where !title.exists {
+            // The transport hides itself after a few seconds; a press brings the strip back.
+            XCUIRemote.shared.press(.select)
+            Thread.sleep(forTimeInterval: 1.5)
+        }
         XCTAssertTrue(
-            player.staticTexts.matching(NSPredicate(format: "label == %@", facts.title)).firstMatch
-                .waitForExistence(timeout: screenTimeout),
+            title.waitForExistence(timeout: 5),
             "The player does not print the release title «\(facts.title)»"
         )
         XCTAssertTrue(
@@ -52,29 +79,35 @@ final class PlayerInfoUITests: XCTestCase {
                 .firstMatch.exists,
             "The player prints no «N эпизод» line for the release"
         )
+    }
 
-        // «Сведения»: down from the timeline onto the strip, Select opens the panel.
+    /// The sheet keeps its place: the rail's height must not push it up when the crew tab opens.
+    @MainActor
+    private func assertSheetDidNotMove(from summary: CGFloat?, to staff: CGFloat?) {
+        XCTAssertNotNil(summary, "The sheet has no frame on «Сведения»")
+        XCTAssertNotNil(staff, "The sheet has no frame on «Работа над релизом»")
+        if let summary, let staff {
+            XCTAssertEqual(
+                staff,
+                summary,
+                accuracy: 1,
+                "The sheet jumps between tabs: \(summary) pt on «Сведения», \(staff) pt on the crew"
+            )
+        }
+    }
+
+    /// The crew rail: cards, their frames inside the screen, the focus and the scroll to the right.
+    @MainActor
+    private func assertStaffRail(facts: ReleaseFacts, in app: XCUIApplication) {
+        // Down moves the focus off the tab strip into the rail; the pane only enters the accessibility tree
+        // once it is being used.
         XCUIRemote.shared.press(.down)
         Thread.sleep(forTimeInterval: 1.2)
-        XCUIRemote.shared.press(.select)
-        Thread.sleep(forTimeInterval: 2.5)
-        attach(app, named: "player-info-details")
-        print(playerTexts(in: app))
-
-        // «Работа над релизом»: the tab the app hands AVKit, one press right of «Сведения».
-        XCUIRemote.shared.press(.right)
-        Thread.sleep(forTimeInterval: 1.2)
-        XCUIRemote.shared.press(.select)
-        Thread.sleep(forTimeInterval: 2.5)
-        attach(app, named: "player-info-staff")
-
-        let staff = element(identifier: "player.staffInfo", in: app)
+        let cards = app.descendants(matching: .any).matching(identifier: "player.staffCard")
         XCTAssertTrue(
-            staff.waitForExistence(timeout: screenTimeout),
+            cards.firstMatch.waitForExistence(timeout: screenTimeout),
             "The info panel has no «Работа над релизом» tab behind the second chip"
         )
-        // The rail draws one card per credit, each carrying the nickname in its own label.
-        let cards = staff.descendants(matching: .any).matching(identifier: "player.staffCard")
         XCTAssertGreaterThanOrEqual(cards.count, 2, "The staff tab drew no rail of credits")
         for member in facts.staff.prefix(2) {
             let name = member.components(separatedBy: ", ").first ?? member
@@ -83,9 +116,20 @@ final class PlayerInfoUITests: XCTestCase {
                 "The staff rail has no card for «\(name)»"
             )
         }
-        print("PLAYER_INFO cards=\(cards.count) focused=\(focusedCardIdentifiers(in: app))")
 
-        // Focus inside the pane: AVKit may keep the remote on the tab strip, so this is worth reporting either way.
+        // Every card has to sit inside the screen, corners and all.
+        let screen = app.frame
+        for card in cards.allElementsBoundByIndex {
+            let frame = card.frame
+            XCTAssertGreaterThanOrEqual(frame.minY, 0, "A staff card starts above the screen: \(frame)")
+            XCTAssertLessThanOrEqual(
+                frame.maxY,
+                screen.maxY,
+                "The bottom of a staff card is cut by the screen: \(frame) vs \(screen)"
+            )
+        }
+        print("PLAYER_INFO cards=\(cards.count) first=\(cards.element(boundBy: 0).frame)")
+
         var focusedBefore = focusedCardIdentifiers(in: app)
         for button in [XCUIRemote.Button.down, .right, .right, .right] {
             XCUIRemote.shared.press(button)
@@ -97,21 +141,31 @@ final class PlayerInfoUITests: XCTestCase {
             }
         }
         attach(app, named: "player-info-staff-rail")
+        XCTAssertFalse(focusedBefore.isEmpty, "No card of the staff rail can take focus with the remote")
 
-        XCTAssertFalse(
-            focusedBefore.isEmpty,
-            "No card of the staff rail can take focus with the remote"
-        )
-
-        // Scrolling the rail: the focused card must change as the remote moves right.
-        let firstFocused = focusedBefore
-        for _ in 0 ..< 5 where focusedCardIdentifiers(in: app) == firstFocused {
+        for _ in 0 ..< 5 where focusedCardIdentifiers(in: app) == focusedBefore {
             XCUIRemote.shared.press(.right)
             Thread.sleep(forTimeInterval: 0.8)
         }
         let afterScroll = focusedCardIdentifiers(in: app)
         attach(app, named: "player-info-staff-scrolled")
-        XCTAssertNotEqual(afterScroll, firstFocused, "Right did not move the staff rail")
+        XCTAssertNotEqual(afterScroll, focusedBefore, "Right did not move the staff rail")
+    }
+
+    /// Top edge of the sheet the player presents, or `nil` when it exposes no frame.
+    ///
+    /// The tab strip belongs to the sheet, so it moves with it: the same number on both tabs means the sheet
+    /// did not grow under the viewer when the crew tab opened.
+    @MainActor
+    private func sheetTop(in app: XCUIApplication) -> CGFloat? {
+        let strip = element(identifier: "AVInfoMenuCollection", in: app)
+        for _ in 0 ..< 10 {
+            if strip.exists {
+                return strip.frame.minY
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return nil
     }
 
     /// Labels of the staff cards that currently hold focus.

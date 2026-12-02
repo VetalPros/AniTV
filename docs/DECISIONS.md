@@ -2608,3 +2608,32 @@ regenerated), and the player keeps the system sheet with its two tabs and the cr
   `customOverlayViewController` and its chip, and the four failed artwork routes are in `docs/api-notes.md`.
 - `swift test` 174 and the simulator build are green on `3d72170`; `xcodegen generate` is required after removing
   a file, otherwise the generated project still lists it as an input.
+
+
+---
+
+## 0069 — The crew cards take their numbers from a photograph of the TV app (2026-12-02)
+
+**Context.** Two earlier attempts at the «Работа над релизом» rail were rejected by the owner: dark opaque tiles
+with an oversized letter, then glass plaques 260×368 with a 210 square portrait. Both were guesses at the TV app's
+shape. The owner then sent a photograph of the real panel — tabs «Сведения | В кадре | Продолжить просмотр» and one
+credit card under them — with the note «сильно скруглённые углы карточки, а фото вписано в круг».
+
+**Decision.** The card copies the photograph: plaque **270×260** with a **36** corner, a **round 150** portrait
+inset by 28 from the top, the nickname at **24 semibold** over two centred lines and the role at **18** in white at
+72 %, light glass behind them and the platform's lift for focus, no ring. The rail keeps no glass strip of its own:
+in the photograph the card floats on the video, and a full-width backing also cut the last card at its edge. A
+member without an avatar gets the same circle filled with white at 18 % and a hairline ring, with the letter at
+54 pt, so the placeholder reads as an avatar rather than as a hole.
+
+**Consequences.**
+
+- The rail's pane is 308 pt (260 + 2×24), and the panel's height is counted from it, so the sheet sits at
+  **594 pt on both tabs** — `PlayerInfoUITests` asserts the two edges are equal within 1 pt. The 416 pt pane of the
+  earlier attempt is what used to push the sheet upwards when the crew tab opened.
+- The first card starts at the panel's inset, lining up with the «Сведения» tab, as in the photograph.
+- Only 2 of 11 credits on release 9723 have an avatar (`docs/api-notes.md`), so most circles are letter
+  placeholders — a limit of the data, not of the layout.
+- Verified in the simulator by frames and by the UI test (six cards, each fully inside 1920×1080, focus and a
+  scroll to the right); 174 Kit tests, build, `swiftformat` and `swiftlint --strict` are green. Not verified: the
+  television (overscan, glass density) and Reduce Motion, where the lift does not grow the card.

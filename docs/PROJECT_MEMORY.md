@@ -15,7 +15,7 @@
 | Stage | **Vertical slice 1 is end-to-end verified.** Feed, release detail and player driven by XCUITest on the tvOS simulator |
 | Target platform | tvOS 27.0 (single target for now; raised on 2026-11-27, ADR 0029) |
 | Distribution | **TestFlight** (ADR 0033). App Store listing out of scope. `scripts/release-testflight.sh` + `docs/RELEASE.md`; the first upload is blocked on the paid team and an App Store Connect account (see Environment facts) |
-| Player crew rail | «Работа над релизом» — горизонтальная лента стеклянных карточек 260×368 (портрет 210, ник 23, роль 17) с фокусом (ADR 0067), лист «Сведения» садится внизу и карточки видны целиком (низ 993 при экране 1080); картинку системная панель не рисует даже с правильно собранным `Artwork` — проверено |
+| Player crew rail | «Работа над релизом» — лента стеклянных карточек 270×260, скругление 36, круглый портрет 150 (ADR 0069), ник 24 / роль 18 по центру; лист стоит на 594 pt на обеих вкладках, карточки над видео без общей подложки; картинку системная панель не рисует даже с правильно собранным `Artwork` — проверено |
 | Player info panel | **Filled since 2026-12-01 (ADR 0065):** «Сведения» carry the release's synopsis, genre, year and rating, and a second tab «Работа над релизом» lists the credits (`customInfoViewControllers`). Which identifiers the sheet really paints is recorded in `docs/api-notes.md` — artwork and the episode count have no slot |
 | Latest TestFlight build | **`202612011556`** (`58f5b3f`, `VALID` since 2026-12-01 17:59), uploaded on the owner's request — the release page with the episode panel, the three blocks and the second round of his notes (ADR 0060–0064) |
 | Apple Developer | **Paid membership since 2026-11-27** (ADR 0033): profiles last a year, 100 devices per type; App Groups/Push/CloudKit are *available* but not configured |
@@ -803,6 +803,10 @@ the simulator — so both reported defects are closed against a real account, no
       crew rail inside, with the system transport and quality/audio menus intact (frames 02:25:24–02:25:46). The
       owner saw it and said no: the system sheet is back, the picture is dropped. The API facts stay in
       `docs/api-notes.md`; the code is reverted to `3d72170`.
+- [x] **The crew cards match the TV app's «В кадре», 2026-12-02 (ADR 0069).** Numbers are taken from a photograph
+      of the real panel: plaque 270×260 with a 36 corner, a round 150 portrait, the nickname at 24 and the role at
+      18 centred under it, no glass strip under the rail. The rail is 308 pt tall, so the sheet sits at 594 pt on
+      both tabs — the test asserts the two edges are equal, which is what the earlier 416 pt rail broke.
 - [x] **The crew tab became a rail, 2026-12-02 (ADR 0067).** «Работа над релизом» now draws one horizontal rail of
       200 pt cards (face 168, nickname, role) with a working focus and the poster lift; the tab's compact height
       puts the info sheet at the bottom of the screen like the Apple TV app. The sheet still shows no picture: a
