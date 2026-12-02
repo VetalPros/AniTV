@@ -2637,3 +2637,32 @@ member without an avatar gets the same circle filled with white at 18 % and a ha
 - Verified in the simulator by frames and by the UI test (six cards, each fully inside 1920×1080, focus and a
   scroll to the right); 174 Kit tests, build, `swiftformat` and `swiftlint --strict` are green. Not verified: the
   television (overscan, glass density) and Reduce Motion, where the lift does not grow the card.
+
+
+---
+
+## 0070 — The crew cards shrink to the info card, and the focus effect becomes ours (2026-12-02)
+
+**Context.** With the 270×260 plaques of ADR 0069 the owner saw two defects on the television: the focused card
+showed **two contours**, and the panel was taller than it had to be. The first was the platform's focus platter — a
+grey rounded rectangle with its own smaller radius painted over the card's own 36 — and the second was the rail's
+308 pt pane, which is taller than the «Сведения» card's 229 pt: AVKit sizes the sheet by its tallest tab, so the
+rail was pushing the whole panel upwards and the info card sat higher than its content needed.
+
+**Decision.** The card is **240×222** with a **31** corner, a **138** round portrait and the fields scaled with it
+(nickname 22, role 16, letter 46), and the rail's pane **equals the card** — no vertical padding at all. 222 is
+below the info card's 229, so the crew tab can no longer be the tallest one. The platform focus effect is off
+(`focusEffectDisabled()`) and the card carries its own: a white 16 % backdrop and `scaleEffect(1.05)` with
+`DesignTokens.Motion.focus`, the same recipe the home posters use, so there is exactly one contour.
+
+**Consequences.**
+
+- The tab strip moved from 594 to **670** with the sheet, which is the visible proof that the panel is now sized
+  by the info tab and not by the rail.
+- `PlayerInfoUITests` no longer compares the sheet's edges — that assertion passes at any shared height and proved
+  nothing. It measures the info card (`AVInfoPanelDescriptionView`, 229) and the rail's cards (222) and asserts
+  `rail ≤ info + 1`, plus every card inside the screen, the focus and a scroll to the right.
+- Verified in the simulator by frames: one contour on the focused card, the rail's bottom edge level with the info
+  card's; 174 Kit tests, build, `swiftformat` and `swiftlint --strict` green. Still not verified: the television
+  (overscan, the 1.05 growth at ten feet) and Reduce Motion, where the growth is a plain animation we do not
+  switch off.

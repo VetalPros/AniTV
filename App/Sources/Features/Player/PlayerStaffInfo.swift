@@ -7,21 +7,21 @@ import UIKit
 /// The shape is the TV app's «В кадре», numbers taken from a photograph of the real panel: a rail of almost
 /// square plaques of light glass, each with a round portrait, the nickname and the role centred under it.
 enum PlayerStaffInfo {
-    fileprivate static let cardWidth: CGFloat = 270
-    fileprivate static let cardHeight: CGFloat = 260
-    fileprivate static let cardCorner: CGFloat = 36
-    fileprivate static let portraitSize: CGFloat = 150
-    fileprivate static let cardSpacing: CGFloat = 24
-    fileprivate static let cardTopPadding: CGFloat = 28
-    fileprivate static let cardSidePadding: CGFloat = 14
-    fileprivate static let panePadding: CGFloat = 24
+    fileprivate static let cardWidth: CGFloat = 240
+    fileprivate static let cardHeight: CGFloat = 222
+    fileprivate static let cardCorner: CGFloat = 31
+    fileprivate static let portraitSize: CGFloat = 138
+    fileprivate static let cardSpacing: CGFloat = 22
+    fileprivate static let cardTopPadding: CGFloat = 22
+    fileprivate static let cardSidePadding: CGFloat = 10
 
-    /// Height of the rail: the card and the air above and below it.
+    /// Height of the rail: exactly one card, with no air of its own.
     ///
-    /// The panel's height is counted from this, so the rail and the sheet can never disagree about how tall
-    /// they are — that disagreement is exactly what used to push the sheet upwards on this tab.
+    /// The sheet is as tall as its tallest tab, and the «Сведения» card is 229 pt. AVKit adds five points of its
+    /// own padding around an info tab, so the card is 222 and the tab measures 227 — under the summary, which is
+    /// what keeps «Сведения» where their own content wants them.
     static var paneHeight: CGFloat {
-        cardHeight + panePadding * 2
+        cardHeight
     }
 
     /// The tab for `members`, or nothing at all when the release credits nobody.
@@ -52,7 +52,6 @@ struct PlayerStaffInfoView: View {
                     card(for: member)
                 }
             }
-            .padding(.vertical, PlayerStaffInfo.panePadding)
         }
         // The rail starts at the panel's own inset, so the first card lines up with the «Сведения» tab; the
         // focus lift is allowed to overhang the scroll view, which is what keeps the left edge exact.
@@ -71,14 +70,14 @@ struct PlayerStaffInfoView: View {
             VStack(spacing: 6) {
                 portrait(for: member)
                 Text(verbatim: member.nickname)
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
                 if let role = member.role {
                     Text(verbatim: role)
-                        .font(.system(size: 18))
+                        .font(.system(size: 16))
                         .foregroundStyle(.white.opacity(0.72))
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
@@ -98,9 +97,13 @@ struct PlayerStaffInfoView: View {
                 RoundedRectangle(cornerRadius: PlayerStaffInfo.cardCorner, style: .continuous)
                     .fill(.white.opacity(isFocused ? 0.16 : 0))
             }
-            .hoverEffect(.lift)
+            // One contour only: the platform's own focus plate is off, and the card lights up and grows by
+            // itself, the way the poster cards on «Главная» do.
+            .scaleEffect(isFocused ? 1.05 : 1)
+            .animation(DesignTokens.Motion.focus, value: isFocused)
         }
         .buttonStyle(PosterCardButtonStyle())
+        .focusEffectDisabled()
         .focused($focusedID, equals: member.id)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [member.nickname, member.role].compactMap(\.self).joined(separator: ", ")))
@@ -132,7 +135,7 @@ struct PlayerStaffInfoView: View {
             }
             .overlay {
                 Text(verbatim: member.initial)
-                    .font(.system(size: 54, weight: .semibold, design: .rounded))
+                    .font(.system(size: 46, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
             }
             .frame(width: PlayerStaffInfo.portraitSize, height: PlayerStaffInfo.portraitSize)

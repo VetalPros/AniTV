@@ -41,7 +41,12 @@ final class PlayerInfoUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2.5)
         attach(app, named: "player-info-details")
         let summarySheetTop = sheetTop(in: app)
-        print("PLAYER_INFO sheetTop=summary \(String(describing: summarySheetTop))")
+        let summaryCard = element(identifier: "AVInfoPanelDescriptionView", in: app)
+        let summaryHeight = summaryCard.waitForExistence(timeout: 5) ? summaryCard.frame.height : nil
+        print(
+            "PLAYER_INFO summary sheetTop=\(String(describing: summarySheetTop)) "
+                + "cardHeight=\(String(describing: summaryHeight))"
+        )
 
         // «Работа над релизом»: the tab the app hands AVKit, one press right of «Сведения».
         XCUIRemote.shared.press(.right)
@@ -51,9 +56,8 @@ final class PlayerInfoUITests: XCTestCase {
         attach(app, named: "player-info-staff")
 
         let staffSheetTop = sheetTop(in: app)
-        print("PLAYER_INFO sheetTop=staff \(String(describing: staffSheetTop))")
-        assertSheetDidNotMove(from: summarySheetTop, to: staffSheetTop)
-        assertStaffRail(facts: facts, in: app)
+        print("PLAYER_INFO staff sheetTop=\(String(describing: staffSheetTop))")
+        assertStaffRail(facts: facts, summaryHeight: summaryHeight, in: app)
     }
 
     /// The player's strip has to print the release and its episode, read inside the player only: the page the
@@ -81,28 +85,37 @@ final class PlayerInfoUITests: XCTestCase {
         )
     }
 
-    /// The sheet keeps its place: the rail's height must not push it up when the crew tab opens.
+    /// The rail must not be taller than the card the «Сведения» tab draws: the sheet is as tall as its tallest
+    /// tab, so anything taller here hangs «Сведения» higher than their own content needs.
     @MainActor
-    private func assertSheetDidNotMove(from summary: CGFloat?, to staff: CGFloat?) {
-        XCTAssertNotNil(summary, "The sheet has no frame on «Сведения»")
-        XCTAssertNotNil(staff, "The sheet has no frame on «Работа над релизом»")
-        if let summary, let staff {
-            XCTAssertEqual(
-                staff,
-                summary,
-                accuracy: 1,
-                "The sheet jumps between tabs: \(summary) pt on «Сведения», \(staff) pt on the crew"
-            )
+    private func assertRailIsNoTallerThanSummary(than summaryHeight: CGFloat?, in app: XCUIApplication) {
+        // The rail is measured by its cards before any of them takes focus: the focused card is drawn scaled,
+        // and its grown box would be counted as the rail's own height.
+        let cards = app.descendants(matching: .any).matching(identifier: "player.staffCard")
+        let frames = cards.allElementsBoundByIndex.map(\.frame)
+        let measured = unionHeight(frames)
+        print("PLAYER_INFO rail=\(measured) summary=\(String(describing: summaryHeight))")
+        guard let summaryHeight else {
+            XCTFail("The «Сведения» card has no frame to compare the rail with")
+            return
         }
+        XCTAssertLessThanOrEqual(
+            measured,
+            summaryHeight + 1,
+            "The crew rail is \(measured) pt tall while the «Сведения» card is \(summaryHeight) pt"
+        )
+    }
+
+    /// Height of the box that holds `frames`, zero when there are none.
+    private func unionHeight(_ frames: [CGRect]) -> CGFloat {
+        guard let first = frames.first else { return 0 }
+        let union = frames.dropFirst().reduce(first) { $0.union($1) }
+        return union.height
     }
 
     /// The crew rail: cards, their frames inside the screen, the focus and the scroll to the right.
     @MainActor
-    private func assertStaffRail(facts: ReleaseFacts, in app: XCUIApplication) {
-        // Down moves the focus off the tab strip into the rail; the pane only enters the accessibility tree
-        // once it is being used.
-        XCUIRemote.shared.press(.down)
-        Thread.sleep(forTimeInterval: 1.2)
+    private func assertStaffRail(facts: ReleaseFacts, summaryHeight: CGFloat?, in app: XCUIApplication) {
         let cards = app.descendants(matching: .any).matching(identifier: "player.staffCard")
         XCTAssertTrue(
             cards.firstMatch.waitForExistence(timeout: screenTimeout),
@@ -129,7 +142,12 @@ final class PlayerInfoUITests: XCTestCase {
             )
         }
         print("PLAYER_INFO cards=\(cards.count) first=\(cards.element(boundBy: 0).frame)")
+        assertRailIsNoTallerThanSummary(than: summaryHeight, in: app)
 
+        // Down moves the focus off the tab strip into the rail; the pane only enters the accessibility tree
+        // once it is being used.
+        XCUIRemote.shared.press(.down)
+        Thread.sleep(forTimeInterval: 1.2)
         var focusedBefore = focusedCardIdentifiers(in: app)
         for button in [XCUIRemote.Button.down, .right, .right, .right] {
             XCUIRemote.shared.press(button)
