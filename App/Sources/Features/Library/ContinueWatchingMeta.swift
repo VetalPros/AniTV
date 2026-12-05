@@ -13,6 +13,8 @@ struct ContinueWatchingMeta: Equatable, Sendable {
     /// One-based episode number, or `nil` when the record has none or names an episode the release no longer
     /// publishes.
     let episodeOrdinal: Int?
+    /// Whether the episode was watched to the end, which turns the bar full and the caption into «просмотрено».
+    let isFinished: Bool
 }
 
 extension Release {

@@ -545,6 +545,42 @@
         }
       }
     },
+    "detail.episodeMarked": {
+      "comment": "Plate on an episode card after ▶❚❚ marked the episode watched.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watched"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просмотрено"
+          }
+        }
+      }
+    },
+    "detail.episodeUnmarked": {
+      "comment": "Plate on an episode card after ▶❚❚ dropped the watched mark.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not watched"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не просмотрено"
+          }
+        }
+      }
+    },
     "detail.episodes.empty": {
       "extractionState": "manual",
       "localizations": {
@@ -2181,6 +2217,41 @@
         }
       }
     },
+    "settings.episodeMarking": {
+      "comment": "Switch on «Настройки» → «Воспроизведение»: ▶❚❚ in the episode panel marks an episode watched.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark episodes with ▶❚❚"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметка серий кнопкой ▶❚❚"
+          }
+        }
+      }
+    },
+    "settings.episodeMarking.caption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the episode panel, press ▶❚❚ on the remote — the episode becomes watched, press it again and the mark is removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В панели серий нажмите ▶❚❚ на пульте — серия станет просмотренной, ещё раз — отметка снимется."
+          }
+        }
+      }
+    },
     "settings.endings": {
       "extractionState": "manual",
       "localizations": {
@@ -3355,6 +3426,42 @@
         }
       }
     },
+    "library.info.episodeWatched": {
+      "comment": "Caption under «Продолжить просмотр» for a release whose last episode was watched to the end.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Episode %lld · watched"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Серия %lld · просмотрено"
+          }
+        }
+      }
+    },
+    "library.info.watched": {
+      "comment": "Same caption when the stored record carries no episode number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watched"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просмотрено"
+          }
+        }
+      }
+    },
     "settings.section.playback": {
       "extractionState": "manual",
       "localizations": {
@@ -3453,6 +3560,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "СИСТЕМА"
+          }
+        }
+      }
+    },
+    "settings.group.episodes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EPISODES"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "СЕРИИ"
           }
         }
       }

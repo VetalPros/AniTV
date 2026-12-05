@@ -58,6 +58,7 @@ actor ProgressServerDouble: ProgressSyncServer {
     private var inFlight = 0
 
     private(set) var batches: [[WatchTimecodeUpdate]] = []
+    private(set) var deleteBatches: [[UUID]] = []
     private(set) var peakInFlight = 0
     private(set) var historyRequests: [WatchHistoryStatus?] = []
 
@@ -102,9 +103,22 @@ actor ProgressServerDouble: ProgressSyncServer {
         _ updates: [WatchTimecodeUpdate],
         token _: String?
     ) async throws -> ProgressMutation {
+        batches.append(updates)
+        return try await answer()
+    }
+
+    func deleteTimecodes(
+        episodeIDs: [UUID],
+        token _: String?
+    ) async throws -> ProgressMutation {
+        deleteBatches.append(episodeIDs)
+        return try await answer()
+    }
+
+    /// Counts one in-flight request and answers with the next scripted outcome.
+    private func answer() async throws -> ProgressMutation {
         inFlight += 1
         peakInFlight = max(peakInFlight, inFlight)
-        batches.append(updates)
         defer { inFlight -= 1 }
 
         let outcome = outcomes.isEmpty ? .accepted : outcomes.removeFirst()

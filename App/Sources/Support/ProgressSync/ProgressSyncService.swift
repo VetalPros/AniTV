@@ -160,6 +160,21 @@ final class ProgressSyncService {
         Task { await queue.enqueue(update) }
     }
 
+    /// Queues the removal of an episode's account record without waiting for the network.
+    ///
+    /// Dropping a watched mark is a deletion: a zero-position write would leave the `is_watched` flag behind,
+    /// and the service keeps that flag in the record it deletes. The switch is honoured here for the same
+    /// reason as in ``enqueue(_:isWatched:)`` — while syncing is off nothing new is queued and the account stays
+    /// as it was.
+    ///
+    /// - Parameter episodeID: Episode whose account record should disappear.
+    func enqueueDeletion(of episodeID: UUID) {
+        guard isEnabled else {
+            return
+        }
+        Task { await queue.enqueueDeletion(of: episodeID) }
+    }
+
     // MARK: - Reading
 
     /// Merges the account's history into the local store, once per activation of the app.

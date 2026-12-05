@@ -7,14 +7,18 @@ import Foundation
 /// rail cannot read the store ahead of it — the race a `Task` in the shell's `.task` would have.
 ///
 /// The rail resolves its posters from the service by alias, so the fixtures are aliases that exist there
-/// (`bleach`, `hunter-x-hunter`, `demons-crest`). The test asserts the cards and the progress bar, not the
-/// titles: those belong to the service and may be renamed without any code changing.
+/// (`bleach`, `hunter-x-hunter`, `demons-crest`, `one-piece`). The test asserts the cards and the progress bar,
+/// not the titles: those belong to the service and may be renamed without any code changing.
 ///
 /// One release carries **two** records on purpose: a pause in the middle of episode 3 and a finished
 /// episode 4, stamped newer. That is the shape the owner's television had — the account history was
 /// stamped with the device clock during a sync — and it used to hide the whole release from the rail
 /// because the newest record was the finished one. The rail must choose the pause and the mix must stay
 /// one card.
+///
+/// A second release is **watched to the end** and has no pause at all: it must stay in the rail with a full
+/// bar and «Серия 5 · просмотрено» instead of a percentage, standing where it was last touched — after the
+/// mixed release and before «Хантер х Хантер».
 ///
 /// **The fixtures are guests, not history.** They live in the app's real `UserDefaults` domain — that is the
 /// only domain the library reads — so every launch removes them again, with or without the argument: the sweep
@@ -69,6 +73,17 @@ enum LibraryProgressSeed {
             ordinal: 12,
             age: 120,
             isFinished: false
+        ),
+        // Watched to the end, with no pause at all: still a card, at the moment it was finished.
+        Fixture(
+            alias: "one-piece",
+            title: "Ван-Пис",
+            episodeID: identifier("A1000000-0000-4000-8000-000000000005"),
+            position: 1440,
+            duration: 1440,
+            ordinal: 5,
+            age: 60,
+            isFinished: true
         ),
         Fixture(
             alias: "demons-crest",

@@ -24,16 +24,29 @@ struct EpisodeCard: View {
     var identifier = "detail.episodeCard"
     /// Watched fraction of this episode in `0...1`, or `nil` when it was never played.
     var progressFraction: Double?
+    /// Whether the episode carries a watched mark; the bar is full then even when the length is unknown.
+    var isFinished = false
     /// Whether this is the episode «Продолжить» would open.
     var isCurrent = false
     /// Focus owner when a parent screen decides where focus starts.
     var focus: FocusState<UUID?>.Binding?
+    /// Whether ▶❚❚ on this card marks the episode. Off when the settings switch is off.
+    var canMark = false
+    /// Called with the new watched state when the viewer presses ▶❚❚ on the focused card.
+    var onToggleFinished: ((Bool) -> Void)?
 
     let action: () -> Void
 
     @FocusState private var innerFocused: Bool
+    /// Confirmation currently drawn over the preview, or `nil` when none is showing.
+    @State private var notice: EpisodeMarkNotice?
+    /// The plate's own timer, cancelled when the card goes away with the panel.
+    @State private var noticeDismissal: Task<Void, Never>?
     /// Reduce Motion switches the platform effect off; the ring below then carries focus on its own.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Identifier of the plate, so a test can prove it appeared and faded without reading pixels.
+    static let noticeIdentifier = "detail.episodeCard.markState"
 
     /// Whether the card is focused, whichever focus owner the screen uses.
     private var isFocused: Bool {
@@ -51,6 +64,21 @@ struct EpisodeCard: View {
     }
 
     var body: some View {
+        ZStack(alignment: .top) {
+            focusableCard
+            // Over the artwork's upper part, clear of the title and the episode number at the bottom: the plate
+            // confirms the press without hiding what the card is.
+            noticePlate
+                .padding(.top, 26)
+        }
+        // The plate's timer must not outlive the panel: a task left behind would fire into a card that is gone.
+        .onDisappear(perform: cancelNotice)
+    }
+
+    /// The card button, wired to whichever focus state owns this card. Only one branch is built, so the button
+    /// never carries two `.focused` modifiers.
+    @ViewBuilder
+    private var focusableCard: some View {
         if let focus {
             card.focused(focus, equals: episode.id)
         } else {
@@ -77,6 +105,69 @@ struct EpisodeCard: View {
         .accessibilityLabel(Text(verbatim: accessibilityLabel))
         .accessibilityValue(Text(verbatim: accessibilityValue))
         .accessibilityIdentifier(identifier)
+        // ▶❚❚ while the card holds focus: mark or unmark the episode. A `nil` action leaves the command
+        // unhandled, which is what the settings switch being off means.
+        .onPlayPauseCommand(perform: markingAction)
+    }
+
+    /// What a ▶❚❚ press means here, or `nil` when marking is off or the screen did not provide a handler.
+    private var markingAction: (() -> Void)? {
+        guard canMark, onToggleFinished != nil else { return nil }
+        return toggleFinished
+    }
+
+    /// Flips the mark and confirms it on the card. The parent writes the store; the plate shows the intent at
+    /// once, so the press never feels unacknowledged while the store and the bar catch up.
+    private func toggleFinished() {
+        guard let onToggleFinished else { return }
+        let marked = !isFinished
+        onToggleFinished(marked)
+        showNotice(marked ? .watched : .unwatched)
+    }
+
+    /// Draws the plate and starts its one timer, replacing whatever the previous press left.
+    ///
+    /// - Parameter notice: The state the press produced.
+    private func showNotice(_ notice: EpisodeMarkNotice) {
+        noticeDismissal?.cancel()
+        withAnimation(.easeOut(duration: 0.12)) {
+            self.notice = notice
+        }
+        let lifetime = EpisodeMarkNotice.lifetime()
+        noticeDismissal = Task { @MainActor in
+            try? await Task.sleep(for: lifetime)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeIn(duration: 0.2)) {
+                self.notice = nil
+            }
+        }
+    }
+
+    /// Drops the plate and its timer; called when the panel goes away.
+    private func cancelNotice() {
+        noticeDismissal?.cancel()
+        noticeDismissal = nil
+        notice = nil
+    }
+
+    /// The confirmation over the preview: one line on a dark capsule, drawn above the card but outside the
+    /// button, so it neither takes focus nor joins the card's single accessibility element.
+    @ViewBuilder
+    private var noticePlate: some View {
+        if let notice {
+            Text(notice.textKey)
+                .font(DesignTokens.Typography.detailCallout)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 26)
+                .padding(.vertical, 12)
+                .background(.black.opacity(0.78), in: Capsule())
+                .overlay { Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1) }
+                .transition(.opacity)
+                .allowsHitTesting(false)
+                .accessibilityElement()
+                .accessibilityIdentifier(Self.noticeIdentifier)
+                .accessibilityLabel(Text(notice.textKey))
+        }
     }
 
     /// The preview, and the only view that carries the focus effect.

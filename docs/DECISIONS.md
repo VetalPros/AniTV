@@ -2987,3 +2987,48 @@ A pause newer than the finished episode is the viewer coming back, and stays.
   nothing into `UserDefaults`.
 - Not verified: the television, Reduce Motion and the English locale; the full UI suite was not run, only
   `DetailContinuationUITests` and `LibraryUITests`.
+
+
+---
+
+## 0080 — ▶❚❚ marks an episode, and a watched release keeps its card (2026-12-06)
+
+**Context.** After `202612052233` the owner noticed two gaps in the history work. A release whose last episode was
+watched vanished from «Продолжить просмотр» completely: the rail was built from resumable records only, and ADR
+0079 deliberately stopped offering that release a resume button. And he wanted to mark an episode watched himself,
+by holding OK on a card.
+
+**Decision.** Marking is **Play/Pause on the focused card of the episode panel**, an ordinary press, with a second
+press taking the mark off. Holding OK was dropped: tvOS context menus need a long press that XCUITest cannot
+produce, so the whole path would have been untestable, while `XCUIRemote.press(.playPause)` is a real press that
+tests can drive. The confirmation is drawn on the card («Просмотрено» / «Не просмотрено», 1.5 s), because a
+press on a remote has to answer where the eye is. The feature has its own switch in «Воспроизведение»
+(`settings.episodeMarking`, `tv.anitv.episodeMarking.enabled`, on by default), and the switch's caption is the
+only place the gesture is explained — the panel gained no hint line.
+
+The rail moved from `recentResumableProgress` to `recentWatchingProgress`: one record per release — the newest
+resumable one when there is one, the newest record of any kind otherwise — and the cards are ordered by the last
+touch of the release (the maximum `updatedAt` over its records), not by the record the card happens to show. A
+finished record draws a full bar and «Серия N · просмотрено».
+
+Marking writes through `PlaybackProgress.setEpisodeFinished` and feeds the same `ProgressSyncService` path the
+player uses; taking the mark off enqueues a `delete`. The queue now carries a kind per entry (old entries without
+one read as `post`), drains one kind per batch, and sends `DELETE /accounts/users/me/views/timecodes` with
+`[{release_episode_id}]`, which `docs/api-notes.md` already documented and the spike had proved.
+
+**Consequences.**
+
+- A release watched to the end stays in the library; a release whose mark was taken off comes back as a 0 % card,
+  because the store keeps a record with position 0 rather than removing it. Accepted for now.
+- `setEpisodeFinished` is a protocol requirement with a real default implementation built on `save`/`progress`;
+  `PlaybackProgressStore` does not duplicate it. `deleteTimecodes` has a default that answers «accepted» so the
+  UI-test double compiles; a double that cares about deletions implements it.
+- Verified: 237 Kit tests, the build, `swiftformat` 0/260, `swiftlint --strict` clean; `EpisodeMarkingUITests` (2,
+  driven through `.playPause`), `LibraryWatchedRailUITests`, `LibraryUITests` (5), `SettingsUITests` (5),
+  `DetailContinuationUITests` (4) and `DetailEpisodePanelUITests` (6) green.
+- A pre-existing red test came along: `DetailEpisodePanelUITests.testSelectingAnEpisodeInThePanelStartsIt` looked
+  for a label beginning with the episode title, while the info sheet has read «2026 • 1 эпизод · <title>» since
+  ADR 0065. The predicate looks inside the label now.
+- Not verified: the television (the feel of the button, whether the plate is readable), Reduce Motion, the English
+  locale; the page's buttons under the panel are covered by the panel, so their recomputation is checked in code
+  rather than by a test; 1.5 s is not asserted — the test stretches the plate to 6 s.

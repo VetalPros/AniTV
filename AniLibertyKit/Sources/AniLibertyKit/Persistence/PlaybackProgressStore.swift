@@ -22,6 +22,14 @@ import Foundation
 /// The store is a `Sendable` value-like service rather than an actor: it keeps no mutable
 /// state of its own and delegates thread safety to `UserDefaults`, which Apple documents as
 /// thread-safe.
+///
+/// Which requirements this store answers itself: ``progress(forReleaseAlias:)``,
+/// ``progress(forReleaseAlias:episodeID:)``, ``resumableProgress(forReleaseAlias:)``,
+/// ``recentProgress(limit:)``, ``recentResumableProgress(limit:)``, ``recentWatchingProgress(limit:)``,
+/// ``save(_:)`` and ``clearProgress(forReleaseAlias:)``. ``setEpisodeFinished(_:forReleaseAlias:episodeID:duration:)``
+/// is left to the protocol's implementation on purpose: it is expressed through
+/// `progress(forReleaseAlias:episodeID:)` and `save(_:)`, so the store's own storage format is the
+/// only thing that reads and writes the record.
 public final class PlaybackProgressStore: PlaybackProgressStoring {
     /// Prefix shared by every key the store writes.
     public static let keyPrefix = "tv.anitv.playbackProgress."
@@ -169,6 +177,63 @@ public final class PlaybackProgressStore: PlaybackProgressStoring {
             return []
         }
         return Array(latestRecords(resumableOnly: true).prefix(limit))
+    }
+
+    /// One record per release for the «Продолжить просмотр» rail, most recently touched first.
+    ///
+    /// Two things differ from ``recentProgress(limit:)``, which the rail used before:
+    ///
+    /// * The record of a release is its newest **resumable** one when it has any, and its newest
+    ///   record of any kind otherwise. A release watched to the end is therefore still a card —
+    ///   with the finished record in it, so the card can say «просмотрено» — while a release left
+    ///   on a pause shows the pause even when autoplay wrote the next episode's first second later.
+    /// * The order is the freshness of the **release**, i.e. the latest ``PlaybackProgress/updatedAt``
+    ///   across all of its records, not the freshness of the record chosen for the card. A card
+    ///   showing a pause stands where the show was last touched.
+    ///
+    /// The persistence domain is enumerated once, like ``recentProgress(limit:)`` does, and a slot
+    /// this version cannot read is skipped instead of failing the whole rail.
+    ///
+    /// - Parameter limit: Maximum number of releases to return; values below 1 answer `[]`.
+    /// - Returns: One record per release with stored progress, ordered by the release's last touch.
+    public func recentWatchingProgress(
+        limit: Int = PlaybackProgressStore.defaultRecentLimit
+    ) async -> [PlaybackProgress] {
+        guard limit > 0 else {
+            return []
+        }
+
+        struct Card {
+            let record: PlaybackProgress
+            let touchedAt: Date
+        }
+
+        let snapshot = defaults.value.dictionaryRepresentation()
+        let cards: [Card] = snapshot.compactMap { key, value -> Card? in
+            guard key.hasPrefix(Self.keyPrefix), let data = Self.data(from: value) else {
+                return nil
+            }
+            let records = Self.decodeRecords(from: data)
+            guard let touchedAt = records.map(\.updatedAt).max(),
+                  let record = records.filter(\.isResumable).max(by: Self.isOlder)
+                  ?? records.max(by: Self.isOlder)
+            else {
+                return nil
+            }
+            return Card(record: record, touchedAt: touchedAt)
+        }
+
+        let ordered = cards.sorted { lhs, rhs in
+            if lhs.touchedAt != rhs.touchedAt {
+                return lhs.touchedAt > rhs.touchedAt
+            }
+            if lhs.record.updatedAt != rhs.record.updatedAt {
+                return Self.isNewer(lhs.record, rhs.record)
+            }
+            // The dictionary is unordered, so equal touches need a stable tie-break.
+            return lhs.record.releaseAlias < rhs.record.releaseAlias
+        }
+        return ordered.prefix(limit).map(\.record)
     }
 
     /// Reads the persistence domain once and answers the newest record of each release.

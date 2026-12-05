@@ -310,8 +310,10 @@ final class DetailEpisodePanelUITests: XCTestCase {
         // and a walk over a snapshot taken a moment earlier can lose an element under it.
         XCUIRemote.shared.press(.select)
         Thread.sleep(forTimeInterval: 2)
+        // The caption reads «2026 • 1 эпизод · <title>» since the info sheet started carrying the release
+        // (ADR 0065), so the title is inside the label rather than at its start.
         let playedEpisode = app.staticTexts.matching(
-            NSPredicate(format: "label BEGINSWITH %@", String(expectedTitle.prefix(16)))
+            NSPredicate(format: "label CONTAINS %@", String(expectedTitle.prefix(16)))
         ).firstMatch
         XCTAssertTrue(
             playedEpisode.waitForExistence(timeout: screenTimeout),

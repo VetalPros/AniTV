@@ -23,6 +23,8 @@ struct ReleaseDetailView: View {
     @State private var isPanelPresented = false
     /// Episode chosen in the panel; playback starts once the panel has left the screen.
     @State private var pendingPlayback: PlaybackRequest?
+    /// Whether ▶❚❚ in the episode panel marks an episode, read from «Настройки» when the screen appears.
+    @State private var isEpisodeMarkingEnabled = EpisodeMarkingSettings.defaults.isEnabled
     /// Another part of the same franchise, chosen in «Связанные релизы»; the page pushes it itself.
     @State private var relatedSelection: ReleaseRoute?
     @Environment(\.scenePhase) private var scenePhase
@@ -49,6 +51,9 @@ struct ReleaseDetailView: View {
             }
         }
         .task { await model.loadIfNeeded() }
+        // Read once, when the screen appears: the panel cannot be open while «Настройки» is, so the answer
+        // cannot change under the viewer while the cards are up.
+        .task { isEpisodeMarkingEnabled = EpisodeMarkingSettingsStore().load() }
         // Back from the player or from another tab: the heart has to match the site again. Focus moves
         // deliberately do not trigger this.
         .onAppear {
@@ -77,6 +82,11 @@ struct ReleaseDetailView: View {
                     episodes: model.episodes,
                     playableQuality: playbackQuality(for:),
                     progressFraction: model.watchedFraction(for:),
+                    isFinished: model.isEpisodeFinished(_:),
+                    isMarkingEnabled: isEpisodeMarkingEnabled,
+                    onToggleFinished: { episode, finished in
+                        Task { await model.setEpisodeFinished(finished, episode: episode) }
+                    },
                     currentEpisodeID: model.resumeEpisodeID,
                     initialFocusEpisodeID: model.pickerInitialEpisodeID,
                     onSelect: playEpisode,

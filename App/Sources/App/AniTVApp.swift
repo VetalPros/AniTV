@@ -12,6 +12,14 @@ struct AniTVApp: App {
     /// (``LibraryProgressSeed``). A production launch only sweeps, so the fixtures cannot outlive the app.
     init() {
         LibraryProgressSeed.prepare()
+        // The release screen's records move aside for the episode-marking test: a mark written by a test must not
+        // outlive it, and the test needs the release screen's episodes to start unmarked
+        // (``ReleaseProgressEnvironment``).
+        ReleaseProgressEnvironment.prepare()
+        // The same switch that makes the gesture test meaningful is restored here rather than in the shell's
+        // asynchronous reset: the release screen reads it when it appears, which can happen before the shell is
+        // done talking to the account.
+        EpisodeMarkingSettingsStore.restoreDefaultsIfAsked()
         // Diagnostic only: `-uiTestingProgressSyncSpike` proves the account progress endpoints. The player
         // itself is fed by `ProgressSyncService`; without the argument this does nothing.
         ProgressSyncSpike.startIfRequested()

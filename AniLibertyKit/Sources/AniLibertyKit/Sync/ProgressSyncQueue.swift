@@ -16,6 +16,11 @@ import Foundation
 /// * **Latest value wins per episode**: the pending map holds one record per `episodeID`; a newer
 ///   enqueue replaces the older value. A record already in flight is not overwritten in the map — a
 ///   value enqueued during the request stays pending and is sent next.
+/// * **Two kinds of work**: a write (`POST /views/timecodes`) and a deletion (`DELETE` on the same
+///   path, which is the only way the service forgets an episode and its `is_watched` mark). The map
+///   holds one intent per episode; the newest wins **across** kinds, so a deletion cancels an unsent
+///   write of that episode and a write cancels an unsent deletion. A request never mixes the two;
+///   the ten-second window applies to both.
 /// * **One request in flight**, at most **50 records** per request (``maximumBatchSize``).
 /// * **Rate limiter**: a token bucket that starts full at 50 records and refills one record every
 ///   **1.5 s**, i.e. a sustained **40 records a minute** — a third of the service's documented 120.
@@ -162,6 +167,30 @@ public actor ProgressSyncQueue {
                 isWatched: progress.isFinished
             )
         )
+    }
+
+    /// Queues the removal of an episode's record on the account.
+    ///
+    /// The service forgets progress — and the `is_watched` mark with it — only through
+    /// `DELETE /views/timecodes`, so unmarking an episode is a deletion rather than a write of a
+    /// zero position. The deletion replaces any pending value of the same episode, and a later
+    /// ``enqueue(_:)`` replaces the deletion: the queue keeps one intent per episode, the newest.
+    ///
+    /// - Parameter episodeID: Episode whose record should disappear.
+    public func enqueueDeletion(of episodeID: UUID) {
+        enqueueDeletions(of: [episodeID])
+    }
+
+    /// Queues the removal of several episodes at once, atomically.
+    ///
+    /// - Parameter episodeIDs: Episodes whose record should disappear; duplicates collapse to one.
+    public func enqueueDeletions(of episodeIDs: [UUID]) {
+        guard !episodeIDs.isEmpty else {
+            return
+        }
+        storeDeletions(episodeIDs, at: clock.now())
+        persist()
+        startDrainIfPossible()
     }
 
     // MARK: - Control

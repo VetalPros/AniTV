@@ -40,7 +40,7 @@ final class ReleaseDetailViewModel {
     init(
         route: ReleaseRoute,
         client: AniLibertyClient = AniLibertyClient(),
-        progressStore: PlaybackProgressStoring = PlaybackProgressStore(),
+        progressStore: PlaybackProgressStoring = ReleaseProgressEnvironment.store(),
         tokenStore: AuthTokenStoring = AuthTokenStoreFactory.make()
     ) {
         self.route = route
@@ -211,82 +211,67 @@ final class ReleaseDetailViewModel {
 
     /// Fraction of the episode that was watched, `nil` when nothing is stored or the duration is unknown.
     ///
+    /// A watched mark fills the bar on its own: the panel marks an episode without a playing position, and the
+    /// service does not always publish a length, so a finished episode must not lose its full bar for want of a
+    /// duration.
+    ///
     /// - Parameter episodeID: Episode to look up.
     /// - Returns: A value in `0...1`.
     func watchedFraction(for episodeID: UUID) -> Double? {
-        guard let progress = episodeProgress[episodeID],
-              let duration = progress.duration,
-              duration > 0
-        else {
+        guard let progress = episodeProgress[episodeID] else {
+            return nil
+        }
+        if progress.isFinished {
+            return 1
+        }
+        guard let duration = progress.duration, duration > 0 else {
             return nil
         }
         return min(max(progress.position / duration, 0), 1)
     }
 
-    // MARK: Summary line
-
-    /// Parts of the one-line summary under the title: available episodes, their total length and the
-    /// announced average episode length.
+    /// Whether the episode carries a watched mark.
     ///
-    /// This describes the release, not the viewer: the first number is how many episodes the service
-    /// exposes, the second how many it announces. A part with no data behind it is left out entirely
-    /// instead of becoming a dash.
-    var metaSummaryParts: [String] {
-        guard let release else { return [] }
-        var parts: [String] = []
-
-        let available = release.episodes
-        if !available.isEmpty {
-            let total = release.episodesTotal ?? available.count
-            parts.append(
-                String(format: String(localized: "detail.meta.episodes"), Int64(available.count), Int64(total))
-            )
-            if let seconds = availableViewingSeconds(
-                available,
-                averageMinutes: release.averageDurationOfEpisode
-            ) {
-                let totalMinutes = Int(seconds / 60)
-                let hours = totalMinutes / 60
-                let minutes = totalMinutes % 60
-                if hours > 0 {
-                    parts.append(
-                        String(format: String(localized: "detail.meta.watchHours"), Int64(hours), Int64(minutes))
-                    )
-                } else if totalMinutes > 0 {
-                    parts.append(
-                        String(format: String(localized: "detail.meta.watchMinutes"), Int64(totalMinutes))
-                    )
-                }
-            }
-        }
-
-        if let perEpisode = release.averageDurationOfEpisode, perEpisode > 0 {
-            parts.append(
-                String(format: String(localized: "detail.meta.perEpisode"), Int64(perEpisode))
-            )
-        }
-        return parts
+    /// - Parameter episodeID: Episode to look up.
+    /// - Returns: `true` when the stored record is marked watched.
+    func isEpisodeFinished(_ episodeID: UUID) -> Bool {
+        episodeProgress[episodeID]?.isFinished == true
     }
 
-    /// Total length of the episodes the detail endpoint exposes.
+    /// Marks an episode watched, or drops the mark: the episode panel's ▶❚❚.
     ///
-    /// Sums their own durations; when none are published, multiplies the announced average by the
-    /// number of episodes. Partial duration data is still better than no number, and a release with
-    /// neither gets no time part at all.
-    private func availableViewingSeconds(_ available: [Episode], averageMinutes: Int?) -> Double? {
-        let durations = available.compactMap(\.duration).filter { $0 > 0 }
-        if durations.count == available.count, !durations.isEmpty {
-            return durations.reduce(0, +)
+    /// The store is written through the same requirement the player uses, so a mark made by hand keeps the
+    /// release title, the poster and the episode number the screen already knows. The screen then re-reads what
+    /// «Продолжить», «Смотреть» and the closed ring mean with the new record, and feeds the account exactly as
+    /// the player does: a mark is a write carrying `is_watched`, an unmark is a **deletion**, because the service
+    /// forgets an episode — its watched flag included — only through `DELETE /views/timecodes`.
+    ///
+    /// - Parameters:
+    ///   - finished: `true` to mark the episode watched, `false` to drop the mark.
+    ///   - episode: Episode the panel's card stands for.
+    func setEpisodeFinished(_ finished: Bool, episode: Episode) async {
+        guard let release,
+              let record = await progressStore.setEpisodeFinished(
+                  finished,
+                  forReleaseAlias: release.alias,
+                  episodeID: episode.id,
+                  duration: episode.duration
+              )
+        else {
+            return
         }
-        if let averageMinutes, averageMinutes > 0 {
-            return Double(available.count * averageMinutes * 60)
+        // Paint the mark before the second store read, so the bar does not lag behind the plate on the card.
+        var records = episodeProgress
+        records[episode.id] = record
+        episodeProgress = records
+        await refreshResumeProgress()
+        if finished {
+            ProgressSyncService.shared.enqueue(record, isWatched: true)
+        } else {
+            ProgressSyncService.shared.enqueueDeletion(of: episode.id)
         }
-        return durations.isEmpty ? nil : durations.reduce(0, +)
-    }
-
-    /// Genres as one line, the way the site draws them under the title.
-    var genreLine: String {
-        genres.compactMap(\.name).joined(separator: " · ")
+        // «Медиатека» keeps its own rail: tell it before the viewer can get back to it.
+        NotificationCenter.default.post(name: .anitvPlaybackProgressChanged, object: nil)
     }
 
     private func loadProgress() async {

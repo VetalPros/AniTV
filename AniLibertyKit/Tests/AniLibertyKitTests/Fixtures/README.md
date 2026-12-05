@@ -67,6 +67,7 @@ recorded data without a new capture.
 | `collection_releases.json` | OpenAPI `responses.v1.accounts.users.collections.releases` for `GET /accounts/users/me/collections/releases`; the two release objects are copied from `favorites_releases.json`, the `episodes` array of the first one and the one-page envelope are hand-written |
 | `collection_releases_empty.json` | the same OpenAPI envelope with `data: []` and a zero-total pagination |
 | `collection_memberships.json` | OpenAPI `responses.api.v1.accounts.users.me.collections.ids`: the answer of `GET /accounts/users/me/collections/ids` is an array of `[release_id, "TYPE"]` positional pairs; the identifiers are fictional |
+| `timecodes_delete_request.json` | the **request body** of `DELETE /api/v1/accounts/users/me/views/timecodes`, not an answer: OpenAPI documents an array of `{release_episode_id}`. The identifier is the one `release_detail.json` carries for episode 6 of release 10308, and the file exists so the delete body is pinned (array, one key, `Content-Type` set) |
 
 All four files start with a `_provenance` key that says the same thing inside the JSON
 itself. The Kit's decoders ignore unknown keys, so the marker costs nothing at runtime.

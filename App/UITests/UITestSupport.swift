@@ -49,6 +49,23 @@ enum UITestLaunchArguments {
     /// Writes the deterministic «Продолжить просмотр» fixtures at launch (`LibraryProgressSeed.argument`).
     static let seedProgress = "-uiTestingSeedProgress"
 
+    /// Moves the release screen's playback records into a throwaway suite
+    /// (`ReleaseProgressEnvironment.suiteArgument`), so an episode marked by a test cannot outlive it.
+    static let progressSuite = "-uiTestingProgressSuite"
+
+    /// Sets the lifetime of the episode card's «Просмотрено» plate in seconds
+    /// (`EpisodeMarkNotice.lifetimeArgument`). The production plate lives 1.5 s, which is too short for a
+    /// query and a screen capture to share.
+    static let markNoticeLifetimeKey = "-uiTestingMarkNoticeLifetime"
+
+    /// Stretches the plate so a test can read it and photograph it.
+    ///
+    /// - Parameter seconds: Lifetime the card should use.
+    /// - Returns: The launch argument and its value, ready to append to a launch-argument list.
+    static func markNoticeLifetime(_ seconds: Int) -> [String] {
+        [markNoticeLifetimeKey, String(seconds)]
+    }
+
     /// Exposes «Медиатека»'s request and refresh counters (`LibraryProbe.argument`).
     static let libraryProbe = "-uiTestingLibraryProbe"
 

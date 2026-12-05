@@ -16,6 +16,7 @@
 | Target platform | tvOS 27.0 (single target for now; raised on 2026-11-27, ADR 0029) |
 | Distribution | **TestFlight** (ADR 0033). App Store listing out of scope. `scripts/release-testflight.sh` + `docs/RELEASE.md`; the first upload is blocked on the paid team and an App Store Connect account (see Environment facts) |
 | Progress sync (app) | **Since 2026-12-02 (ADR 0077):** a **«Синхронизация прогресса»** switch in «Настройки», **on by default**, stored in `tv.anitv.progressSync.enabled`; off pauses the queue and skips the history read while local history keeps working. The player feeds the queue on every save and marks the episode watched at the end; history is read once per launch and on returning to the foreground, and `403` shows one line under the switch |
+| Episode marking | **Since 2026-12-06 (ADR 0080):** ▶❚❚ on the focused card in the episode panel marks the episode watched and a second press takes it off; the confirmation («Просмотрено» / «Не просмотрено») fades on the card itself, no long press anywhere. The switch `settings.episodeMarking` («Отметка серий кнопкой ▶❚❚», key `tv.anitv.episodeMarking.enabled`, on by default) disables it, and its caption is where the gesture is explained. Marks go to the store and to the queue (`is_watched` on, `DELETE` when taken off) |
 | Watch history | **Fixed 2026-12-05/06 (ADR 0079):** the resume point is the newest **resumable** record of a release, not the newest record tested afterwards; the rail picks the best record per release; a history entry without `updated_at` is stored with `.distantPast` and never outranks a local pause; an episode finished after the pause moves «Смотреть» to the next one instead of resurrecting the pause |
 | Progress sync (queue) | **Since 2026-12-02 (ADR 0076):** `ProgressSyncQueue` actor + `ProgressHistorySync` in the Kit — latest value per episode wins, a 10 s window per episode, batches of 50, 40 writes/min, one request in flight, unsent items survive a relaunch, `403` stops the queue, `422` drops the item, `429` honours `Retry-After`, 20 s timeout, and history is merged with a 30 s tolerance that never lowers a local resume point |
 | Progress sync | **Spike passed 2026-12-02 (ADR 0075):** `views/timecodes` accepts our episode UUIDs with `200` and no body, the record lands in `views/history` in ~114 ms, and history carries the whole release and episode. The service **silently drops writes inside a 10-second window**, `/views/timecodes` lags ~5 s, unauthenticated calls answer `403`, and a well-formed but unknown UUID is accepted — the facts are in `docs/api-notes.md` |
@@ -842,6 +843,21 @@ the simulator — so both reported defects are closed against a real account, no
       write, a return to the tab or to the foreground revalidate in place — the old content stays until the new
       arrives — and a `RefreshLoop` with `AutoRefreshPolicy.Kind.library` covers time passing (180 s). Two
       appearances in a row cost no request at all (measured with the hidden `LibraryProbe`).
+- [x] **Episodes can be marked by hand, and a finished release keeps its card, 2026-12-06 (ADR 0080).** The owner
+      asked for two things after `202612052233`: a release whose last episode is watched must stay in «Продолжить
+      просмотр», and he wants to mark an episode himself. ▶❚❚ on the focused card in the panel now marks it watched
+      and a second press takes the mark off — an ordinary press, not a long one, so XCUITest drives it for real
+      (`XCUIRemote.press(.playPause)`); «Просмотрено» / «Не просмотрено» fades on the card for 1.5 s and the panel
+      stays open. The switch «Отметка серий кнопкой ▶❚❚» in «Воспроизведение» turns it off, and its caption is the
+      only place the gesture is explained — the panel carries no hint line. The rail moved to
+      `recentWatchingProgress`: one record per release (the pause, else the finished episode), ordered by the last
+      touch of the release, a finished card drawing a full bar and «Серия N · просмотрено». The queue learned a
+      second kind of entry, `delete` (`DELETE /views/timecodes`), so taking the mark off reaches the account, and
+      old pending entries without a kind read as `post`. 237 Kit tests, 18 UI tests (marking, the switch, the rail,
+      library, settings, panel) green; frames in `.build/episode-marking/`.
+      **Also fixed on the way:** `DetailEpisodePanelUITests.testSelectingAnEpisodeInThePanelStartsIt` had been red on
+      `main` since the info sheet started reading «2026 • 1 эпизод · <title>» — it looked for a label that *begins*
+      with the title (ADR 0065). The predicate now looks inside the label.
 - [x] **The watch history offered nothing to resume, 2026-12-05 (ADR 0079).** The owner reported that on the
       TestFlight build `202612021541` most releases had lost the position, «even the local one». The records were
       all there — 27 of them, 13 releases with a resumable record — but the screen took the newest record of the

@@ -19,8 +19,14 @@ struct EpisodeGrid: View {
     let playableQuality: (Episode) -> StreamQuality?
     /// Watched fraction of an episode, `nil` when it was never played.
     var progressFraction: (UUID) -> Double? = { _ in nil }
+    /// Whether an episode carries a watched mark; its bar is full even when the length is unknown.
+    var isFinished: (UUID) -> Bool = { _ in false }
     /// Episode «Продолжить» would open, when there is one.
     var currentEpisodeID: UUID?
+    /// Whether ▶❚❚ marks the episode; off when the settings switch is off.
+    var canMark = false
+    /// Called with the new watched state when ▶❚❚ is pressed on a focused card.
+    var onToggleFinished: ((Episode, Bool) -> Void)?
     let onSelect: (Episode) -> Void
 
     /// Gap between the rows. 26 pt keeps three full cards and half of the fourth on the panel's height while
@@ -39,8 +45,13 @@ struct EpisodeGrid: View {
                             playableQuality: playableQuality(episode),
                             identifier: identifier,
                             progressFraction: progressFraction(episode.id),
+                            isFinished: isFinished(episode.id),
                             isCurrent: episode.id == currentEpisodeID,
-                            focus: focus
+                            focus: focus,
+                            canMark: canMark,
+                            onToggleFinished: onToggleFinished.map { toggle in
+                                { marked in toggle(episode, marked) }
+                            }
                         ) {
                             onSelect(episode)
                         }

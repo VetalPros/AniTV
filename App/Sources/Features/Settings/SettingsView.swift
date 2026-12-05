@@ -18,6 +18,9 @@ struct SettingsView: View {
 
     @State private var settings = PlaybackSettings.defaults
     @State private var posterScale = PosterScale.default
+    /// Whether ▶❚❚ in the episode panel marks an episode. Only a mark the viewer chose to keep for the panel, so
+    /// its own store rather than the Kit's player settings.
+    @State private var isEpisodeMarking = EpisodeMarkingSettings.defaults.isEnabled
     /// The one progress-sync instance of the process: the switch, the queue and the «нужен вход» line all
     /// read and write it.
     @State private var progressSync = ProgressSyncService.shared
@@ -27,15 +30,18 @@ struct SettingsView: View {
 
     private let store: PlaybackSettingsStoring
     private let posterScaleStore: PosterScaleStoring
+    private let episodeMarkingStore: EpisodeMarkingSettingsStore
 
     init(
         path: Binding<[SettingsSection]>,
         store: PlaybackSettingsStoring = PlaybackSettingsStore(),
-        posterScaleStore: PosterScaleStoring = PosterScaleStore()
+        posterScaleStore: PosterScaleStoring = PosterScaleStore(),
+        episodeMarkingStore: EpisodeMarkingSettingsStore = EpisodeMarkingSettingsStore()
     ) {
         _path = path
         self.store = store
         self.posterScaleStore = posterScaleStore
+        self.episodeMarkingStore = episodeMarkingStore
     }
 
     var body: some View {
@@ -69,13 +75,21 @@ struct SettingsView: View {
             guard isLoaded else { return }
             Task { await posterScaleStore.save(value) }
         }
+        .onChange(of: isEpisodeMarking) { _, value in
+            guard isLoaded else { return }
+            episodeMarkingStore.save(value)
+        }
     }
 
     @ViewBuilder
     private func page(for section: SettingsSection) -> some View {
         switch section {
         case .playback:
-            PlaybackSettingsPage(settings: $settings, frameRateStatus: frameRateStatus)
+            PlaybackSettingsPage(
+                settings: $settings,
+                isEpisodeMarkingOn: $isEpisodeMarking,
+                frameRateStatus: frameRateStatus
+            )
         case .sync:
             SyncSettingsPage(
                 isOn: progressSync.isEnabled,
@@ -105,6 +119,7 @@ struct SettingsView: View {
     private func load() async {
         settings = await store.load()
         posterScale = await posterScaleStore.load()
+        isEpisodeMarking = episodeMarkingStore.load()
         isFrameRateMatchingAllowed = readFrameRateMatchingSetting()
         isLoaded = true
     }
@@ -153,62 +168,6 @@ struct SettingsRootPage: View {
             }
             .defaultFocus($focusedSection, .playback, priority: .userInitiated)
         }
-    }
-}
-
-// MARK: - Playback
-
-/// «Воспроизведение»: the four switches the player reads, with the explanation under the row that needs it.
-struct PlaybackSettingsPage: View {
-    @Binding var settings: PlaybackSettings
-    let frameRateStatus: LocalizedStringKey
-
-    @FocusState private var focusedRow: String?
-
-    var body: some View {
-        SettingsPageScaffold(
-            title: SettingsSection.playback.titleKey,
-            symbol: SettingsSection.playback.symbol,
-            explanation: SettingsSection.playback.explanationKey
-        ) {
-            VStack(alignment: .leading, spacing: SettingsLayout.rowSpacing) {
-                SettingsGroupLabel(title: "settings.group.defaults")
-
-                toggle("settings.openings", title: "settings.openings", isOn: $settings.skipsOpenings)
-                toggle("settings.endings", title: "settings.endings", isOn: $settings.skipsEndings)
-                SettingsCaption(text: "settings.hint.caption", identifier: "settings.hint.caption")
-
-                toggle("settings.autoplay", title: "settings.autoplay", isOn: $settings.autoplaysNextEpisode)
-                SettingsCaption(text: "settings.autoplay.caption", identifier: "settings.autoplay.caption")
-
-                SettingsGroupLabel(title: "settings.group.system")
-                    .padding(.top, 6)
-
-                toggle(
-                    "settings.matchesFrameRate",
-                    title: "settings.matchesFrameRate",
-                    isOn: $settings.matchesDisplayFrameRate
-                )
-                SettingsCaption(
-                    text: "settings.matchesFrameRate.caption",
-                    identifier: "settings.matchesFrameRate.caption"
-                )
-                SettingsStatusLine(text: frameRateStatus, identifier: "settings.matchesFrameRate.status")
-            }
-            .defaultFocus($focusedRow, "settings.openings", priority: .userInitiated)
-        }
-    }
-
-    private func toggle(_ identifier: String, title: LocalizedStringKey, isOn: Binding<Bool>) -> some View {
-        SettingsToggleRow(
-            identifier: identifier,
-            title: title,
-            isOn: isOn.wrappedValue,
-            isFocused: focusedRow == identifier
-        ) {
-            isOn.wrappedValue.toggle()
-        }
-        .focused($focusedRow, equals: identifier)
     }
 }
 

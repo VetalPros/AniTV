@@ -39,6 +39,12 @@ struct EpisodePanelOverlay: View {
     let episodes: [Episode]
     let playableQuality: (Episode) -> StreamQuality?
     var progressFraction: (UUID) -> Double? = { _ in nil }
+    /// Whether an episode carries a watched mark.
+    var isFinished: (UUID) -> Bool = { _ in false }
+    /// Whether ▶❚❚ marks the focused episode; the settings switch decides.
+    var isMarkingEnabled = false
+    /// Called with the new watched state when the viewer presses ▶❚❚.
+    var onToggleFinished: ((Episode, Bool) -> Void)?
     var currentEpisodeID: UUID?
     let initialFocusEpisodeID: UUID?
     let onSelect: (Episode) -> Void
@@ -59,6 +65,9 @@ struct EpisodePanelOverlay: View {
                 episodes: episodes,
                 playableQuality: playableQuality,
                 progressFraction: progressFraction,
+                isFinished: isFinished,
+                isMarkingEnabled: isMarkingEnabled,
+                onToggleFinished: onToggleFinished,
                 currentEpisodeID: currentEpisodeID,
                 initialFocusEpisodeID: initialFocusEpisodeID,
                 onSelect: onSelect,
@@ -94,6 +103,12 @@ struct EpisodePanel: View {
     let playableQuality: (Episode) -> StreamQuality?
     /// Watched fraction of an episode, `nil` when it was never played.
     var progressFraction: (UUID) -> Double? = { _ in nil }
+    /// Whether an episode carries a watched mark.
+    var isFinished: (UUID) -> Bool = { _ in false }
+    /// Whether ▶❚❚ marks the focused episode; the settings switch decides.
+    var isMarkingEnabled = false
+    /// Called with the new watched state when the viewer presses ▶❚❚.
+    var onToggleFinished: ((Episode, Bool) -> Void)?
     /// Episode «Продолжить» would open, marked with the accent ring.
     var currentEpisodeID: UUID?
     /// Episode that owns focus when the panel opens: the one «Продолжить» would resume.
@@ -147,7 +162,10 @@ struct EpisodePanel: View {
                 focus: $focusedEpisodeID,
                 playableQuality: playableQuality,
                 progressFraction: progressFraction,
+                isFinished: isFinished,
                 currentEpisodeID: currentEpisodeID,
+                canMark: isMarkingEnabled,
+                onToggleFinished: onToggleFinished,
                 onSelect: onSelect
             )
             .padding(.horizontal, EpisodePanelMetrics.listInset)

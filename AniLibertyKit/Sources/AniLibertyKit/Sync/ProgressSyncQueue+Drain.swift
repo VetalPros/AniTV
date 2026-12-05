@@ -78,11 +78,15 @@ extension ProgressSyncQueue {
                     }
                     continue
                 }
-                let size = min(eligible.count, Self.maximumBatchSize, Int(availableRecords))
-                let batch = Array(eligible.prefix(size))
+                // One request carries one kind: the service takes writes and deletions as
+                // different bodies on different methods, so the oldest intent picks the batch.
+                let kind = eligible[0].kind
+                let sameKind = eligible.filter { $0.kind == kind }
+                let size = min(sameKind.count, Self.maximumBatchSize, Int(availableRecords))
+                let batch = Array(sameKind.prefix(size))
                 availableRecords -= Double(batch.count)
                 setState(.sending)
-                let outcome = await send(batch, token: token)
+                let outcome = await send(batch, kind: kind, token: token)
                 if await handle(outcome, batch: batch) == .stop {
                     return
                 }
@@ -94,16 +98,28 @@ extension ProgressSyncQueue {
     ///
     /// - Parameters:
     ///   - batch: Records of the request; they stay in the pending map until the answer arrives.
+    ///   - kind: What the request asks for; every record of the batch has this kind.
     ///   - token: Session token.
     /// - Returns: The meaning of the answer.
-    func send(_ batch: [PendingEntry], token: String) async -> SendOutcome {
-        let updates = batch.map {
-            WatchTimecodeUpdate(episodeID: $0.episodeID, time: $0.position, isWatched: $0.isWatched)
-        }
+    func send(_ batch: [PendingEntry], kind: PendingKind, token: String) async -> SendOutcome {
         let server = server
         do {
             let mutation = try await withTimeout(seconds: requestTimeout) {
-                try await server.updateWatchTimecodes(updates, token: token)
+                switch kind {
+                case .post:
+                    try await server.updateWatchTimecodes(
+                        batch.map {
+                            WatchTimecodeUpdate(
+                                episodeID: $0.episodeID,
+                                time: $0.position,
+                                isWatched: $0.isWatched
+                            )
+                        },
+                        token: token
+                    )
+                case .delete:
+                    try await server.deleteTimecodes(episodeIDs: batch.map(\.episodeID), token: token)
+                }
             }
             switch mutation.status {
             case 200 ..< 300:

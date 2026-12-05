@@ -111,6 +111,37 @@ struct WatchProgressTests {
         #expect(items[0].keys.count == 1)
     }
 
+    @Test("The deletion the queue sends matches the recorded request fixture")
+    func deleteRequestMatchesFixture() async throws {
+        let transport = StubTransport.serving(Data(), status: 200)
+        let client = AniLibertyClient(transport: transport, accountTransport: transport)
+        let episodeID = try #require(UUID(uuidString: Self.episodeID))
+
+        let mutation = try await client.deleteTimecodes(episodeIDs: [episodeID], token: Self.token)
+
+        #expect(mutation.status == 200)
+        let request = try #require(await transport.recorded.first)
+        #expect(request.url?.path(percentEncoded: false) == "/api/v1/accounts/users/me/views/timecodes")
+        #expect(request.method == "DELETE")
+        // A `DELETE` with a body is legal but unusual: the type has to be set explicitly, or the
+        // service answers `422` for a body it does not read as JSON.
+        #expect(request.contentType == "application/json")
+
+        let sent = try #require(request.body)
+        let object = try JSONSerialization.jsonObject(with: sent)
+        // An array of objects, never a bare object.
+        let items = try #require(object as? [[String: Any]])
+        #expect(items.count == 1)
+        #expect(items.first?["release_episode_id"] as? String == Self.episodeID)
+        let expected = try #require(
+            try JSONSerialization.jsonObject(
+                with: Fixtures.data(named: "timecodes_delete_request")
+            ) as? [[String: Any]]
+        )
+        #expect(items.count == expected.count)
+        #expect(NSDictionary(dictionary: items[0]).isEqual(to: expected[0]))
+    }
+
     @Test("The history request carries the filters and clamps the page size")
     func historyRequest() async throws {
         let transport = try StubTransport.serving(Fixtures.watchHistoryPage())

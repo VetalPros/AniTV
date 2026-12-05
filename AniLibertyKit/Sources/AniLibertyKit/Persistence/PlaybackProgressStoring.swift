@@ -51,6 +51,42 @@ public protocol PlaybackProgressStoring: Sendable {
     ///   store cannot enumerate its contents.
     func recentResumableProgress(limit: Int) async -> [PlaybackProgress]
 
+    /// One record per release for the «Продолжить просмотр» rail, most recently touched first.
+    ///
+    /// The rail shows what the viewer was watching, not only what can be resumed: a release
+    /// whose last episode was watched to the end stays in it, carrying that finished record so
+    /// the card can say «просмотрено». Per release the record is the newest **resumable** one
+    /// when there is one, and the newest record of any kind otherwise.
+    ///
+    /// The order is the order of the release's last touch — the latest
+    /// ``PlaybackProgress/updatedAt`` across **all** its records — because a card that shows a
+    /// pause should still stand where the viewer left the show, not where that pause was written.
+    ///
+    /// - Parameter limit: Maximum number of releases to return.
+    /// - Returns: One record per release with stored progress, or `[]` when the store cannot
+    ///   enumerate its contents.
+    func recentWatchingProgress(limit: Int) async -> [PlaybackProgress]
+
+    /// Marks an episode watched, or forgets that mark.
+    ///
+    /// This is what the episode panel's ▶❚❚ button writes: the viewer decides, so no playback
+    /// position is involved. A finished episode is stored at the end of the episode, which is
+    /// what makes ``PlaybackProgress/isResumable`` answer `false` for it.
+    ///
+    /// - Parameters:
+    ///   - finished: `true` to mark the episode watched, `false` to remove the mark.
+    ///   - alias: Alias of the release the episode belongs to.
+    ///   - episodeID: Identifier of the episode, matching ``Episode/id``.
+    ///   - duration: Episode length in seconds, or `nil` when the API publishes none.
+    /// - Returns: The record that was stored, or `nil` when there is nothing to write (an
+    ///   empty release alias).
+    func setEpisodeFinished(
+        _ finished: Bool,
+        forReleaseAlias alias: String,
+        episodeID: UUID,
+        duration: Double?
+    ) async -> PlaybackProgress?
+
     /// Stores a progress value, replacing the previous record of the same episode.
     ///
     /// Records of other episodes of the same release are kept.
@@ -130,6 +166,57 @@ public extension PlaybackProgressStoring {
         else {
             return nil
         }
+        return progress
+    }
+
+    /// Default implementation for stores that keep a single record per release: that record is
+    /// the release's card, resumable or finished, so the plain listing is already the answer.
+    ///
+    /// ``PlaybackProgressStore`` overrides this because it keeps several episodes of a release
+    /// and has to order them by the release's last touch.
+    ///
+    /// - Parameter limit: Maximum number of releases to return.
+    /// - Returns: The same list as ``recentProgress(limit:)``, which is empty for a store that
+    ///   cannot enumerate its contents.
+    func recentWatchingProgress(limit: Int) async -> [PlaybackProgress] {
+        await recentProgress(limit: limit)
+    }
+
+    /// Mark or unmark an episode as watched.
+    ///
+    /// The value is built from the record the store already has, so the card metadata —
+    /// release title, poster and episode number — survives a mark the viewer made by hand.
+    /// A store without a record for the episode simply creates one.
+    ///
+    /// - Parameters:
+    ///   - finished: `true` to mark the episode watched, `false` to remove the mark.
+    ///   - alias: Alias of the release; a blank one writes nothing.
+    ///   - episodeID: Identifier of the episode.
+    ///   - duration: Episode length in seconds, or `nil` when unknown.
+    /// - Returns: The stored record, or `nil` for a blank alias.
+    func setEpisodeFinished(
+        _ finished: Bool,
+        forReleaseAlias alias: String,
+        episodeID: UUID,
+        duration: Double?
+    ) async -> PlaybackProgress? {
+        guard !alias.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        let existing = await progress(forReleaseAlias: alias, episodeID: episodeID)
+        // A duration the caller does not know is often already on the record from the player.
+        let length = duration ?? existing?.duration
+        let progress = PlaybackProgress(
+            releaseAlias: alias,
+            episodeID: episodeID,
+            position: finished ? (length ?? 0) : 0,
+            duration: length,
+            releaseTitle: existing?.releaseTitle,
+            posterURL: existing?.posterURL,
+            episodeOrdinal: existing?.episodeOrdinal,
+            isFinished: finished
+        )
+        await save(progress)
         return progress
     }
 }

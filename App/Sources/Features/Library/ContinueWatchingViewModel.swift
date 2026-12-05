@@ -144,7 +144,7 @@ final class ContinueWatchingViewModel {
     }
 
     private func load() async {
-        let records = await progressStore.recentResumableProgress(limit: Self.limit)
+        let records = await progressStore.recentWatchingProgress(limit: Self.limit)
         guard !Task.isCancelled else {
             return
         }
@@ -180,21 +180,31 @@ final class ContinueWatchingViewModel {
     /// The fraction is clamped once and rounded once, here: everything downstream — the bar's width, the number
     /// in the caption panel and the card's accessibility value — is this same integer.
     ///
+    /// A release watched to the end stays in the rail (``PlaybackProgressStoring/recentWatchingProgress(limit:)``)
+    /// and arrives here as its finished record: the bar is full, and the caption panel names the state instead of
+    /// printing a number. A finished episode whose length the service never published gets the same full bar,
+    /// because the mark itself is what the card is showing.
+    ///
     /// The episode number is kept only while `release` still publishes it (``Release/publishedOrdinal(_:)``):
     /// the release is the authority on how many episodes exist, never the stored record.
     ///
     /// - Parameters:
     ///   - record: Stored position of one episode.
     ///   - release: Release the position belongs to, as the service returns it today.
-    /// - Returns: The progress, or `nil` when the episode's length is unknown.
+    /// - Returns: The progress, or `nil` when the episode has neither a length nor a watched mark.
     private static func meta(of record: PlaybackProgress, in release: Release) -> ContinueWatchingMeta? {
+        let ordinal = release.publishedOrdinal(record.episodeOrdinal)
+        if record.isFinished {
+            return ContinueWatchingMeta(percent: 100, episodeOrdinal: ordinal, isFinished: true)
+        }
         guard let duration = record.duration, duration > 0 else {
             return nil
         }
         let fraction = min(max(record.position / duration, 0), 1)
         return ContinueWatchingMeta(
             percent: Int((fraction * 100).rounded()),
-            episodeOrdinal: release.publishedOrdinal(record.episodeOrdinal)
+            episodeOrdinal: ordinal,
+            isFinished: false
         )
     }
 }

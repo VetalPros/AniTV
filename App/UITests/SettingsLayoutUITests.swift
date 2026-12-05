@@ -14,6 +14,7 @@ final class SettingsLayoutUITests: XCTestCase {
     private let playbackCaptions = [
         "settings.hint.caption",
         "settings.autoplay.caption",
+        "settings.episodeMarking.caption",
         "settings.matchesFrameRate.caption",
     ]
 
@@ -22,6 +23,7 @@ final class SettingsLayoutUITests: XCTestCase {
         "settings.openings",
         "settings.endings",
         "settings.autoplay",
+        "settings.episodeMarking",
         "settings.matchesFrameRate",
     ]
 
@@ -54,7 +56,7 @@ final class SettingsLayoutUITests: XCTestCase {
         XCUIRemote.shared.press(.up)
         Thread.sleep(forTimeInterval: settleTimeout)
         XCTAssertTrue(
-            SettingsNavigator.rowHasFocus("settings.autoplay", in: app),
+            SettingsNavigator.rowHasFocus(playbackRows[playbackRows.count - 2], in: app),
             "Up from the last switch did not come back to the one above it"
         )
 

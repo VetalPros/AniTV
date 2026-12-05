@@ -204,9 +204,18 @@ struct RailInfoPanel: View {
 
     /// «Серия 3 · 63 %», or «63 %» for a record that never stored its episode number.
     ///
+    /// A release watched to the end says so instead of printing «100 %»: the bar already shows that the episode
+    /// is complete, and the word is the fact the viewer cares about.
+    ///
     /// Both parts come from the same ``ContinueWatchingMeta`` the bar is drawn from, so the number here and the
     /// width of the bar cannot disagree.
     private func historyText(_ history: ContinueWatchingMeta) -> String {
+        if history.isFinished {
+            guard let ordinal = history.episodeOrdinal else {
+                return String(localized: "library.info.watched")
+            }
+            return String(format: String(localized: "library.info.episodeWatched"), Int64(ordinal))
+        }
         guard let ordinal = history.episodeOrdinal else {
             return String(format: String(localized: "library.info.progress"), Int64(history.percent))
         }

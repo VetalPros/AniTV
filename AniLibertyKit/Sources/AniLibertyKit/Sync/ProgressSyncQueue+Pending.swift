@@ -1,15 +1,80 @@
 import Foundation
 
 extension ProgressSyncQueue {
+    /// What the service has to do with an episode.
+    enum PendingKind: String, Codable, Sendable {
+        /// Write a position: `POST /accounts/users/me/views/timecodes`.
+        case post
+        /// Forget the record, including its watched mark: `DELETE` on the same path.
+        case delete
+    }
+
     /// One unsent record; the persisted shape.
+    ///
+    /// `kind` was added when the queue learned to unmark an episode. Records persisted before that
+    /// have no such key and are read as ``PendingKind/post``; an unknown value is read the same way
+    /// instead of failing the whole slot.
     struct PendingEntry: Codable, Equatable {
         let episodeID: UUID
         let position: Double
         let isWatched: Bool
         let updatedAt: Date
+        let kind: PendingKind
+
+        /// Creates an entry.
+        ///
+        /// - Parameters:
+        ///   - episodeID: Episode the intent belongs to.
+        ///   - position: Position in seconds; meaningful for a write only.
+        ///   - isWatched: Whether the episode is finished; meaningful for a write only.
+        ///   - updatedAt: Moment the intent was recorded.
+        ///   - kind: Whether this is a write or a deletion; a write by default.
+        init(
+            episodeID: UUID,
+            position: Double,
+            isWatched: Bool,
+            updatedAt: Date,
+            kind: PendingKind = .post
+        ) {
+            self.episodeID = episodeID
+            self.position = position
+            self.isWatched = isWatched
+            self.updatedAt = updatedAt
+            self.kind = kind
+        }
+
+        /// Decodes stored work, accepting payloads written before ``kind`` existed.
+        ///
+        /// - Parameter decoder: Decoder positioned on the stored object.
+        /// - Throws: `DecodingError` when a required field is missing.
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: PendingEntryKey.self)
+            episodeID = try container.decode(UUID.self, forKey: .episodeID)
+            position = try container.decode(Double.self, forKey: .position)
+            isWatched = try container.decode(Bool.self, forKey: .isWatched)
+            updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+            let rawKind = try container.decodeIfPresent(String.self, forKey: .kind)
+            kind = rawKind.flatMap(PendingKind.init(rawValue:)) ?? .post
+        }
+
+        /// Encodes the entry in the current shape, `kind` included.
+        ///
+        /// - Parameter encoder: Encoder of the persistence domain.
+        /// - Throws: `EncodingError` when a value cannot be encoded.
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: PendingEntryKey.self)
+            try container.encode(episodeID, forKey: .episodeID)
+            try container.encode(position, forKey: .position)
+            try container.encode(isWatched, forKey: .isWatched)
+            try container.encode(updatedAt, forKey: .updatedAt)
+            try container.encode(kind, forKey: .kind)
+        }
     }
 
     /// Puts records into the pending map, newest value winning per episode.
+    ///
+    /// A write and a deletion share one slot per episode: whichever comes last wins, so a pending
+    /// write never travels next to the deletion of the same episode.
     ///
     /// - Parameters:
     ///   - updates: Records to store; a non-finite position is skipped.
@@ -21,6 +86,23 @@ extension ProgressSyncQueue {
                 position: update.position,
                 isWatched: update.isWatched,
                 updatedAt: now
+            )
+        }
+    }
+
+    /// Puts a deletion into the pending map, replacing any value of the same episode.
+    ///
+    /// - Parameters:
+    ///   - episodeIDs: Episodes whose record should disappear.
+    ///   - now: Timestamp given to every record of the call.
+    func storeDeletions(_ episodeIDs: [UUID], at now: Date) {
+        for episodeID in episodeIDs {
+            pending[episodeID] = PendingEntry(
+                episodeID: episodeID,
+                position: 0,
+                isWatched: false,
+                updatedAt: now,
+                kind: .delete
             )
         }
     }
@@ -147,4 +229,16 @@ extension ProgressSyncQueue {
         }
         storage.defaults.set(data, forKey: Self.pendingStorageKey)
     }
+}
+
+/// Keys of the persisted pending record.
+///
+/// At file scope rather than inside ``ProgressSyncQueue/PendingEntry``: the entry already lives
+/// one level deep, and the linter's nesting budget is one.
+private enum PendingEntryKey: String, CodingKey {
+    case episodeID
+    case position
+    case isWatched
+    case updatedAt
+    case kind
 }
