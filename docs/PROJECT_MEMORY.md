@@ -16,6 +16,7 @@
 | Target platform | tvOS 27.0 (single target for now; raised on 2026-11-27, ADR 0029) |
 | Distribution | **TestFlight** (ADR 0033). App Store listing out of scope. `scripts/release-testflight.sh` + `docs/RELEASE.md`; the first upload is blocked on the paid team and an App Store Connect account (see Environment facts) |
 | Progress sync (app) | **Since 2026-12-02 (ADR 0077):** a **«Синхронизация прогресса»** switch in «Настройки», **on by default**, stored in `tv.anitv.progressSync.enabled`; off pauses the queue and skips the history read while local history keeps working. The player feeds the queue on every save and marks the episode watched at the end; history is read once per launch and on returning to the foreground, and `403` shows one line under the switch |
+| Watch history | **Fixed 2026-12-05/06 (ADR 0079):** the resume point is the newest **resumable** record of a release, not the newest record tested afterwards; the rail picks the best record per release; a history entry without `updated_at` is stored with `.distantPast` and never outranks a local pause; an episode finished after the pause moves «Смотреть» to the next one instead of resurrecting the pause |
 | Progress sync (queue) | **Since 2026-12-02 (ADR 0076):** `ProgressSyncQueue` actor + `ProgressHistorySync` in the Kit — latest value per episode wins, a 10 s window per episode, batches of 50, 40 writes/min, one request in flight, unsent items survive a relaunch, `403` stops the queue, `422` drops the item, `429` honours `Retry-After`, 20 s timeout, and history is merged with a 30 s tolerance that never lowers a local resume point |
 | Progress sync | **Spike passed 2026-12-02 (ADR 0075):** `views/timecodes` accepts our episode UUIDs with `200` and no body, the record lands in `views/history` in ~114 ms, and history carries the whole release and episode. The service **silently drops writes inside a 10-second window**, `/views/timecodes` lags ~5 s, unauthenticated calls answer `403`, and a well-formed but unknown UUID is accepted — the facts are in `docs/api-notes.md` |
 | Media library | **Since 2026-12-02 (ADR 0071, 0072):** «Медиатека» is the sixth sidebar section — «Продолжить просмотр» from the local progress store (one card per release, a progress bar, «Серия 3 · 63 %» in the caption panel, works signed out), «Избранное» and five collection rails with paging; empty rails are not drawn, and every rail revalidates in place when the data behind it can change |
@@ -841,6 +842,22 @@ the simulator — so both reported defects are closed against a real account, no
       write, a return to the tab or to the foreground revalidate in place — the old content stays until the new
       arrives — and a `RefreshLoop` with `AutoRefreshPolicy.Kind.library` covers time passing (180 s). Two
       appearances in a row cost no request at all (measured with the hidden `LibraryProbe`).
+- [x] **The watch history offered nothing to resume, 2026-12-05 (ADR 0079).** The owner reported that on the
+      TestFlight build `202612021541` most releases had lost the position, «even the local one». The records were
+      all there — 27 of them, 13 releases with a resumable record — but the screen took the newest record of the
+      release and only then asked whether it was resumable, so a finished episode (skip-endings sets `isFinished`)
+      or a 0.5 s record written by autoplay on the next episode hid a real pause, and `recentResumableProgress`
+      filtered after picking the newest record, dropping the release from the rail entirely. Before the sync there
+      were no such records, which is why it looked like a regression in «the local history».
+      `resumableProgress(forReleaseAlias:)` is a protocol requirement now and the store filters *before* choosing;
+      the rail filters inside its per-release choice; a history entry without `updated_at` is stored with
+      `.distantPast` instead of the device clock; and the detail screen moves «Смотреть» to the episode after the
+      furthest finished one, keeping «Продолжить» only for a pause that is newer than that episode.
+      Verified on the owner's own container copied from the box: the rail went **9 → 13 cards**, the release
+      screens **9 → 12 resume buttons** (the thirteenth is the release whose last episode is finished, where going
+      back would be wrong), and `tate` now opens episode 9 from a single «Смотреть». 222 Kit tests, the new
+      `DetailContinuationUITests` (4 cases, two of them red before the app-side fix) and five `LibraryUITests`
+      green, build, `swiftformat` 0/248, `swiftlint --strict` clean.
 - [x] **«Медиатека» exists, 2026-12-02 (ADR 0071).** The sixth section: «Продолжить просмотр» built from the
       local progress store (one card per release, a progress bar, no account needed), «Избранное» and the five
       collections from `favorites/releases` and `collections/releases?type_of_collection=`, all through the

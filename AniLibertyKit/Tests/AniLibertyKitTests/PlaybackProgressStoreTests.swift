@@ -297,19 +297,71 @@ struct PlaybackProgressStoreTests {
         #expect(await store.resumableProgress(forReleaseAlias: Self.firstAlias, episodeID: UUID()) == nil)
     }
 
+    @Test("A finished next episode does not hide the pause on an earlier one")
+    func finishedNextEpisodeKeepsPause() async throws {
+        let throwaway = try ThrowawayDefaults()
+        defer { throwaway.cleanUp() }
+
+        let store = PlaybackProgressStore(defaults: throwaway.defaults)
+        let pausedEpisode = UUID()
+        let finishedEpisode = UUID()
+        let paused = Self.progress(
+            episodeID: pausedEpisode,
+            position: 900,
+            duration: 1420,
+            updatedAt: Self.baseDate,
+            episodeOrdinal: 1
+        )
+        let finished = Self.progress(
+            episodeID: finishedEpisode,
+            position: 1420,
+            duration: 1420,
+            updatedAt: Self.baseDate.addingTimeInterval(60),
+            episodeOrdinal: 2,
+            isFinished: true
+        )
+        await store.save(paused)
+        await store.save(finished)
+
+        // The release-level lookup still reports the newest record of any kind…
+        #expect(await store.progress(forReleaseAlias: Self.firstAlias) == finished)
+        // …but «Продолжить» must come from the resumable record, not from the finished one.
+        #expect(await store.resumableProgress(forReleaseAlias: Self.firstAlias) == paused)
+    }
+
+    @Test("A release with no resumable record answers nil")
+    func noResumableRecord() async throws {
+        let throwaway = try ThrowawayDefaults()
+        defer { throwaway.cleanUp() }
+
+        let store = PlaybackProgressStore(defaults: throwaway.defaults)
+        await store.save(
+            Self.progress(position: 1420, duration: 1420, isFinished: true)
+        )
+        await store.save(
+            Self.progress(position: 0.5, duration: 1420, updatedAt: Self.baseDate.addingTimeInterval(60))
+        )
+
+        #expect(await store.resumableProgress(forReleaseAlias: Self.firstAlias) == nil)
+    }
+
     private static func progress(
         alias: String = PlaybackProgressStoreTests.firstAlias,
         episodeID: UUID = UUID(),
         position: Double,
         duration: Double?,
-        updatedAt: Date = PlaybackProgressStoreTests.baseDate
+        updatedAt: Date = PlaybackProgressStoreTests.baseDate,
+        episodeOrdinal: Int? = nil,
+        isFinished: Bool = false
     ) -> PlaybackProgress {
         PlaybackProgress(
             releaseAlias: alias,
             episodeID: episodeID,
             position: position,
             duration: duration,
-            updatedAt: updatedAt
+            updatedAt: updatedAt,
+            episodeOrdinal: episodeOrdinal,
+            isFinished: isFinished
         )
     }
 }

@@ -23,8 +23,14 @@ final class ReleaseDetailViewModel {
     private(set) var state: State = .idle
 
     /// Position the viewer stopped at, when it is worth resuming. `nil` means the screen offers only
-    /// «Смотреть» from the beginning.
+    /// «Смотреть».
     private(set) var resumeProgress: PlaybackProgress?
+    /// First playable episode after the furthest episode watched to the end, when there is one.
+    ///
+    /// «Смотреть» leads here instead of the first episode, so finishing an episode and leaving the
+    /// page does not offer to start the whole release over. `nil` means the previous behaviour:
+    /// «Смотреть» opens the first playable episode.
+    private(set) var continuationEpisode: Episode?
     /// Progress of the episodes that were watched, keyed by episode id.
     private(set) var episodeProgress: [UUID: PlaybackProgress] = [:]
 
@@ -70,9 +76,10 @@ final class ReleaseDetailViewModel {
         release?.posterURL ?? route.posterURL
     }
 
-    /// The first episode that has a resolvable stream; the play button drives playback for it.
+    /// Episode the play button drives: the episode after the furthest one watched to the end, or the
+    /// first playable episode when that is the whole release.
     var playableEpisode: Episode? {
-        release?.episodes.first { StreamResolver.preferredSource(for: $0) != nil }
+        continuationEpisode ?? release?.episodes.first { StreamResolver.preferredSource(for: $0) != nil }
     }
 
     /// Playback is offered only when the release is playable *and* a stream can be built.
@@ -155,7 +162,9 @@ final class ReleaseDetailViewModel {
         if let openingEpisode {
             return openingEpisode.id
         }
-        return resumeProgress?.episodeID ?? playableEpisode?.id
+        // The panel is opened by «Смотреть», so it starts on what that button plays. A real pause is
+        // reached through «Продолжить», which opens the player directly.
+        return continuationEpisode?.id ?? resumeEpisodeID ?? playableEpisode?.id
     }
 
     /// Whether this episode's ending runs into the end of the file and another episode follows.
@@ -174,11 +183,16 @@ final class ReleaseDetailViewModel {
     /// worth resuming.
     var resumeRequest: PlaybackRequest? {
         guard let resumeProgress,
-              let episode = release?.episodes.first(where: { $0.id == resumeProgress.episodeID })
+              let episode = episode(for: resumeProgress)
         else {
             return nil
         }
         return playbackRequest(for: episode, startAt: resumeProgress.position)
+    }
+
+    /// Identifier of the episode «Продолжить» would open, for the panel's highlighted card.
+    var resumeEpisodeID: UUID? {
+        resumeProgress.flatMap(episode(for:))?.id
     }
 
     /// Asks the store again — used when the player closes, so the screen reflects the positions that
@@ -277,9 +291,17 @@ final class ReleaseDetailViewModel {
 
     private func loadProgress() async {
         let alias = route.alias
-        let resumable = await progressStore.resumableProgress(forReleaseAlias: alias)
+        let seeded = DetailTestOverrides.records(for: release)
+        let stored: PlaybackProgress? = if DetailTestOverrides.isRequested() {
+            // A UI test asked for a deterministic watch state; the shipped store fixtures are not
+            // bound to real episode ids and must not leak into the answer.
+            seeded
+                .filter(\.isResumable)
+                .max { $0.updatedAt < $1.updatedAt }
+        } else {
+            await progressStore.resumableProgress(forReleaseAlias: alias)
+        }
         guard !Task.isCancelled else { return }
-        resumeProgress = resumable
 
         var perEpisode: [UUID: PlaybackProgress] = [:]
         for episode in episodes {
@@ -287,8 +309,13 @@ final class ReleaseDetailViewModel {
                 perEpisode[episode.id] = progress
             }
         }
+        for record in seeded {
+            perEpisode[record.episodeID] = record
+        }
         guard !Task.isCancelled else { return }
         episodeProgress = perEpisode
+        continuationEpisode = continuationEpisode(for: perEpisode)
+        resumeProgress = resumeTarget(stored, records: perEpisode)
     }
 
     /// Plain text for the synopsis: the API ships `\r\n` pairs that SwiftUI would otherwise honour.

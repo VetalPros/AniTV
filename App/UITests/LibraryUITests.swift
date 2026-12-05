@@ -4,10 +4,10 @@ import XCTest
 /// «Продолжить просмотр» history and nothing else, and a paired one sees the account rails beside it.
 ///
 /// The history fixtures are written by the app itself under `-uiTestingSeedProgress` (``LibraryProgressSeed``):
-/// three records whose releases exist on the service, so the rail's alias lookups resolve and the cards carry
-/// a deterministic progress bar. The account half is honest about the simulator: a TV without a session, or
-/// an account with no favourites and no collection, has nothing to check and the test skips instead of
-/// asserting a state it invented.
+/// four records over three releases whose releases exist on the service, so the rail's alias lookups resolve
+/// and the cards carry a deterministic progress bar. One of them mixes a pause with a finished next episode.
+/// The account half is honest about the simulator: a TV without a session, or an account with no favourites
+/// and no collection, has nothing to check and the test skips instead of asserting a state it invented.
 final class LibraryUITests: XCTestCase {
     private let loadTimeout: TimeInterval = 60
     /// Waiting for the account rails is a network round trip per rail; the first launch of a simulator is slow.
@@ -63,7 +63,7 @@ final class LibraryUITests: XCTestCase {
             cards.firstMatch.waitForExistence(timeout: loadTimeout),
             "The «Продолжить просмотр» rail shows no cards"
         )
-        // Three fixtures were seeded; a card whose release the service no longer knows is dropped, so this is
+        // The fixtures were seeded; a card whose release the service no longer knows is dropped, so this is
         // the honest lower bound rather than an exact count of what the rail holds.
         XCTAssertGreaterThanOrEqual(cards.count, 3, "The seeded history did not produce three cards")
 
@@ -117,6 +117,61 @@ final class LibraryUITests: XCTestCase {
             app.descendants(matching: .any)[continueRailIdentifier].firstMatch.waitForExistence(timeout: 20),
             "Back from the release did not return to «Медиатека»"
         )
+    }
+
+    /// The regression the owner saw on the television: one release holds a pause on one episode and a
+    /// finished next episode stamped newer (skip-endings and the history sync produce exactly that).
+    /// The newest record used to decide the release was "nothing to continue", so the show vanished
+    /// from «Продолжить просмотр» entirely. It must stay once, at the pause, and its page must offer
+    /// «Продолжить».
+    @MainActor
+    func testPausedEpisodeWithFinishedNextStaysInHistoryAndOffersResume() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = UITestLaunchArguments.opening(section: "library")
+            + [
+                UITestLaunchArguments.signedOut,
+                UITestLaunchArguments.seedProgress,
+                UITestLaunchArguments.homeProbe,
+            ]
+        app.launchForTesting()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)[continueRailIdentifier].firstMatch.waitForExistence(timeout: loadTimeout),
+            "«Продолжить просмотр» never appeared"
+        )
+        let cards = app.descendants(matching: .any).matching(identifier: continueCardIdentifier)
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: loadTimeout), "The rail shows no cards")
+        // The mixed release is the newest fixture, so it is the first card. The panel is the only place
+        // its episode number is readable; a finished newer record used to take the whole card away.
+        let panel = app.descendants(matching: .any)["library.continue.infoText"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: loadTimeout), "The history rail exposes no caption probe")
+        XCTAssertTrue(
+            UITestWait.until(10) { ((panel.value as? String) ?? "").contains("Блич") },
+            "The first history card is not the paused release: \((panel.value as? String) ?? "no panel")"
+        )
+        XCTAssertTrue(
+            ((panel.value as? String) ?? "").contains("Серия 3"),
+            "The mixed release is represented by the finished episode instead of the pause: "
+                + "\((panel.value as? String) ?? "no panel")"
+        )
+        attach(app, named: "library-mixed-progress")
+
+        // The section row holds the default focus; one press right enters the rail, as in the signed-out test.
+        XCUIRemote.shared.press(.right)
+        Thread.sleep(forTimeInterval: 1.5)
+        XCUIRemote.shared.press(.select)
+        let detail = app.descendants(matching: .any)["detail.screen"].firstMatch
+        XCTAssertTrue(
+            detail.waitForExistence(timeout: loadTimeout),
+            "Selecting the mixed history card did not open its release"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["detail.resumeButton"].firstMatch
+                .waitForExistence(timeout: loadTimeout),
+            "The release with a pause behind a finished episode offers no «Продолжить»"
+        )
+        attach(app, named: "detail-mixed-progress")
     }
 
     /// Reads the hidden caption probe under «Продолжить просмотр» and checks what it says.

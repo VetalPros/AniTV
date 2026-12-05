@@ -44,6 +44,9 @@ struct ReleaseDetailView: View {
         ZStack {
             AniTVBackground(posterURL: model.posterURL)
             content
+            if DetailTestOverrides.exposesProbe() {
+                DetailDecisionProbe(model: model)
+            }
         }
         .task { await model.loadIfNeeded() }
         // Back from the player or from another tab: the heart has to match the site again. Focus moves
@@ -74,7 +77,7 @@ struct ReleaseDetailView: View {
                     episodes: model.episodes,
                     playableQuality: playbackQuality(for:),
                     progressFraction: model.watchedFraction(for:),
-                    currentEpisodeID: model.resumeProgress?.episodeID,
+                    currentEpisodeID: model.resumeEpisodeID,
                     initialFocusEpisodeID: model.pickerInitialEpisodeID,
                     onSelect: playEpisode,
                     onClose: { isPanelPresented = false }

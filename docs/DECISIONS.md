@@ -2944,3 +2944,46 @@ and Menu walks back to the root with focus on the row you came from.
   regressions green. Frames of the root and all four sections were captured at 1920×1080.
 - Not verified: the television, Reduce Motion and the English locale; the «нужен вход» line still needs a real
   `403`.
+
+
+---
+
+## 0079 — The resume point is the newest *resumable* record, and episode order decides «Продолжить» (2026-12-06)
+
+**Context.** The owner installed build `202612021541` (from `cdd70aa`) and reported that the watch history was
+broken on most releases — no «Продолжить», not even in «Медиатеке», «not even the local one» — while it had
+worked before the progress sync landed. The container copied from the box said otherwise: 27 progress records,
+13 releases with a record worth resuming, and only 9 of them offering «Продолжить». Nothing was lost; the wrong
+record was being chosen.
+
+**Cause.** `PlaybackProgressStore.progress(forReleaseAlias:)` took the newest record of the release and
+`resumableProgress` tested it afterwards, so a release was judged by a single record. Two kinds of records now
+outrank a real pause: an episode watched to the end (`isFinished`, and skip-endings guarantees it ends at the
+file's last second) and the 0.5 s record the player writes when autoplay moves to the next episode. Neither
+existed before the sync: the store only held what this box had played, and `isFinished` did not exist.
+`recentResumableProgress` had the same shape — `latestRecords().filter(\.isResumable)` — so the rail dropped the
+release instead of showing its pause. Separately, `ProgressHistorySync` stamped `clock.now()` on a history entry
+without `updated_at`, which made that entry the newest record of its release forever.
+
+**Decision.** The resume point of a release is the newest record whose `isResumable` holds, chosen by filtering
+*inside* the store (`resumableProgress(forReleaseAlias:)` is now a protocol requirement, with the old
+single-record behaviour as the default implementation), and the rail does the same per release. A history entry
+without `updated_at` is stored with `.distantPast`: it is kept, but it never wins a date comparison. Episode
+order is applied in the app, next to the loaded release, because the store does not know how long a release is:
+the furthest recorded episode, when finished, moves «Смотреть» — and the episode panel's initial focus — to the
+next playable episode, and a pause behind it is dropped only when the finished episode is newer than the pause.
+A pause newer than the finished episode is the viewer coming back, and stays.
+
+**Consequences.**
+
+- On the owner's data the rail went 9 → 13 cards and the release screens 9 → 12 «Продолжить» buttons; the
+  thirteenth release has its last episode finished, where a resume button would walk backwards.
+- `tate-no-yuusha…-4` (episode 8 finished, episode 4 paused) now shows a single «Смотреть» that opens episode 9,
+  and the panel opens on episode 9; before the app-side correction it offered «Продолжить» at 0:00 next to
+  «Смотреть» from episode 1.
+- The rail card still names the episode of the stored pause while the release screen may point further ahead
+  (the rail does not load episode lists). Accepted: the alternative was losing the card entirely.
+- `DetailTestOverrides` / `DetailDecisionProbe` exist for the UI tests only, behind launch arguments, and write
+  nothing into `UserDefaults`.
+- Not verified: the television, Reduce Motion and the English locale; the full UI suite was not run, only
+  `DetailContinuationUITests` and `LibraryUITests`.

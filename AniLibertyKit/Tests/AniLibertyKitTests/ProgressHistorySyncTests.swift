@@ -174,6 +174,44 @@ struct ProgressHistorySyncTests {
         #expect(merged.position == 1430)
     }
 
+    // MARK: - Missing timestamps
+
+    @Test("A history entry without updated_at does not outrank the local pause")
+    func missingServerTimestampDoesNotWin() async throws {
+        let throwaway = try ThrowawayDefaults()
+        defer { throwaway.cleanUp() }
+        let store = PlaybackProgressStore(defaults: throwaway.defaults)
+        // An hour ago, so a device-clock stamp on the server entry would be strictly newer.
+        let local = Self.local(position: 600, updatedAt: Date(timeIntervalSinceNow: -3600))
+        await store.save(local)
+
+        // The service sometimes returns an entry without `updated_at`. It used to be stamped with
+        // the device clock, which made it the newest record of the release forever.
+        let otherEpisode = UUID()
+        let server = ProgressServerDouble()
+        try await server.setPage(
+            HistoryJSON.page([
+                HistoryJSON.entry(
+                    episodeID: otherEpisode,
+                    time: 5,
+                    isWatched: false,
+                    updatedAt: nil,
+                    ordinal: 2
+                ),
+            ]),
+            for: .unwatched
+        )
+
+        let result = try await Self.sync(server: server, store: store).syncFromHistory()
+
+        #expect(result.applied == 1)
+        let merged = try #require(await store.progress(forReleaseAlias: Self.alias, episodeID: otherEpisode))
+        #expect(merged.updatedAt == .distantPast)
+        // The local pause is still the record «Продолжить» would resume.
+        #expect(await store.resumableProgress(forReleaseAlias: Self.alias) == local)
+        #expect(await store.progress(forReleaseAlias: Self.alias) == local)
+    }
+
     // MARK: - Ordinals
 
     @Test("A fractional ordinal is not stored, a whole one is")
@@ -230,8 +268,7 @@ struct ProgressHistorySyncTests {
         let sync = ProgressHistorySync(
             server: server,
             tokens: InMemoryTokenStore(token: nil),
-            progress: store,
-            clock: ManualClock()
+            progress: store
         )
 
         await #expect(throws: ProgressSyncError.notSignedIn) {
@@ -289,8 +326,7 @@ struct ProgressHistorySyncTests {
         ProgressHistorySync(
             server: server,
             tokens: InMemoryTokenStore(token: "session-token"),
-            progress: store,
-            clock: ManualClock(start: base.addingTimeInterval(3600))
+            progress: store
         )
     }
 }
@@ -316,7 +352,7 @@ private enum HistoryJSON {
         episodeID: UUID,
         time: Double,
         isWatched: Bool,
-        updatedAt: Date,
+        updatedAt: Date?,
         ordinal: Double,
         duration: Double? = nil,
         title: String = "Величайший повелитель демонов",
@@ -338,14 +374,17 @@ private enum HistoryJSON {
             release["poster"] = ["src": poster]
         }
         episode["release"] = release
-        return [
+        var entry: [String: Any] = [
             "id": 1,
             "time": time,
             "is_watched": isWatched,
-            "updated_at": iso(updatedAt),
             "release_episode_id": episodeID.uuidString.lowercased(),
             "release_episode": episode,
         ]
+        if let updatedAt {
+            entry["updated_at"] = iso(updatedAt)
+        }
+        return entry
     }
 
     static func iso(_ date: Date) -> String {

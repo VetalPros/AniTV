@@ -25,6 +25,18 @@ public protocol PlaybackProgressStoring: Sendable {
     /// - Returns: The record of that episode, or `nil` when it was never played.
     func progress(forReleaseAlias alias: String, episodeID: UUID) async -> PlaybackProgress?
 
+    /// Latest **resumable** progress of a release.
+    ///
+    /// The release detail screen uses this to decide between «Смотреть» and «Продолжить»:
+    /// a store that keeps several episodes has to look for the newest record that is worth
+    /// resuming instead of taking the newest record and testing it afterwards. Otherwise a
+    /// finished episode (or the first second of one, written by autoplay) hides a perfectly
+    /// good pause on an earlier episode.
+    ///
+    /// - Parameter alias: Alias of the release, e.g. `mezametara-saikyou-soubi`.
+    /// - Returns: The newest record whose ``PlaybackProgress/isResumable`` holds, or `nil`.
+    func resumableProgress(forReleaseAlias alias: String) async -> PlaybackProgress?
+
     /// Latest record of every release, newest first, at most `limit` entries.
     ///
     /// - Parameter limit: Maximum number of releases to return.
@@ -87,10 +99,11 @@ public extension PlaybackProgressStoring {
         []
     }
 
-    /// Progress of a release, but only when it is worth resuming.
+    /// Default implementation for stores that keep a single record per release: that record
+    /// counts only when ``PlaybackProgress/isResumable`` holds.
     ///
-    /// The release detail screen uses this to decide between «Смотреть» and
-    /// «Продолжить»: a nil result means the episode should start from the beginning.
+    /// ``PlaybackProgressStore`` overrides this and looks through every episode of the release,
+    /// because the newest record may be a finished episode while an earlier one is paused.
     ///
     /// - Parameter alias: Alias of the release, e.g. `mezametara-saikyou-soubi`.
     /// - Returns: The stored progress when ``PlaybackProgress/isResumable`` holds,

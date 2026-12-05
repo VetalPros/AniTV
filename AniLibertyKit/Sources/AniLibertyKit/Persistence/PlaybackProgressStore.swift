@@ -68,6 +68,27 @@ public final class PlaybackProgressStore: PlaybackProgressStoring {
         records(forReleaseAlias: alias).max(by: Self.isOlder)
     }
 
+    /// Newest **resumable** progress stored for a release.
+    ///
+    /// The filter runs before the choice, not after it: a release whose newest record is a
+    /// finished episode (or the first second of the next one, written by autoplay) still has a
+    /// pause worth offering on an earlier episode. Taking the newest record and then rejecting
+    /// it — which the protocol's default implementation does for single-record stores — is the
+    /// regression this override fixes.
+    ///
+    /// Episode order is deliberately not consulted here: ``PlaybackProgress`` records know their
+    /// ``PlaybackProgress/episodeOrdinal``, but not the length of the release, so a release
+    /// screen that also has the episode list decides whether a pause sits behind an episode the
+    /// viewer already finished (see `ReleaseDetailViewModel`).
+    ///
+    /// - Parameter alias: Alias of the release.
+    /// - Returns: The newest record whose ``PlaybackProgress/isResumable`` holds, or `nil`.
+    public func resumableProgress(forReleaseAlias alias: String) async -> PlaybackProgress? {
+        records(forReleaseAlias: alias)
+            .filter(\.isResumable)
+            .max(by: Self.isOlder)
+    }
+
     /// Progress stored for one specific episode of a release.
     ///
     /// - Parameters:
@@ -134,29 +155,35 @@ public final class PlaybackProgressStore: PlaybackProgressStoring {
 
     /// Latest **resumable** record of every release, newest first, at most `limit` entries.
     ///
-    /// The filter runs before the limit, so a rail asking for 10 entries still gets 10 when
-    /// the viewer has finished several shows in between: ``PlaybackProgress/isResumable``
-    /// decides, following the same rules the release screen uses.
+    /// The resumable filter runs **inside** the per-release choice, so a release whose newest
+    /// record is a finished episode is still represented by its pause instead of disappearing
+    /// from the rail. The result is ordered by the freshness of the record that was chosen, so
+    /// the rail still reads "what was played last".
     ///
     /// - Parameter limit: Maximum number of releases to return; values below 1 answer `[]`.
-    /// - Returns: The most recent record of each release whose episode is worth resuming.
+    /// - Returns: The newest resumable record of each release.
     public func recentResumableProgress(
         limit: Int = PlaybackProgressStore.defaultRecentLimit
     ) async -> [PlaybackProgress] {
         guard limit > 0 else {
             return []
         }
-        return Array(latestRecords().filter(\.isResumable).prefix(limit))
+        return Array(latestRecords(resumableOnly: true).prefix(limit))
     }
 
     /// Reads the persistence domain once and answers the newest record of each release.
-    private func latestRecords() -> [PlaybackProgress] {
+    ///
+    /// - Parameter resumableOnly: Whether a release is represented by its newest resumable
+    ///   record rather than its newest record of any kind.
+    private func latestRecords(resumableOnly: Bool = false) -> [PlaybackProgress] {
         let snapshot = defaults.value.dictionaryRepresentation()
         let latest = snapshot.compactMap { key, value -> PlaybackProgress? in
             guard key.hasPrefix(Self.keyPrefix), let data = Self.data(from: value) else {
                 return nil
             }
-            return Self.decodeRecords(from: data).max(by: Self.isOlder)
+            let records = Self.decodeRecords(from: data)
+            let candidates = resumableOnly ? records.filter(\.isResumable) : records
+            return candidates.max(by: Self.isOlder)
         }
         return latest.sorted(by: Self.isNewer)
     }

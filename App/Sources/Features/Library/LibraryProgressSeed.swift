@@ -10,6 +10,12 @@ import Foundation
 /// (`bleach`, `hunter-x-hunter`, `demons-crest`). The test asserts the cards and the progress bar, not the
 /// titles: those belong to the service and may be renamed without any code changing.
 ///
+/// One release carries **two** records on purpose: a pause in the middle of episode 3 and a finished
+/// episode 4, stamped newer. That is the shape the owner's television had — the account history was
+/// stamped with the device clock during a sync — and it used to hide the whole release from the rail
+/// because the newest record was the finished one. The rail must choose the pause and the mix must stay
+/// one card.
+///
 /// **The fixtures are guests, not history.** They live in the app's real `UserDefaults` domain — that is the
 /// only domain the library reads — so every launch removes them again, with or without the argument: the sweep
 /// runs first and the writing second. The sweep matches on the fixture's own `episodeID`, never on the release
@@ -28,6 +34,8 @@ enum LibraryProgressSeed {
         let ordinal: Int
         /// How long ago the record was written, which decides the order of the rail: the newest comes first.
         let age: TimeInterval
+        /// Whether the episode was watched to the end; a finished record is never a resume point.
+        let isFinished: Bool
     }
 
     private static let fixtures: [Fixture] = [
@@ -38,7 +46,19 @@ enum LibraryProgressSeed {
             position: 900,
             duration: 1440,
             ordinal: 3,
-            age: 0
+            age: 0,
+            isFinished: false
+        ),
+        // The same release, one episode later and newer: the regression's finished-record noise.
+        Fixture(
+            alias: "bleach",
+            title: "Блич",
+            episodeID: identifier("A1000000-0000-4000-8000-000000000004"),
+            position: 1440,
+            duration: 1440,
+            ordinal: 4,
+            age: -60,
+            isFinished: true
         ),
         Fixture(
             alias: "hunter-x-hunter",
@@ -47,7 +67,8 @@ enum LibraryProgressSeed {
             position: 300,
             duration: 1400,
             ordinal: 12,
-            age: 120
+            age: 120,
+            isFinished: false
         ),
         Fixture(
             alias: "demons-crest",
@@ -56,7 +77,8 @@ enum LibraryProgressSeed {
             position: 1200,
             duration: 1450,
             ordinal: 7,
-            age: 240
+            age: 240,
+            isFinished: false
         ),
     ]
 
@@ -145,13 +167,17 @@ enum LibraryProgressSeed {
     // MARK: Writing
 
     /// Writes the fixtures into the same domain ``PlaybackProgressStore`` reads.
+    ///
+    /// Records are grouped by release, because one release may own more than one record and each
+    /// alias has exactly one slot in the store. A naive per-fixture write would keep only the last.
     private static func writeFixtures() {
         let now = Date()
-        for fixture in fixtures {
-            guard let data = try? JSONEncoder().encode([record(for: fixture, now: now)]) else {
+        for (alias, group) in Dictionary(grouping: fixtures, by: \.alias) {
+            let records = group.map { record(for: $0, now: now) }
+            guard let data = try? JSONEncoder().encode(records) else {
                 continue
             }
-            UserDefaults.standard.set(data, forKey: PlaybackProgressStore.storageKey(forReleaseAlias: fixture.alias))
+            UserDefaults.standard.set(data, forKey: PlaybackProgressStore.storageKey(forReleaseAlias: alias))
         }
     }
 
@@ -164,7 +190,8 @@ enum LibraryProgressSeed {
             updatedAt: now.addingTimeInterval(-fixture.age),
             releaseTitle: fixture.title,
             posterURL: nil,
-            episodeOrdinal: fixture.ordinal
+            episodeOrdinal: fixture.ordinal,
+            isFinished: fixture.isFinished
         )
     }
 

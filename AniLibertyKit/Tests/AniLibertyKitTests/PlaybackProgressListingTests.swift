@@ -162,6 +162,50 @@ struct PlaybackProgressListingTests {
         #expect(await store.recentProgress(limit: 1).first?.position == 1430)
     }
 
+    @Test("A release whose newest record is finished stays in the rail at its pause")
+    func resumableListingKeepsPausedEpisode() async throws {
+        let throwaway = try ThrowawayDefaults()
+        defer { throwaway.cleanUp() }
+
+        let store = PlaybackProgressStore(defaults: throwaway.defaults)
+        let pausedEpisode = UUID()
+        let finishedEpisode = UUID()
+        let paused = Self.progress(
+            episodeID: pausedEpisode,
+            position: 900,
+            duration: 1420,
+            updatedAt: Self.baseDate,
+            releaseTitle: "Первый релиз",
+            episodeOrdinal: 1
+        )
+        await store.save(paused)
+        await store.save(
+            Self.progress(
+                episodeID: finishedEpisode,
+                position: 1420,
+                duration: 1420,
+                updatedAt: Self.baseDate.addingTimeInterval(60),
+                episodeOrdinal: 2,
+                isFinished: true
+            )
+        )
+        let second = Self.progress(
+            alias: Self.secondAlias,
+            position: 320,
+            duration: 1440,
+            updatedAt: Self.baseDate.addingTimeInterval(30)
+        )
+        await store.save(second)
+
+        let recent = await store.recentResumableProgress(limit: 10)
+
+        // One card per release, and the chosen record is the pause, not the finished episode.
+        #expect(recent.map(\.releaseAlias) == [Self.secondAlias, Self.firstAlias])
+        #expect(recent.last == paused)
+        // The unfiltered listing still reports the finished episode first.
+        #expect(await store.recentProgress(limit: 1).first?.episodeID == finishedEpisode)
+    }
+
     private static func progress(
         alias: String = PlaybackProgressListingTests.firstAlias,
         episodeID: UUID = UUID(),
@@ -170,7 +214,8 @@ struct PlaybackProgressListingTests {
         updatedAt: Date = PlaybackProgressListingTests.baseDate,
         releaseTitle: String? = nil,
         posterURL: URL? = nil,
-        episodeOrdinal: Int? = nil
+        episodeOrdinal: Int? = nil,
+        isFinished: Bool = false
     ) -> PlaybackProgress {
         PlaybackProgress(
             releaseAlias: alias,
@@ -180,7 +225,8 @@ struct PlaybackProgressListingTests {
             updatedAt: updatedAt,
             releaseTitle: releaseTitle,
             posterURL: posterURL,
-            episodeOrdinal: episodeOrdinal
+            episodeOrdinal: episodeOrdinal,
+            isFinished: isFinished
         )
     }
 }

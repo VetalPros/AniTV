@@ -18,6 +18,9 @@ import Foundation
 ///   ``tolerance`` seconds newer** than the local `updatedAt`. The service clock ran about five
 ///   seconds ahead of the device on 2026-12-02, so a smaller difference says nothing;
 /// * the local position is never lowered: the merged record keeps `max(local, server)`;
+/// * an entry **without `updated_at`** is stored with `updatedAt = .distantPast` instead of the
+///   device clock. It carries no freshness, so it must not become the newest record of its release
+///   and hide a real local pause;
 /// * `is_watched: true` sets ``PlaybackProgress/isFinished``; it is never cleared by the history;
 /// * title, poster and the episode duration come from the embedded release and episode, so no second
 ///   request is made;
@@ -37,7 +40,6 @@ public struct ProgressHistorySync: Sendable {
     private let server: any ProgressSyncServer
     private let tokens: any AuthTokenStoring
     private let progress: any PlaybackProgressStoring
-    private let clock: any ProgressSyncClock
     private let tolerance: TimeInterval
 
     /// Creates a history sync.
@@ -46,19 +48,16 @@ public struct ProgressHistorySync: Sendable {
     ///   - server: The progress calls; pass the shared ``AniLibertyClient`` in the app.
     ///   - tokens: Session token store.
     ///   - progress: Local store the merged records are written into.
-    ///   - clock: Time source used only when neither side has a timestamp.
     ///   - tolerance: Seconds a server timestamp must lead the local one by to be trusted.
     public init(
         server: any ProgressSyncServer,
         tokens: any AuthTokenStoring,
         progress: any PlaybackProgressStoring,
-        clock: any ProgressSyncClock = SystemProgressSyncClock(),
         tolerance: TimeInterval = ProgressHistorySync.tolerance
     ) {
         self.server = server
         self.tokens = tokens
         self.progress = progress
-        self.clock = clock
         self.tolerance = tolerance
     }
 
@@ -177,7 +176,10 @@ private extension ProgressHistorySync {
             episodeID: episodeID,
             position: max(local?.position ?? 0, max(0, entry.view.time)),
             duration: local?.duration ?? episode.duration,
-            updatedAt: serverUpdated ?? clock.now(),
+            // An entry without `updated_at` carries no freshness. Stamping it with the device's
+            // clock made it the newest record of its release forever, hiding a real local pause
+            // from «Продолжить». It is still stored, but it never wins the date comparison.
+            updatedAt: serverUpdated ?? .distantPast,
             releaseTitle: release.name?.main ?? local?.releaseTitle,
             posterURL: release.posterURL ?? local?.posterURL,
             episodeOrdinal: Self.wholeOrdinal(episode.ordinal) ?? local?.episodeOrdinal,

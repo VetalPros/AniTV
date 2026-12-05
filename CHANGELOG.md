@@ -192,6 +192,12 @@ not been released yet, so everything below is still subject to change.
 
 ### Fixed
 
+- The watch history kept the position but stopped offering it: the release screen took the newest
+  record of a release and only then asked whether it was worth resuming, so a finished episode (or
+  the first second of the next one, written by autoplay) hid a real pause on an earlier episode, and
+  the «Продолжить просмотр» rail dropped the release altogether. The newest **resumable** record now
+  wins, a history entry without `updated_at` no longer outranks a local pause, and an episode
+  finished after the pause moves «Смотреть» forward instead of resurrecting the pause (ADR 0079).
 - Menu on the release detail screen sent the app to the home screen instead of returning to the feed,
   because the pushed screen had no focused element (ADR 0012).
 - The release detail screen could not be scrolled at all: `.scrollClipDisabled()` made the scroll view
