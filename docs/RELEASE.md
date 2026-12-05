@@ -96,7 +96,7 @@ BUILD_NUMBER=202611271930 ./scripts/release-testflight.sh
 
 | Route | What it needs | What it does |
 | --- | --- | --- |
-| `apikey` (default when `APPLE_API_KEY_ID` is set) | an API key **and** a distribution certificate with its private key in the login keychain, **and** the profile `AniTV App Store` installed (see below) | exports with `Config/ExportOptions-apikey.plist` (manual signing, no account), then `altool --validate-app` and `--upload-app` |
+| `apikey` (default when `APPLE_API_KEY_ID` is set) | an API key **and** a distribution certificate with its private key in the login keychain, **and** the profile `AniTV App Store` installed (see below) | archives *and* exports with `Config/ExportOptions-apikey.plist` (manual signing, no account), then `altool --validate-app` and `--upload-app` |
 | `altool` (default with an Apple ID) | an Apple ID plus an app-specific password in the environment; the certificate comes from Xcode's account | exports with automatic signing, then validates and uploads |
 | `xcode` (default without credentials) | only the Apple ID that is signed into Xcode on this Mac | one `xcodebuild -exportArchive` with `destination = upload`; no secret is read at all |
 
@@ -114,7 +114,14 @@ The `xcode` route was verified on 2026-11-28 with build `202611282049` — *"Upl
 Measured on 2026-11-30, after two successful uploads through the `xcode` route the same day: Xcode lost its
 Apple ID, and every route that leaned on it stopped with **`error: exportArchive No Accounts`** — and behind
 it, **`No "iOS Distribution" signing certificate ... with a private key was found`**, because the keychain
-held only a development identity. The archive itself was fine; only signing and the upload were blocked.
+held only a development identity.
+
+Measured again on 2026-12-06: with no account in Xcode the archive does not get through either, because
+`CODE_SIGN_STYLE: Automatic` comes from `project.yml` and there is nobody to resolve it —
+`No Accounts` and `No profiles for 'tv.anitv.client' were found` at the archive step. So an accountless run
+needs explicit signing from start to finish: the `apikey` route now passes `CODE_SIGN_STYLE=Manual` with the
+certificate and profile named in `Config/ExportOptions-apikey.plist` (and the team from
+`Config/Local.xcconfig`) to `xcodebuild archive` itself, and signs the export the same way.
 
 The `apikey` route does not need the account, but it needs two things that Xcode would otherwise fetch
 itself. Both were issued through the App Store Connect API with the same `.p8`:

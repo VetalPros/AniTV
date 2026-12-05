@@ -18,8 +18,8 @@
 #   VALIDATE=0                  skip the pre-upload validation
 #   UPLOAD_VIA=xcode            upload through the Apple ID signed into Xcode instead of altool; no
 #                               credentials needed. This is the default when none are in the environment
-#   UPLOAD_VIA=apikey           export with Config/ExportOptions-apikey.plist and upload with the API key;
-#                               the default when APPLE_API_KEY_ID is set. Needs no Xcode account at all
+#   UPLOAD_VIA=apikey           archive and export with Config/ExportOptions-apikey.plist and upload with the
+#                               API key; the default when APPLE_API_KEY_ID is set. Needs no Xcode account at all
 #   UPLOAD_VIA=altool           force the credential route even if the environment has no key (it will fail)
 #
 # See docs/RELEASE.md for what has to exist on the App Store Connect side first.
@@ -49,24 +49,13 @@ echo "==> AniTV ${MARKETING_VERSION} (${BUILD_NUMBER})"
 echo "==> generating the project"
 xcodegen generate
 
-echo "==> archiving"
-rm -rf "$ARCHIVE"
-xcodebuild archive \
-	-project AniTV.xcodeproj \
-	-scheme AniTV \
-	-configuration Release \
-	-destination 'generic/platform=tvOS' \
-	-archivePath "$ARCHIVE" \
-	-allowProvisioningUpdates \
-	BUILD_NUMBER="$BUILD_NUMBER" \
-	| tail -5
-
-# Which route carries the archive to App Store Connect:
-#   apikey — export with the explicit signature of Config/ExportOptions-apikey.plist, then validate and
-#            upload with an App Store Connect API key. Needs no account in Xcode at all: the distribution
-#            certificate and the profile are issued through the API once (docs/RELEASE.md §2).
-#   altool — export with automatic signing (Xcode's account supplies the certificate), then validate and
-#            upload with credentials from the environment: an API key, or an Apple ID plus an
+# Which route carries the archive to App Store Connect — decided before the archive, because it also
+# decides how the archive itself is signed:
+#   apikey — sign the archive and export with the explicit signature of Config/ExportOptions-apikey.plist,
+#            then validate and upload with an App Store Connect API key. Needs no account in Xcode at all:
+#            the distribution certificate and the profile are issued through the API once (docs/RELEASE.md §2).
+#   altool — archive and export with automatic signing (Xcode's account supplies the certificate), then
+#            validate and upload with credentials from the environment: an API key, or an Apple ID plus an
 #            app-specific password.
 #   xcode  — hand the archive to the Apple ID signed into Xcode with `destination = upload`. No secret of
 #            any kind, but it needs that account on this Mac.
@@ -81,6 +70,41 @@ if [[ -z "$UPLOAD_VIA" ]]; then
 		UPLOAD_VIA=xcode
 	fi
 fi
+
+# With no account in Xcode, `CODE_SIGN_STYLE: Automatic` cannot resolve anything — not even for the
+# archive. The apikey route therefore signs the archive explicitly, with the names the export already
+# uses: replace the profile or the certificate in Config/ExportOptions-apikey.plist and both steps follow.
+if [[ "$UPLOAD_VIA" == "apikey" ]]; then
+	PROFILE="$(/usr/libexec/PlistBuddy \
+		-c "Print :provisioningProfiles:tv.anitv.client" Config/ExportOptions-apikey.plist)" ||
+		fail "Config/ExportOptions-apikey.plist names no provisioning profile for tv.anitv.client"
+	IDENTITY="$(/usr/libexec/PlistBuddy \
+		-c "Print :signingCertificate" Config/ExportOptions-apikey.plist)" ||
+		fail "Config/ExportOptions-apikey.plist names no signingCertificate"
+	TEAM="$(sed -n 's/^ *DEVELOPMENT_TEAM *= *\(.*[^ ]\) *$/\1/p' Config/Local.xcconfig | head -1)"
+	[[ -n "$TEAM" ]] || fail "Config/Local.xcconfig does not set DEVELOPMENT_TEAM"
+	SIGNING=(
+		CODE_SIGN_STYLE=Manual
+		CODE_SIGN_IDENTITY="$IDENTITY"
+		PROVISIONING_PROFILE_SPECIFIER="$PROFILE"
+		DEVELOPMENT_TEAM="$TEAM"
+	)
+	echo "==> archiving with explicit signing (profile \"$PROFILE\", identity \"$IDENTITY\")"
+else
+	SIGNING=(-allowProvisioningUpdates)
+fi
+
+echo "==> archiving"
+rm -rf "$ARCHIVE"
+xcodebuild archive \
+	-project AniTV.xcodeproj \
+	-scheme AniTV \
+	-configuration Release \
+	-destination 'generic/platform=tvOS' \
+	-archivePath "$ARCHIVE" \
+	"${SIGNING[@]}" \
+	BUILD_NUMBER="$BUILD_NUMBER" \
+	| tail -5
 
 if [[ "$UPLOAD_VIA" == "xcode" && "${UPLOAD:-1}" != "0" ]]; then
 	echo "==> uploading through Xcode's Apple ID (destination = upload, no credentials)"

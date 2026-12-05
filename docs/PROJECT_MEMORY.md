@@ -1070,6 +1070,12 @@ not a commitment.
   because the capture ran on the signed-in simulator. Before publishing the listing, either rename the
   nickname in the service or re-shoot with the rail hidden — the account name is not something to ship by
   accident.
+- **The archive itself needs a signature when Xcode has no account** (measured 2026-12-06): with
+  `CODE_SIGN_STYLE: Automatic` from `project.yml`, `xcodebuild archive` fails with `No Accounts` and
+  `No profiles for 'tv.anitv.client'`, so the `apikey` route of `scripts/release-testflight.sh` now signs
+  the archive manually from `Config/ExportOptions-apikey.plist` (profile `AniTV App Store`, identity
+  `Apple Distribution`) and the team from `Config/Local.xcconfig`. Both profiles and the distribution
+  identity still live on this Mac and expire 2027-11-30.
 - **TestFlight needs three things that live outside the repository**: a paid Team ID in
   `Config/Local.xcconfig`, that team signed into Xcode, and an App Store Connect app record. Without all
   three, `-exportArchive` fails before anything is uploaded (measured 2026-11-27). Builds also expire after
