@@ -28,7 +28,7 @@ final class ReadmeShotsUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [UITestLaunchArguments.resetSettings]
-            + UITestLaunchArguments.hintLifetime(1)
+            + UITestLaunchArguments.skipCountdown(0.5)
         app.launchForTesting()
 
         XCTAssertTrue(

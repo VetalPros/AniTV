@@ -14,8 +14,10 @@ enum PlayerTestOverrides {
     static let pickEpisodeWithOpeningArgument = "-uiTestingPickEpisodeWithOpening"
     /// Launch argument that makes the picker start on an episode whose ending runs into the end of the file.
     static let pickEpisodeWithShortEndingArgument = "-uiTestingPickEpisodeWithShortEnding"
-    /// Launch argument with the hint's lifetime in seconds, so a test can watch it expire quickly.
-    static let hintLifetimeArgument = "-uiTestingHintLifetime"
+    /// Launch argument with the auto-skip countdown in seconds, so a test can watch it run out quickly.
+    ///
+    /// One value shortens both scenarios and keeps their ratio: the setting-off countdown is twice it.
+    static let skipCountdownArgument = "-uiTestingSkipCountdown"
     /// Launch argument that starts playback two seconds into the episode's ending.
     static let startAtEndingArgument = "-uiTestingStartAtEnding"
     /// Launch argument with the number of seconds before the end to start playback from.
@@ -62,19 +64,19 @@ enum PlayerTestOverrides {
         arguments.contains(pickEpisodeWithOpeningArgument)
     }
 
-    /// How long the skip hint should live, when the test asks for a shorter life.
+    /// Auto-skip countdown the player should count from, when the test asks for a shorter one.
     ///
     /// - Parameter arguments: Process arguments; injectable for tests.
-    /// - Returns: Lifetime in seconds, or `nil` for the production value.
-    static func hintLifetime(arguments: [String] = ProcessInfo.processInfo.arguments) -> Duration? {
-        guard let index = arguments.firstIndex(of: hintLifetimeArgument),
+    /// - Returns: Seconds of the five-second countdown, or `nil` for the production value.
+    static func skipCountdown(arguments: [String] = ProcessInfo.processInfo.arguments) -> TimeInterval? {
+        guard let index = arguments.firstIndex(of: skipCountdownArgument),
               arguments.indices.contains(index + 1),
               let seconds = Double(arguments[index + 1]),
               seconds > 0
         else {
             return nil
         }
-        return .seconds(seconds)
+        return seconds
     }
 
     /// Whether the picker should prefer an episode whose ending runs into the end of the file.

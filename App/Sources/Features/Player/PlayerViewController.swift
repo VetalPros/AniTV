@@ -26,9 +26,11 @@ struct PlayerViewController: UIViewControllerRepresentable {
     let onPlayPrevious: () -> Void
     let onPlayNext: () -> Void
     /// Hint to show, `nil` when it has to stay out of the way.
-    let hint: PlayerModel.SkipAction?
-    /// Acts on the hint: seek past the segment, or hand over to the next episode.
-    let onHintAction: () -> Void
+    let hint: PlayerModel.SkipHint?
+    /// Acts on the primary pill: seek past the segment, or hand over to the next episode.
+    let onHintSkip: () -> Void
+    /// «Смотреть»: takes the offer away without skipping.
+    let onHintWatch: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -96,7 +98,8 @@ struct PlayerViewController: UIViewControllerRepresentable {
             guard let contentOverlay = controller.contentOverlayView else { return }
             let overlay = SkipHintOverlayView()
             overlay.translatesAutoresizingMaskIntoConstraints = false
-            overlay.onSkip = representable.onHintAction
+            overlay.onSkip = representable.onHintSkip
+            overlay.onWatch = representable.onHintWatch
             contentOverlay.addSubview(overlay)
             NSLayoutConstraint.activate([
                 overlay.trailingAnchor.constraint(
@@ -119,10 +122,18 @@ struct PlayerViewController: UIViewControllerRepresentable {
 
         func updateOverlay(on controller: QualityPlayerViewController, from representable: PlayerViewController) {
             guard let overlay else { return }
-            overlay.onSkip = representable.onHintAction
+            overlay.onSkip = representable.onHintSkip
+            overlay.onWatch = representable.onHintWatch
             controller.hintIsWanted = representable.hint != nil
-            if let action = representable.hint {
-                overlay.configure(title: Self.title(for: action), isProminent: action == .nextEpisode)
+            if let hint = representable.hint {
+                overlay.configure(
+                    title: Self.title(for: hint.action),
+                    offersWatch: hint.offersWatch,
+                    watchTitle: String(localized: "player.skip.watch"),
+                    countdown: hint.remaining.flatMap { remaining in
+                        hint.total.map { (remaining: remaining, total: $0) }
+                    }
+                )
             }
             // The controller decides whether the hint may be on screen: it also has to hide it while the
             // television switches its display mode, when the picture is black (see `syncOverlayVisibility`).

@@ -327,6 +327,10 @@ final class QualityPlayerViewController: AVPlayerViewController {
         overlay.isHidden = !visible
         guard visible != overlayIsVisible else { return }
         overlayIsVisible = visible
+        Self.logger
+            .info(
+                "Skip pills visible=\(visible, privacy: .public) wanted=\(self.hintIsWanted, privacy: .public) modeSwitch=\(self.isDisplayModeSwitching, privacy: .public)"
+            )
         // Ask for focus once, then leave the focus engine alone: keeping the overlay as the preferred
         // environment would trap focus inside it and the transport bar could never open.
         if visible {
@@ -358,6 +362,7 @@ final class QualityPlayerViewController: AVPlayerViewController {
     private func displayModeSwitch(began: Bool) {
         displayMode.noteDisplayModeSwitch(began: began)
         guard began != isDisplayModeSwitching else { return }
+        Self.logger.info("Display mode switch began=\(began, privacy: .public)")
         isDisplayModeSwitching = began
         syncOverlayVisibility()
         if began {

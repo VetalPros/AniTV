@@ -15,11 +15,19 @@ final class PlayerModel {
 
     /// Playhead polling cadence. Half a second is the coarsest interval that still hides an intro
     /// within a comfortable margin of its first frame.
-    private static let playheadInterval = CMTime(seconds: 0.5, preferredTimescale: 600)
+    static let playheadInterval = CMTime(seconds: 0.5, preferredTimescale: 600)
 
-    /// How long the skip hint stays on screen without a press. The owner chose thirty seconds: long enough to
-    /// read the offer and decide, short enough not to sit on the picture for a whole episode.
-    static let productionHintLifetime: Duration = .seconds(30)
+    /// How long the pill counts down before it skips by itself: with the setting on the pill *is* the decision,
+    /// so five seconds; with it off the pill is an offer, and ten seconds are long enough to reach «Смотреть».
+    static let autoSkipCountdown: TimeInterval = 5
+    static let manualSkipCountdown: TimeInterval = 10
+
+    /// Cadence of the countdown. Ten steps a second read as a smooth ring without waking the view at display
+    /// rate; the step is only taken while the picture is actually playing, so a pause freezes the ring.
+    static let countdownTick: Duration = .milliseconds(100)
+
+    /// Seconds taken off the countdown per tick; must match ``countdownTick``.
+    static let countdownStep: TimeInterval = 0.1
 
     /// How often the position is persisted while playback runs. Five seconds is short enough to
     /// survive a crash and long enough not to write on every poll.
@@ -45,7 +53,7 @@ final class PlayerModel {
     /// The skip segment the playhead currently sits inside, or `nil` when no button should exist.
     var activeSkip: SkipTimecode?
 
-    /// What the hint offers for a segment.
+    /// What the primary pill offers for a segment.
     enum SkipAction: Equatable {
         /// Seek past the segment and keep playing what follows.
         case skip(SkipTimecode)
@@ -53,11 +61,24 @@ final class PlayerModel {
         case nextEpisode
     }
 
-    /// The hint on screen right now, or `nil` when no button should exist.
+    /// The pill (or pair of pills) on screen right now, or `nil` when none should exist.
     ///
-    /// One hint at a time: it appears when the playhead enters a segment and stays for ``hintLifetime`` unless
-    /// the viewer presses it. Nothing brings it back for the same segment — not a seek, not a re-poll.
-    private(set) var hint: SkipAction?
+    /// One hint at a time: it appears when the playhead enters a segment, counts down for the whole of that
+    /// segment and then either acts by itself or disappears. With the setting off it carries the second pill
+    /// «Смотреть», which dismisses the offer without skipping. Nothing brings a hint back for the same segment
+    /// once it was pressed, watched or expired — not a seek, not a re-poll.
+    struct SkipHint: Equatable {
+        /// What the primary control does.
+        var action: SkipAction
+        /// Whether «Смотреть» is offered; true exactly when the setting does not skip the segment by itself.
+        var offersWatch: Bool
+        /// Length of the countdown in seconds, `nil` for an offer that does not expire.
+        var total: TimeInterval?
+        /// Seconds left on the countdown, `nil` for an offer that does not expire.
+        var remaining: TimeInterval?
+    }
+
+    var hint: SkipHint?
 
     /// Settings read once when playback starts.
     ///
@@ -65,14 +86,18 @@ final class PlayerModel {
     /// have to re-evaluate a segment it has already passed.
     @ObservationIgnored let settings: PlaybackSettings
 
-    /// How long a hint lives before it disappears on its own.
-    @ObservationIgnored private let hintLifetime: Duration
+    /// Countdown lengths this session uses: the production pair, or a shortened one in a UI test.
+    @ObservationIgnored let autoSkipCountdownLength: TimeInterval
+    @ObservationIgnored let manualSkipCountdownLength: TimeInterval
 
-    /// Segment whose hint already had its turn (pressed, expired, or auto-skipped).
+    /// Segment whose hint already had its turn (pressed, watched, expired, or auto-skipped).
     @ObservationIgnored var handledSegmentKey: String?
 
-    /// Task that hides the current hint when its lifetime runs out.
-    @ObservationIgnored private var hintExpiryTask: Task<Void, Never>?
+    /// Segment the pill on screen belongs to; `nil` for the next-episode offer, which hangs off no segment.
+    @ObservationIgnored var hintSegment: SkipTimecode?
+
+    /// Task that advances the countdown while the picture is playing.
+    @ObservationIgnored var countdownTask: Task<Void, Never>?
 
     /// Localised player failure (technical cause kept separate from UI copy). `nil` while healthy.
     var playbackError: String?
@@ -90,7 +115,7 @@ final class PlayerModel {
     /// Set once the session has been torn down, so a second ``stop()`` cannot write again.
     @ObservationIgnored private var hasStopped = false
 
-    @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored var timeObserver: Any?
     @ObservationIgnored var statusObservation: NSKeyValueObservation?
     @ObservationIgnored var endObserver: NSObjectProtocol?
 
@@ -103,7 +128,14 @@ final class PlayerModel {
         self.progressStore = progressStore
         // The settings are read once, when the session is created; the caller passes what it loaded.
         self.settings = settings ?? PlaybackSettings.defaults
-        hintLifetime = PlayerTestOverrides.hintLifetime() ?? Self.productionHintLifetime
+        if let override = PlayerTestOverrides.skipCountdown() {
+            // One argument shortens both scenarios and keeps their 5 : 10 ratio.
+            autoSkipCountdownLength = override
+            manualSkipCountdownLength = override * 2
+        } else {
+            autoSkipCountdownLength = Self.autoSkipCountdown
+            manualSkipCountdownLength = Self.manualSkipCountdown
+        }
         sources = StreamResolver.sources(for: request.episode)
         selectedQuality = request.source.quality
         let item = AVPlayerItem(url: request.source.url)
@@ -152,7 +184,9 @@ final class PlayerModel {
                 toleranceBefore: .zero,
                 toleranceAfter: .zero
             )
-            updateSkip(for: startAt)
+            // No skip check here: a seek is asynchronous, and the playhead still reads the old position for a
+            // moment. Asking now offered a segment the seek was about to leave, and the first poll hid it
+            // again — a pill that blinks. The half-second poll raises the pill once the seek has landed.
             Self.logger.info("Resuming at \(startAt, privacy: .public)s")
         }
         player.play()
@@ -185,159 +219,11 @@ final class PlayerModel {
             NotificationCenter.default.removeObserver(endObserver)
             self.endObserver = nil
         }
-        hintExpiryTask?.cancel()
-        hintExpiryTask = nil
+        countdownTask?.cancel()
+        countdownTask = nil
         hint = nil
+        hintSegment = nil
         Self.logger.info("Playback stopped")
-    }
-
-    // MARK: Skip intro / outro
-
-    /// Acts on the hint: seeks past the segment, or hands over to the next episode.
-    func performHintAction() {
-        guard let hint else { return }
-        handledSegmentKey = activeSkip.map(Self.key(for:))
-        switch hint {
-        case let .skip(skip):
-            seekPast(skip)
-            activeSkip = nil
-            Self.logger.info("Skipped \(String(describing: skip.kind), privacy: .public) segment")
-        case .nextEpisode:
-            Self.logger.info("Next episode requested from the hint")
-            // The same switch the transport bar performs: the player is not dismissed, so the detail screen
-            // never flashes back between two episodes.
-            playNext()
-        }
-        hideHint()
-    }
-
-    /// Seeks to the end of `segment` and keeps playing.
-    private func seekPast(_ segment: SkipTimecode) {
-        player.seek(
-            to: CMTime(seconds: segment.end, preferredTimescale: 600),
-            toleranceBefore: .zero,
-            toleranceAfter: .zero
-        )
-        player.play()
-    }
-
-    // The hint is never hidden by focus or by presses.
-    //
-    // An earlier build hid it while the viewer was in the system controls, using focus as the signal. It
-    // looked reasonable and behaved terribly: the moment the viewer pressed Right to reach «Смотреть», focus
-    // left the overlay for a frame, the hint disappeared and the button they were aiming at vanished. A
-    // control that hides while you reach for it is worse than one that overlaps. The hint now stays for as
-    // long as the playhead is inside the segment, and the layout keeps it clear of the transport bar.
-
-    private func addPlayheadObserver() {
-        guard timeObserver == nil else { return }
-        timeObserver = player.addPeriodicTimeObserver(
-            forInterval: Self.playheadInterval,
-            queue: .main
-        ) { [weak self] time in
-            let seconds = time.seconds
-            guard seconds.isFinite else { return }
-            Task { @MainActor in
-                self?.updateSkip(for: seconds)
-                self?.saveProgressIfDue(at: seconds)
-            }
-        }
-    }
-
-    /// Applies the behaviour table to whatever segment the playhead is inside.
-    ///
-    /// The table lives here, once: an opening with the setting on is skipped silently; otherwise the hint
-    /// appears for ``hintLifetime``; an ending with the setting on is skipped, and the next episode is offered
-    /// only when autoplay is off (with it on, the end of the file starts that episode by itself); without the
-    /// setting the Kit's `EndingOfferResolver` decides which action to offer.
-    private func updateSkip(for playhead: Double) {
-        let skip = TimecodeResolver.activeSkip(for: timecodes, playhead: playhead)
-        activeSkip = skip
-        guard let skip else {
-            hideHint()
-            return
-        }
-        let key = Self.key(for: skip)
-        guard key != handledSegmentKey else {
-            hideHint()
-            return
-        }
-        switch skip.kind {
-        case .opening:
-            if settings.skipsOpenings {
-                handledSegmentKey = key
-                seekPast(skip)
-                activeSkip = nil
-                hideHint()
-                Self.logger.info("Auto-skipped the opening")
-                return
-            }
-            show(.skip(skip))
-        case .ending:
-            let offer = EndingOfferResolver.offer(
-                ending: skip,
-                duration: request.episode.duration,
-                hasNextEpisode: request.nextEpisode != nil
-            )
-            if settings.skipsEndings {
-                handledSegmentKey = key
-                seekPast(skip)
-                activeSkip = nil
-                // Skipping the credits lands on the end of the file. With autoplay on, the next episode is
-                // started by that end event, so an offer would only compete with it.
-                if request.nextEpisode != nil, !settings.autoplaysNextEpisode {
-                    // The credits stop the picture; what the viewer wants next is the following episode.
-                    show(.nextEpisode)
-                    Self.logger.info("Auto-skipped the ending, offering the next episode")
-                } else {
-                    hideHint()
-                    Self.logger.info("Auto-skipped the ending without an offer")
-                }
-                return
-            }
-            // The next episode starts by itself at the end of this one, so the player does not ask for it.
-            guard offer != .nextEpisode || !settings.autoplaysNextEpisode else {
-                hideHint()
-                return
-            }
-            show(offer == .nextEpisode ? .nextEpisode : .skip(skip))
-        }
-    }
-
-    /// Shows a hint and starts its lifetime.
-    ///
-    /// Idempotent: the playhead is polled twice a second, and re-arming on every poll would keep the hint
-    /// alive for as long as the segment lasts.
-    private func show(_ action: SkipAction) {
-        if hint == action, hintExpiryTask != nil {
-            return
-        }
-        hint = action
-        hintExpiryTask?.cancel()
-        let lifetime = hintLifetime
-        let key = activeSkip.map(Self.key(for:))
-        hintExpiryTask = Task { [weak self] in
-            try? await Task.sleep(for: lifetime)
-            guard !Task.isCancelled, let self, hint != nil else { return }
-            // Expired without a press: the offer does not come back for this segment.
-            handledSegmentKey = key
-            hideHint()
-            Self.logger.info("Hint expired without a press")
-        }
-    }
-
-    func hideHint() {
-        hintExpiryTask?.cancel()
-        hintExpiryTask = nil
-        hint = nil
-    }
-
-    /// Stable identity of a segment, used to remember that its hint was dismissed.
-    private static func key(for skip: SkipTimecode) -> String {
-        switch skip.kind {
-        case .opening: "opening-\(skip.start)-\(skip.end)"
-        case .ending: "ending-\(skip.start)-\(skip.end)"
-        }
     }
 
     // MARK: Failure handling

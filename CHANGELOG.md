@@ -156,6 +156,11 @@ not been released yet, so everything below is still subject to change.
 
 ### Changed
 
+- The skip pills count down: with «Пропускать опенинги» / «Пропускать эндинги» on, the opening or the credits are
+  no longer skipped silently — a Liquid Glass pill offers «Пропустить опенинг» with a five-second ring and skips
+  when it runs out. With the setting off two pills appear, «Пропустить» (ten seconds) and «Смотреть», which
+  takes both away and keeps the picture: the countdown does the same when it expires. The ring freezes while the
+  picture is paused and resets when the playhead leaves the segment (ADR 0081).
 - CI "Show the toolchain" step now queries `xcrun --sdk appletvos`, the real SDK name; `tvos` does not
   exist and the old command failed with `SDK "tvos" cannot be located`.
 - CI and `CONTRIBUTING.md` build against `generic/platform=tvOS Simulator` instead of a named simulator,

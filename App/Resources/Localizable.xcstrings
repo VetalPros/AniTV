@@ -1673,6 +1673,23 @@
         }
       }
     },
+    "player.skip.watch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watch"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смотреть"
+          }
+        }
+      }
+    },
     "profile.expired.message": {
       "extractionState": "manual",
       "localizations": {
@@ -2275,13 +2292,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With a switch off, the player offers a skip button. It disappears after 30 seconds unless you press it."
+            "value": "With a switch off, the player offers «Skip» and «Watch». After ten seconds both disappear without skipping."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Если переключатель выключен, плеер показывает кнопку пропуска. Она исчезает через 30 секунд, если её не нажать."
+            "value": "Если переключатель выключен, плеер показывает «Пропустить» и «Смотреть». Через десять секунд обе кнопки исчезают без пропуска."
           }
         }
       }

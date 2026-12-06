@@ -17,6 +17,17 @@ enum UITestLaunchArguments {
     static let startAtOpening = "-uiTestingStartAtOpening"
     /// Starts the player inside the episode's ending (`PlayerTestOverrides.startAtEndingArgument`).
     static let startAtEnding = "-uiTestingStartAtEnding"
+    /// Starts the player at an exact second (`PlayerTestOverrides.startAtArgument`).
+    static let startAtKey = "-uiTestingStartAt"
+
+    /// Starts playback at `second`, so a test can watch a segment boundary pass by itself.
+    ///
+    /// - Parameter second: Position in the episode.
+    /// - Returns: The launch argument and its value.
+    static func startAt(_ second: Int) -> [String] {
+        [startAtKey, String(second)]
+    }
+
     /// Makes the picker start on an episode with an opening (`PlayerTestOverrides.pickEpisodeWithOpeningArgument`).
     static let pickEpisodeWithOpening = "-uiTestingPickEpisodeWithOpening"
     /// Makes the picker start on an episode whose ending runs into the end of the file.
@@ -77,15 +88,17 @@ enum UITestLaunchArguments {
         [section, name]
     }
 
-    /// Launch argument that sets the skip hint's lifetime (`PlayerTestOverrides.hintLifetime`).
-    static let hintLifetimeKey = "-uiTestingHintLifetime"
+    /// Launch argument that sets the auto-skip countdown (`PlayerTestOverrides.skipCountdown`).
+    static let skipCountdownKey = "-uiTestingSkipCountdown"
 
-    /// Shortens the skip hint's lifetime, so a test can watch it expire instead of waiting thirty seconds.
+    /// Shortens the skip countdown, so a test can watch it run out instead of waiting five or ten seconds.
     ///
-    /// - Parameter seconds: Lifetime the player should use.
+    /// The setting-off countdown is twice this value, so one argument keeps the two scenarios apart.
+    ///
+    /// - Parameter seconds: Countdown the player uses with the setting on.
     /// - Returns: The launch argument and its value, ready to append to a launch-argument list.
-    static func hintLifetime(_ seconds: Int) -> [String] {
-        [hintLifetimeKey, String(seconds)]
+    static func skipCountdown(_ seconds: Double) -> [String] {
+        [skipCountdownKey, String(seconds)]
     }
 
     /// Starts playback `seconds` before the end of the episode.

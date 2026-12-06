@@ -60,7 +60,8 @@ struct PlayerScreen: View {
             onPlayPrevious: model.playPrevious,
             onPlayNext: model.playNext,
             hint: model.hint,
-            onHintAction: model.performHintAction
+            onHintSkip: model.performHintAction,
+            onHintWatch: model.dismissHint
         )
         .ignoresSafeArea()
     }
@@ -103,7 +104,8 @@ struct PlayerScreen: View {
             PlayerEpisodeProbe(
                 ordinal: model.request.episode.ordinal,
                 title: model.request.episodeTitle,
-                hasReachedEnd: model.hasReachedEnd
+                hasReachedEnd: model.hasReachedEnd,
+                segmentEnd: model.activeSkip?.end
             )
         }
     }

@@ -3032,3 +3032,39 @@ one read as `post`), drains one kind per batch, and sends `DELETE /accounts/user
 - Not verified: the television (the feel of the button, whether the plate is readable), Reduce Motion, the English
   locale; the page's buttons under the panel are covered by the panel, so their recomputation is checked in code
   rather than by a test; 1.5 s is not asserted — the test stretches the plate to 6 s.
+
+
+---
+
+## 0081 — The skip pills count down, and «Смотреть» came back (2026-12-06)
+
+**Context.** The owner asked for the classic Liquid Glass look on the skip offers and for a timer drawn on the pill
+itself: with autoskip on, a five-second offer that skips by itself; with it off, two pills — a ten-second
+«Пропустить» and «Смотреть» — that disappear when the timer runs out or «Смотреть» is pressed. The build before
+that had one pill without a timer, lasting thirty seconds, and the setting made the app jump over the segment
+silently.
+
+**Decision.** The pills are `UIButton`s with system glass configurations: `prominentGlass` for the action, `glass`
+for «Смотреть», no colour or gradient of their own. The countdown is a template image — a 3 pt track with an arc
+that drains, the seconds inside — as the button's leading image, so the system lays it out and tints it like the
+title. Countdowns are 5 s with the setting on and 10 s with it off; the ring advances only while the player is
+playing, so pausing freezes it, and leaving the segment hides the pill *without* marking the segment handled, so a
+seek back offers it again. A segment handled by a press, by «Смотреть» or by its countdown is never offered again.
+
+**The second control** had been removed from this overlay earlier because the remote could not reach it: a
+`UIHostingController` inside `contentOverlayView` never gave the focus engine a focus item. This time the focus
+question was settled before the layout: two `UIButton`s in the overlay do take focus, Left/Right walk between them,
+and Select presses the focused one — recorded in `PlayerSkipUITests.testBothPillsTakeFocusAndSelectActsOnWatch`.
+
+**Consequences.**
+
+- `productionHintLifetime` (30 s) is gone; the lengths live with the behaviour table, and the test override shortens
+  only the five-second value, the setting-off countdown being twice it.
+- With autoskip on and an ending, the countdown skips, and then the old rules apply: autoplay starts the next
+  episode, or, with autoplay off, the next-episode pill appears.
+- Verified: 237 Kit tests, the build, `swiftformat` 0/262, `swiftlint --strict` clean; `PlayerSkipUITests` 7 passed
+  (one deliberate skip for a one-episode feed) and `PlayerEpisodeNavigationUITests` 4/4 in two runs.
+- A flakiness in the navigation tests was found and fixed on the way: they assumed the day's first poster had an
+  episode with both neighbours. They now walk up to eight cards, check the panel and fail with a readable message.
+- The ring's diameter is 32 pt with the number inside; at two digits (10) it is tight, measured only in frames.
+  Not verified: the television, Reduce Motion, and the English locale.

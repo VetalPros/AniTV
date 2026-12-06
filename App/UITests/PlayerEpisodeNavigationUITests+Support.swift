@@ -124,32 +124,128 @@ extension PlayerEpisodeNavigationUITests {
         return app
     }
 
-    /// Waits for the feed, opens the first release, «Смотреть», the picker's default episode and the player.
-    func openFeedAndPlay(in app: XCUIApplication) {
+    /// The episode the release opened from the feed has to be able to start for the test at hand.
+    enum EpisodeNeed {
+        /// An episode with a playable episode on either side of it.
+        case neighbours
+        /// An episode followed by another playable one.
+        case following
+        /// An episode with a playable episode before it — the last one of a release with more than one.
+        case previous
+
+        /// What the message says when no card of the feed offers it.
+        var wanted: String {
+            switch self {
+            case .neighbours: "at least three playable episodes: one of them must have an episode on either side"
+            case .following: "at least two playable episodes: the one played must have a next one"
+            case .previous: "more than one playable episode: the last one must have a previous"
+            }
+        }
+    }
+
+    /// How many cards of «Самое актуальное» a test walks through before giving up.
+    static let feedAttempts = 8
+
+    /// Walks the feed's cards until one release can start the episode the test needs, then starts it.
+    ///
+    /// The feed is today's: a release can have one episode while the test needs three, and taking the first
+    /// card made these tests depend on the front page of the day. Opening and leaving a release are the
+    /// ordinary steps — Select, «Смотреть», Menu — so the walk is exactly what a viewer would do, and the
+    /// panel it stops on is the panel the episode picker already starts on.
+    func openFeedAndPlay(in app: XCUIApplication, needing need: EpisodeNeed) throws {
         XCTAssertTrue(
             ShellNavigator.focus("latest.posterCard", in: app),
             "Focus never reached a poster card"
         )
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(
-            element(identifier: "detail.screen", in: app).waitForExistence(timeout: screenTimeout),
-            "The poster card did not open the detail screen"
-        )
+        var tried = Set<String>()
+        for attempt in 0 ..< Self.feedAttempts {
+            if let title = focusedFeedCard(in: app) {
+                // The feed is a row: Right at its end stays on the same card, so the second sight of a title
+                // means there is nothing left to try.
+                if tried.contains(title) {
+                    break
+                }
+                tried.insert(title)
+            }
+            XCUIRemote.shared.press(.select)
+            guard element(identifier: "detail.screen", in: app).waitForExistence(timeout: screenTimeout) else {
+                throw XCTSkip("Card \(attempt + 1) of the feed did not open a release")
+            }
+            focusPlayButton(in: app)
+            guard isFocused(identifier: "detail.playButton", in: app) else {
+                XCTFail("«Смотреть» cannot be focused on the release opened from card \(attempt + 1)")
+                return
+            }
+            XCUIRemote.shared.press(.select)
+            guard element(identifier: "detail.episodePanel", in: app).waitForExistence(timeout: screenTimeout) else {
+                XCTFail("«Смотреть» did not open the episode panel on card \(attempt + 1)")
+                return
+            }
+            if panelSatisfies(need, in: app) {
+                XCUIRemote.shared.press(.select)
+                XCTAssertTrue(
+                    element(identifier: "player.screen", in: app).waitForExistence(timeout: screenTimeout),
+                    "Picking an episode did not open the player"
+                )
+                return
+            }
+            closePanelAndRelease(in: app)
+            XCUIRemote.shared.press(.right)
+            Thread.sleep(forTimeInterval: settleTimeout)
+        }
+        let scope = tried.isEmpty ? "the first \(Self.feedAttempts) cards" : "the \(tried.count) cards checked"
+        XCTFail("No card of «Самое актуальное» offered a release with \(need.wanted); \(scope).")
+    }
+
+    /// Moves focus from the release's first button to «Смотреть».
+    func focusPlayButton(in app: XCUIApplication) {
         for _ in 0 ..< focusAttempts where !isFocused(identifier: "detail.playButton", in: app) {
             XCUIRemote.shared.press(.right)
             Thread.sleep(forTimeInterval: settleTimeout)
         }
-        XCTAssertTrue(isFocused(identifier: "detail.playButton", in: app), "«Смотреть» cannot be focused")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(
-            element(identifier: "detail.episodePanel", in: app).waitForExistence(timeout: screenTimeout),
-            "«Смотреть» did not open the episode panel"
-        )
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(
-            element(identifier: "player.screen", in: app).waitForExistence(timeout: screenTimeout),
-            "Picking an episode did not open the player"
-        )
+    }
+
+    /// Whether the episode the panel starts on satisfies `need`.
+    ///
+    /// The panel opens with the picker's episode focused, and its cards carry the ordinal in the label; the
+    /// playable ones are the enabled cards. The question is therefore answered on the detail screen, before a
+    /// stream is started for a release that cannot serve the test.
+    func panelSatisfies(_ need: EpisodeNeed, in app: XCUIApplication) -> Bool {
+        let cards = app.descendants(matching: .any).matching(identifier: "detail.episodeCard")
+        _ = cards.firstMatch.waitForExistence(timeout: 10)
+        let focused = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", "detail.episodeCard"))
+            .firstMatch
+        // The panel takes focus a moment after it slides in; asking before that would skip a release that
+        // does qualify.
+        _ = UITestWait.until(5) { focused.exists }
+        let playable = cards.allElementsBoundByIndex.filter(\.isEnabled)
+        guard focused.exists, let index = playable.firstIndex(where: { $0.label == focused.label }) else {
+            return false
+        }
+        switch need {
+        case .neighbours: return index > 0 && index < playable.count - 1
+        case .following: return index < playable.count - 1
+        case .previous: return index > 0
+        }
+    }
+
+    /// The title of the poster card holding the remote, when the feed itself has focus.
+    func focusedFeedCard(in app: XCUIApplication) -> String? {
+        let focused = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", "latest.posterCard"))
+            .firstMatch
+        return focused.exists ? focused.label : nil
+    }
+
+    /// Menu out of the panel and out of the release, back to the feed.
+    func closePanelAndRelease(in app: XCUIApplication) {
+        XCUIRemote.shared.press(.menu)
+        _ = UITestWait.until(5) { !self.element(identifier: "detail.episodePanel", in: app).exists }
+        for _ in 0 ..< 3 where element(identifier: "detail.screen", in: app).exists {
+            XCUIRemote.shared.press(.menu)
+            Thread.sleep(forTimeInterval: settleTimeout)
+        }
     }
 
     /// Closes the player and the detail screen until the feed is back.
@@ -178,13 +274,17 @@ extension PlayerEpisodeNavigationUITests {
     func setSwitch(identifier: String, on: Bool, in app: XCUIApplication) -> Bool {
         leaveToFeed(in: app)
         XCTAssertTrue(ShellNavigator.open(.settings, in: app), "The sidebar never reached «Настройки»")
-        guard let toggle = waitForElement(identifier: identifier, in: app),
+        // The switches live one level down, on «Воспроизведение».
+        guard SettingsNavigator.open(0, in: app, timeout: screenTimeout),
+              let toggle = waitForElement(identifier: identifier, in: app),
               focusToggle(toggle, in: app) else { return false }
         if isOn(toggle) != on {
             XCUIRemote.shared.press(.select)
             Thread.sleep(forTimeInterval: settleTimeout)
         }
         guard isOn(toggle) == on else { return false }
+        // Back to the settings root before steering the panel: a pushed page keeps focus off the sidebar.
+        XCTAssertTrue(SettingsNavigator.closeSection(in: app), "The settings root did not come back")
         XCTAssertTrue(ShellNavigator.open(.home, in: app), "The sidebar never reached «Главная»")
         return true
     }

@@ -16,6 +16,7 @@
 | Target platform | tvOS 27.0 (single target for now; raised on 2026-11-27, ADR 0029) |
 | Distribution | **TestFlight** (ADR 0033). App Store listing out of scope. `scripts/release-testflight.sh` + `docs/RELEASE.md`; the first upload is blocked on the paid team and an App Store Connect account (see Environment facts) |
 | Progress sync (app) | **Since 2026-12-02 (ADR 0077):** a **«Синхронизация прогресса»** switch in «Настройки», **on by default**, stored in `tv.anitv.progressSync.enabled`; off pauses the queue and skips the history read while local history keeps working. The player feeds the queue on every save and marks the episode watched at the end; history is read once per launch and on returning to the foreground, and `403` shows one line under the switch |
+| Skip pills | **Reworked 2026-12-06 (ADR 0081):** «Пропустить опенинг/эндинг» is a `prominentGlass` pill whose leading image is a drawn countdown ring with the seconds inside, and «Смотреть» is a second `glass` pill; both are plain `UIButton`s in `contentOverlayView` (proved focusable, Left/Right walk between them). Setting on = one pill, 5 s, then skip; off = two pills, 10 s, then both go without skipping. The ring freezes while the picture is paused, leaves the screen when the playhead exits the segment, and a handled segment is never offered again |
 | Episode marking | **Since 2026-12-06 (ADR 0080):** ▶❚❚ on the focused card in the episode panel marks the episode watched and a second press takes it off; the confirmation («Просмотрено» / «Не просмотрено») fades on the card itself, no long press anywhere. The switch `settings.episodeMarking` («Отметка серий кнопкой ▶❚❚», key `tv.anitv.episodeMarking.enabled`, on by default) disables it, and its caption is where the gesture is explained. Marks go to the store and to the queue (`is_watched` on, `DELETE` when taken off) |
 | Watch history | **Fixed 2026-12-05/06 (ADR 0079):** the resume point is the newest **resumable** record of a release, not the newest record tested afterwards; the rail picks the best record per release; a history entry without `updated_at` is stored with `.distantPast` and never outranks a local pause; an episode finished after the pause moves «Смотреть» to the next one instead of resurrecting the pause |
 | Progress sync (queue) | **Since 2026-12-02 (ADR 0076):** `ProgressSyncQueue` actor + `ProgressHistorySync` in the Kit — latest value per episode wins, a 10 s window per episode, batches of 50, 40 writes/min, one request in flight, unsent items survive a relaunch, `403` stops the queue, `422` drops the item, `429` honours `Retry-After`, 20 s timeout, and history is merged with a 30 s tolerance that never lowers a local resume point |
@@ -843,6 +844,19 @@ the simulator — so both reported defects are closed against a real account, no
       write, a return to the tab or to the foreground revalidate in place — the old content stays until the new
       arrives — and a `RefreshLoop` with `AutoRefreshPolicy.Kind.library` covers time passing (180 s). Two
       appearances in a row cost no request at all (measured with the hidden `LibraryProbe`).
+- [x] **The skip pills count down, 2026-12-06 (ADR 0081).** The owner asked for the classic Liquid Glass look and a
+      timer on the pill itself: with autoskip on, one pill offers the skip with a 5 s ring and takes it at zero;
+      with autoskip off, two pills («Пропустить» with 10 s and «Смотреть») appear, and at zero — or on «Смотреть» —
+      both go and the picture stays. The ring freezes while paused, and leaving the segment takes the offer away
+      without marking it handled, so a seek back offers it again. The second control could come back because the
+      focus question was settled first: two `UIButton`s in `contentOverlayView` do take focus, Left/Right walk
+      between them and Select presses the focused one (`PlayerSkipUITests.testBothPillsTakeFocusAndSelectActsOnWatch`).
+      The 30 s lifetime is gone; the countdowns are 5 and 10 s, shortened under test by one argument whose
+      setting-off value is twice it.
+      **Also fixed:** three `PlayerEpisodeNavigationUITests` cases depended on the day's feed (the first poster
+      had to have an episode with neighbours) and were red on 2026-12-06; `openFeedAndPlay` now walks up to eight
+      cards of «Самое актуальное», checks the episode panel, and fails with a readable message when none fits.
+      Frames in `.build/skip-pills/`.
 - [x] **Episodes can be marked by hand, and a finished release keeps its card, 2026-12-06 (ADR 0080).** The owner
       asked for two things after `202612052233`: a release whose last episode is watched must stay in «Продолжить
       просмотр», and he wants to mark an episode himself. ▶❚❚ on the focused card in the panel now marks it watched

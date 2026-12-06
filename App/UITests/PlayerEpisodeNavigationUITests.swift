@@ -23,7 +23,7 @@ final class PlayerEpisodeNavigationUITests: XCTestCase {
         continueAfterFailure = false
         let app = launch([UITestLaunchArguments.resetSettings, UITestLaunchArguments.pickEpisodeWithNeighbors]
             + [UITestLaunchArguments.playerProbe])
-        openFeedAndPlay(in: app)
+        try openFeedAndPlay(in: app, needing: .neighbours)
 
         let player = element(identifier: "player.screen", in: app)
         let start = try requireProbe(in: app)
@@ -100,7 +100,7 @@ final class PlayerEpisodeNavigationUITests: XCTestCase {
             ]
                 + UITestLaunchArguments.startNearEnd(8)
         )
-        openFeedAndPlay(in: app)
+        try openFeedAndPlay(in: app, needing: .following)
 
         let start = try requireProbe(in: app)
         let player = element(identifier: "player.screen", in: app)
@@ -128,7 +128,7 @@ final class PlayerEpisodeNavigationUITests: XCTestCase {
             setSwitch(identifier: "settings.autoplay", on: false, in: app),
             "Could not turn autoplay off"
         )
-        openFeedAndPlay(in: app)
+        try openFeedAndPlay(in: app, needing: .following)
 
         let start = try requireProbe(in: app)
         XCTAssertTrue(
@@ -155,7 +155,7 @@ final class PlayerEpisodeNavigationUITests: XCTestCase {
             ]
                 + UITestLaunchArguments.startNearEnd(8)
         )
-        openFeedAndPlay(in: app)
+        try openFeedAndPlay(in: app, needing: .previous)
 
         let start = try requireProbe(in: app)
 
