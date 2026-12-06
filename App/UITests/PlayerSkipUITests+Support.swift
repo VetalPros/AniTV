@@ -132,6 +132,11 @@ extension PlayerSkipUITests {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
+    /// Whether AVKit's transport bar is on screen. Its elapsed-time readout only exists while the bar is open.
+    func transportBarIsUp(in app: XCUIApplication) -> Bool {
+        app.descendants(matching: .any)["AXElapsedTime"].firstMatch.exists
+    }
+
     func isFocused(identifier: String, in app: XCUIApplication) -> Bool {
         app.descendants(matching: .any)
             .matching(NSPredicate(format: "hasFocus == 1 AND identifier == %@", identifier))

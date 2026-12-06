@@ -1,15 +1,15 @@
 import AniLibertyKit
-import AVFoundation
+import AVKit
 import SwiftUI
 import UIKit
 
-/// Thin SwiftUI wrapper around the app's player layer.
+/// Thin SwiftUI wrapper around the system `AVPlayerViewController`.
 ///
-/// The player itself is the system `AVPlayerViewController` (`QualityPlayerViewController`), and it sits inside
-/// `PlayerHostViewController`, which draws the skip pills above it and owns the transport bar's first appearance.
 /// The transport UI, scrubbing, info panel and remote handling stay first-party; the app only supplies the
 /// player and its own entries — the quality menu and the previous/next episode controls — through the
-/// sanctioned `transportBarCustomMenuItems` hook.
+/// sanctioned `transportBarCustomMenuItems` hook. The player is the presented controller itself (not a child
+/// of a wrapper of ours): its view is the one on screen, so AVKit keeps the first responder work, the display
+/// criteria and the full-screen transitions it had before, and the skip pill lives in `contentOverlayView`.
 struct PlayerViewController: UIViewControllerRepresentable {
     let player: AVPlayer
     /// Whether the viewer wants the television to follow the video's frame rate («Настройки»).
@@ -27,46 +27,46 @@ struct PlayerViewController: UIViewControllerRepresentable {
     /// Switches to the neighbouring episode without leaving the player.
     let onPlayPrevious: () -> Void
     let onPlayNext: () -> Void
-    /// Position of the episode in the release, so the host knows when the player has moved on to another one.
+    /// Position of the episode in the release, so a new episode can start with the transport bar closed again.
     let episodeOrdinal: Int
     /// Hint to show, `nil` when it has to stay out of the way.
     let hint: PlayerModel.SkipHint?
-    /// Acts on the primary pill: seek past the segment, or hand over to the next episode.
+    /// Acts on the pill: seek past the segment, or hand over to the next episode.
     let onHintSkip: () -> Void
-    /// «Смотреть»: takes the offer away without skipping.
-    let onHintWatch: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
     }
 
-    func makeUIViewController(context: Context) -> PlayerHostViewController {
-        let controller = PlayerHostViewController()
-        let player = controller.player
+    func makeUIViewController(context: Context) -> QualityPlayerViewController {
+        let controller = QualityPlayerViewController()
         // The display criteria must have exactly one owner, and it is `DisplayMode`, not AVKit: AVKit
         // publishes the criteria of the asset it plays, but an AniLiberty playlist carries no FRAME-RATE, so
         // AVKit derives nothing and has never asked the television for anything. Our layer reads the video
         // track instead. Leaving AVKit's own matching on would mean two writers taking turns, and the screen
         // would switch twice — or flip back to its default mode the moment AVKit's empty answer landed.
-        player.appliesPreferredDisplayCriteriaAutomatically = false
-        player.matchesDisplayFrameRate = matchesDisplayFrameRate
-        player.player = self.player
-        player.view.backgroundColor = .black
+        controller.appliesPreferredDisplayCriteriaAutomatically = false
+        controller.matchesDisplayFrameRate = matchesDisplayFrameRate
+        controller.player = player
+        // The episode starts as just the picture: the bar is switched off before the controller is on screen,
+        // which is the only moment Apple's documentation is happy about, and the first press brings it back.
+        controller.showsPlaybackControls = false
+        controller.view.backgroundColor = .black
         controller.episodeOrdinal = episodeOrdinal
-        context.coordinator.updateOverlay(on: controller, from: self)
+        context.coordinator.installOverlay(on: controller, from: self)
         context.coordinator.updateMenu(on: controller, from: self)
         context.coordinator.updateInfoTabs(on: controller, from: self)
         return controller
     }
 
-    func updateUIViewController(_ controller: PlayerHostViewController, context: Context) {
-        if controller.player.player !== player {
-            controller.player.player = player
+    func updateUIViewController(_ controller: QualityPlayerViewController, context: Context) {
+        if controller.player !== player {
+            controller.player = player
         }
         // The setting is read once per playback session; handing it over on every update keeps the controller
         // — which owns the live criteria — in step when the representable is rebuilt around it.
-        controller.player.matchesDisplayFrameRate = matchesDisplayFrameRate
-        // A new episode starts the way the first one did: no transport bar until the viewer asks for it.
+        controller.matchesDisplayFrameRate = matchesDisplayFrameRate
+        // A new episode starts the way the first one did: the picture, and no transport bar over it.
         if controller.episodeOrdinal != episodeOrdinal {
             controller.episodeOrdinal = episodeOrdinal
             controller.hidePlaybackControlsForNewEpisode()
@@ -79,33 +79,115 @@ struct PlayerViewController: UIViewControllerRepresentable {
     /// Takes the display request back as the controller goes away, so the screen it returns to — «Главная» —
     /// is drawn in the mode the television's owner chose, not in the film's.
     static func dismantleUIViewController(
-        _ controller: PlayerHostViewController,
+        _ controller: QualityPlayerViewController,
         coordinator _: Coordinator
     ) {
-        controller.player.clearDisplayMode()
+        controller.clearDisplayMode()
     }
 
     @MainActor
     final class Coordinator {
+        /// The skip pill, built in UIKit inside the player's content overlay.
+        private var overlay: SkipHintOverlayView?
+        /// Title the pill on screen was built with, so a new offer rebuilds it and a countdown tick does not.
+        private var appliedTitle: String?
+        /// Countdown length the pill was built with; `nil` for an offer that does not count down.
+        private var appliedTotal: TimeInterval?
+        /// Trailing inset of the hint.
+        private static let overlayInset: CGFloat = 120
         /// Credits the info tab was last built from, so the strip is left alone while an episode changes.
         private var appliedStaffSignature: String?
 
         /// The staff tab, kept alive between rebuilds of the bar.
         private var staffTab: UIViewController?
+        /// How far the hint sits above the bottom edge.
+        ///
+        /// The transport bar is drawn over the bottom ~200 pt of the screen (scrubber, elapsed time, the
+        /// quality and audio chips), so the hint lives above that band instead of hiding whenever the bar is
+        /// open: there is no public callback for the bar, and hiding on focus made the control disappear while
+        /// the viewer was moving to it.
+        private static let overlayBottomInset: CGFloat = 300
 
-        /// Hands the host the offer the model wants, in the terms the pills are drawn from.
-        func updateOverlay(on controller: PlayerHostViewController, from representable: PlayerViewController) {
-            let offer = representable.hint.map { hint in
-                PlayerHostViewController.SkipOffer(
-                    title: Self.title(for: hint.action),
-                    watchTitle: String(localized: "player.skip.watch"),
-                    offersWatch: hint.offersWatch,
-                    watchLeads: hint.watchLeads,
-                    remaining: hint.remaining,
-                    total: hint.total
-                )
+        /// Puts the pill on screen for the first time, if the model already wants one.
+        func installOverlay(on controller: QualityPlayerViewController, from representable: PlayerViewController) {
+            updateOverlay(on: controller, from: representable)
+        }
+
+        /// Shows, updates or removes the pill, as the model and the display-mode switch allow.
+        ///
+        /// A display mode switch blacks the picture out for a moment, and a hint hanging on a black frame is
+        /// exactly what the viewer should not see: the pill goes away for the switch and comes back — with its
+        /// focus — once the picture does.
+        func updateOverlay(on controller: QualityPlayerViewController, from representable: PlayerViewController) {
+            controller.hintIsWanted = representable.hint != nil
+            guard let hint = representable.hint else {
+                removeOverlay(from: controller)
+                return
             }
-            controller.apply(offer: offer, onSkip: representable.onHintSkip, onWatch: representable.onHintWatch)
+            let title = Self.title(for: hint.action)
+            let countdown = hint.remaining.flatMap { remaining in
+                hint.total.map { (remaining: remaining, total: $0) }
+            }
+            if let overlay, title == appliedTitle, hint.total == appliedTotal {
+                // Only the ring moved: changing the image keeps the pill's size and its pressed state.
+                if let countdown {
+                    overlay.updateCountdown(remaining: countdown.remaining, total: countdown.total)
+                }
+                controller.syncOverlayVisibility()
+                return
+            }
+            overlay?.removeFromSuperview()
+            let overlay = SkipHintOverlayView()
+            // Configured whole, before it is in a hierarchy: its first frame is the capsule, never the default
+            // 60×24 pt button body.
+            overlay.configure(title: title, countdown: countdown)
+            overlay.onSkip = representable.onHintSkip
+            overlay.isHidden = true
+            self.overlay = overlay
+            appliedTitle = title
+            appliedTotal = hint.total
+            install(overlay, on: controller)
+            controller.syncOverlayVisibility()
+            // A new offer is a new focus item: the engine has to be sent to it rather than left on the view
+            // that was just taken away.
+            controller.requestOverlayFocus()
+        }
+
+        /// Adds the pill to the player's content overlay at its final size, in one layout pass.
+        ///
+        /// The view is configured before it is added and the layout is forced before the next frame is drawn,
+        /// so the first frame of an offer is the capsule the viewer should see.
+        private func install(_ overlay: SkipHintOverlayView, on controller: QualityPlayerViewController) {
+            guard let contentOverlay = controller.contentOverlayView else { return }
+            overlay.translatesAutoresizingMaskIntoConstraints = false
+            contentOverlay.addSubview(overlay)
+            NSLayoutConstraint.activate([
+                overlay.trailingAnchor.constraint(
+                    equalTo: contentOverlay.trailingAnchor,
+                    constant: -Self.overlayInset
+                ),
+                overlay.bottomAnchor.constraint(
+                    equalTo: contentOverlay.bottomAnchor,
+                    constant: -Self.overlayBottomInset
+                ),
+                overlay.leadingAnchor.constraint(
+                    greaterThanOrEqualTo: contentOverlay.leadingAnchor,
+                    constant: Self.overlayInset
+                ),
+            ])
+            // One pass: constraints resolved, the glass background laid out at its final size, nothing animated.
+            UIView.performWithoutAnimation {
+                contentOverlay.layoutIfNeeded()
+            }
+            controller.overlayView = overlay
+        }
+
+        /// Takes the pill away and forgets what it was built with, so the next offer gets a fresh view.
+        private func removeOverlay(from controller: QualityPlayerViewController) {
+            controller.clearOverlay()
+            overlay = nil
+            appliedTitle = nil
+            appliedTotal = nil
         }
 
         private static func title(for action: PlayerModel.SkipAction) -> String {
@@ -123,18 +205,18 @@ struct PlayerViewController: UIViewControllerRepresentable {
         /// The tab strip is built by the system from `customInfoViewControllers`; AVKit takes the tab's title
         /// from the controller and aligns every tab by the tallest one. The controller is rebuilt only when the
         /// credits change, so walking through episodes does not disturb the strip under the viewer.
-        func updateInfoTabs(on controller: PlayerHostViewController, from representable: PlayerViewController) {
+        func updateInfoTabs(on controller: QualityPlayerViewController, from representable: PlayerViewController) {
             let signature = representable.staff.map(\.id).joined(separator: ",")
             guard signature != appliedStaffSignature else { return }
             appliedStaffSignature = signature
             staffTab = PlayerStaffInfo.controller(for: representable.staff)
-            controller.player.customInfoViewControllers = staffTab.map { [$0] } ?? []
+            controller.customInfoViewControllers = staffTab.map { [$0] } ?? []
         }
 
-        func updateMenu(on controller: PlayerHostViewController, from representable: PlayerViewController) {
-            controller.player.menuProvider = { Self.payload(from: representable) }
-            controller.player.infoTabsProvider = { [weak self] in self?.staffTab.map { [$0] } ?? [] }
-            controller.player.applyMenuItems()
+        func updateMenu(on controller: QualityPlayerViewController, from representable: PlayerViewController) {
+            controller.menuProvider = { Self.payload(from: representable) }
+            controller.infoTabsProvider = { [weak self] in self?.staffTab.map { [$0] } ?? [] }
+            controller.applyMenuItems()
         }
 
         /// One `UIMenu` with an action per stream, flanked by one `UIAction` per neighbouring episode.

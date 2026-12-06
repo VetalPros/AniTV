@@ -3107,3 +3107,40 @@ closes the bar again.
 - **Not verified:** the television — whether Right now moves between the pills there is the owner's to confirm; also Reduce Motion,
   the English locale and the glass look on the device. The «rectangle» did not reproduce in the simulator at all; the 60×24 → 263×52
   log is the only trace of it here.
+
+
+---
+
+## 0083 — The host is gone: one pill, and the player's own presses back (2026-12-06)
+
+**Context.** Build `202612061415` carried ADR 0082 — the pills above the player in `PlayerHostViewController` — to the owner's
+television. Two things that had worked stopped: **AFR no longer matched the screen** and **play/pause did nothing until the player
+interface had been summoned once**. The host had taken the place of `QualityPlayerViewController` as the presented controller and as
+the owner of presses, and the display-mode layer stayed attached to the controller that was no longer on screen. The second pill the
+host was built for turned out to be worth nothing: the owner asked for it to be removed rather than fixed again.
+
+**Decision.** The host controller is deleted and the player is presented directly again; the pills are back in
+`contentOverlayView`. There is **one** control: «Пропустить опенинг/эндинг», a `prominentGlass` pill with the countdown ring as its
+leading image — 5 s then skip with autoskip on, 10 s then the pill leaves without skipping with it off, and no «Смотреть» at all,
+because watching the opening is simply doing nothing. The closed transport bar stays, implemented inside the player subclass:
+`showsPlaybackControls = false` before the controller is on screen, Select or an arrow reveals it once per episode and is then handed
+to AVKit's own handling, play/pause with the bar closed toggles the picture instead of revealing the bar (AVKit answers play/pause
+only from its bar — measured, `Player pressesBegan type=6 barHidden=true`), and a switch to another episode closes the bar again.
+Nothing is forwarded to `AVPlayer`/AVKit by hand: that recursion crashed the app in 406f46f.
+
+The pill is the controller's `preferredFocusEnvironments` only while the bar has not been opened in this episode. Answering "the
+pill" after the bar exists made the bar's own controls unreachable — `PlayerEpisodeNavigationUITests` failed with «The remote never
+reached the next-episode control» on exactly that — so the flag clears on the first reveal and on every episode change.
+
+**Consequences.**
+
+- With the bar closed and no pill on screen, an arrow does not open the bar in the simulator: AVKit takes the direction itself and
+  does not pass it up. Select always opens it, and with the pill up the arrows work. Unverified on the television.
+- A pill that appears after the bar was opened in the same episode does not take focus; the countdown still skips, a manual press
+  would need the viewer to reach the pill. Accepted for now.
+- The second control is gone on the owner's decision; the "watch the opening" answer is the 10 s countdown running out.
+- Verified: 237 Kit tests, build, `swiftformat` 0/267, `swiftlint --strict` clean; `PlayerSkipUITests` 5 passed + 2 skips from the
+  day's feed, `PlayerTransportBarUITests` 2, `PlayerSkipPillAppearanceUITests` 1, `PlayerEpisodeNavigationUITests` 5, all green in the
+  lead's own run. `DisplayMode` logged «Asked for 29.97 Hz» both before and after the rollback in the simulator, so the AFR
+  regression is not reproducible there — the hardware is the only proof, and the owner has it.
+- **Not verified:** AFR, play/pause and the bar on the television; Reduce Motion; the English locale.

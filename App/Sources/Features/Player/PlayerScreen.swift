@@ -61,8 +61,7 @@ struct PlayerScreen: View {
             onPlayNext: model.playNext,
             episodeOrdinal: model.request.episode.ordinal,
             hint: model.hint,
-            onHintSkip: model.performHintAction,
-            onHintWatch: model.dismissHint
+            onHintSkip: model.performHintAction
         )
         .ignoresSafeArea()
     }

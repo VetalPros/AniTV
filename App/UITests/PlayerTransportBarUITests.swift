@@ -60,10 +60,17 @@ final class PlayerTransportBarUITests: XCTestCase {
         openFeedAndPlay(in: app)
 
         XCTAssertFalse(transportBarIsUp(in: app), "The player opened with its bar on screen")
-        XCUIRemote.shared.press(.down)
+        // Let the controller become first responder before the press: a press sent in the first moments after the
+        // cover appears reaches the presenting view instead and is lost (observed 2026-12-06).
+        Thread.sleep(forTimeInterval: 1.5)
+        // Select, not a direction. Measured on the simulator: while nothing of ours is focused, AVKit's focus
+        // container answers direction presses itself and does not pass them up, so Down does not open the bar
+        // (with a skip pill on screen it does, because the pill passes the press up — the episode-navigation
+        // suite covers that path). Select always reaches the controller, which is what the view builds on.
+        XCUIRemote.shared.press(.select)
         XCTAssertTrue(
             UITestWait.until(8) { self.transportBarIsUp(in: app) },
-            "A direction press did not bring the bar back"
+            "The first press of the remote did not bring the bar back"
         )
         attach(app, named: "bar-4-own-entries")
         // The quality chip draws the running quality as an image, so its accessibility label is the menu's

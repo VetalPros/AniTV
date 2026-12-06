@@ -156,15 +156,13 @@ not been released yet, so everything below is still subject to change.
 
 ### Changed
 
-- The skip pills moved out of the system player's own focus and into a layer of the app's above it, so the remote reaches both:
-  with «Пропускать опенинги» / «Пропускать эндинги» on, «Смотреть» comes first and holds focus and «Пропустить» with its ring is
-  one press away; with the setting off it is the other way round. The pill is a finished capsule from its first frame, and the
-  transport bar stays closed when an episode starts — including the next one — and opens on the first press (ADR 0082).
-- The skip pills count down: with «Пропускать опенинги» / «Пропускать эндинги» on, the opening or the credits are
-  no longer skipped silently — a Liquid Glass pill offers «Пропустить опенинг» with a five-second ring and skips
-  when it runs out. With the setting off two pills appear, «Пропустить» (ten seconds) and «Смотреть», which
-  takes both away and keeps the picture: the countdown does the same when it expires. The ring freezes while the
-  picture is paused and resets when the playhead leaves the segment (ADR 0081).
+- The transport bar stays closed when an episode starts — including the next one — and opens on the first press of the remote;
+  play/pause with the bar closed still pauses the picture (ADR 0082, ADR 0083).
+- The skip offer counts down: with «Пропускать опенинги» / «Пропускать эндинги» on, the opening or the credits are
+  no longer skipped silently — a Liquid Glass pill offers «Пропустить опенинг» with a five-second ring and skips when it
+  runs out. With the setting off the same pill counts ten seconds and then leaves without skipping, so watching the
+  opening needs no press at all. The pill is a finished capsule from its first frame; the ring freezes while the picture
+  is paused and resets when the playhead leaves the segment (ADR 0081, ADR 0083).
 - CI "Show the toolchain" step now queries `xcrun --sdk appletvos`, the real SDK name; `tvos` does not
   exist and the old command failed with `SDK "tvos" cannot be located`.
 - CI and `CONTRIBUTING.md` build against `generic/platform=tvOS Simulator` instead of a named simulator,

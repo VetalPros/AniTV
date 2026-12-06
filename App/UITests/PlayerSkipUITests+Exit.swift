@@ -1,8 +1,7 @@
 import XCTest
 
-/// The pills live in the app's own layer above the player, so the remote's press reaches them first — including
-/// Menu, which no longer passes through AVKit's control container. This suite is the guard on that: with a pill
-/// focused, Menu must still leave the player the way it always did.
+/// The pill lives in the player's own content overlay, and Menu must still leave the player the way it always
+/// did while the pill holds focus. This suite is the guard on that.
 @MainActor
 extension PlayerSkipUITests {
     func testMenuLeavesThePlayerWhileAPillHoldsFocus() throws {
@@ -29,8 +28,7 @@ extension PlayerSkipUITests {
             "Menu did not leave the player while a pill held focus"
         )
         attach(app, named: "player-menu-left-from-pill")
-
-        // Back to the feed, the way every other suite leaves a release.
-        leaveToFeed(in: app)
+        // No walk back to the feed here: the test has proved what it set out to prove, and the next test
+        // relaunches the app anyway.
     }
 }

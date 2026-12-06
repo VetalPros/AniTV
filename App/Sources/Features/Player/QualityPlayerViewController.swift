@@ -29,12 +29,27 @@ final class QualityPlayerViewController: AVPlayerViewController {
     /// exists is dropped: this provider is therefore re-asked on the same ticks as the menu.
     var infoTabsProvider: (() -> [UIViewController])?
 
-    /// Told when something changed that decides whether the app's own layer may be on screen.
+    /// The skip hint, used to tell "our controls have focus" from "the player's own controls have it".
+    weak var overlayView: SkipHintOverlayView?
+
+    /// Whether the hint is currently shown.
+    var overlayIsVisible = false
+
+    /// Whether the model wants the hint on screen right now. What is actually drawn is decided by
+    /// ``syncOverlayVisibility()``, which also has to keep the hint off a black picture.
+    var hintIsWanted = false
+
+    /// Position of the episode on screen, so a switch can close the transport bar again.
+    var episodeOrdinal = 0
+
+    /// Whether the viewer opened the transport bar in this episode.
     ///
-    /// The pills live above the player, in ``PlayerHostViewController``; this controller owns the two facts
-    /// that decide their visibility — what the model wants, and whether the picture is out for a display mode
-    /// switch — and says so instead of drawing anything itself.
-    var onOverlayConditionsChanged: (() -> Void)?
+    /// While it is closed the pill is what the remote should reach, so the controller prefers it. Once the bar
+    /// has been opened the system UI is what focus has to move through, and the controller stops pointing the
+    /// engine at the overlay: an environment that always answers "the pill" made the bar's own controls
+    /// unreachable (measured 2026-12-06: Right walked back to the pill instead of the bar). A new episode
+    /// resets it, so its opening offers the pill again.
+    var transportBarWasRevealed = false
 
     // MARK: Display mode
 
@@ -50,12 +65,7 @@ final class QualityPlayerViewController: AVPlayerViewController {
     }
 
     /// Whether the television is in the middle of a display mode switch, when the picture is black.
-    private(set) var isDisplayModeSwitching = false {
-        didSet {
-            guard oldValue != isDisplayModeSwitching else { return }
-            onOverlayConditionsChanged?()
-        }
-    }
+    private(set) var isDisplayModeSwitching = false
 
     /// Asks the window for the frame rate of the item in the player.
     private lazy var displayMode = DisplayMode { [weak self] in
@@ -103,30 +113,28 @@ final class QualityPlayerViewController: AVPlayerViewController {
         }
     }
 
-    /// Records what the remote does that reaches the player itself.
+    /// Preferred focus: the pill while it is on screen and the viewer has not opened the transport bar yet.
     ///
-    /// A directional press that the focus engine uses never arrives here; one that arrives here is AVKit's to
-    /// act on, which on tvOS means seeking ±10 s while the transport bar is closed. The owner's report — focus
-    /// reaches the left pill, Right scrubs — is exactly the difference between these two log lines.
-    private static let focusLogger = Logger(subsystem: "tv.anitv.client", category: "PlayerFocus")
-
-    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        for press in presses {
-            Self.focusLogger
-                .info("Player pressesBegan type=\(press.type.rawValue, privacy: .public)")
+    /// The owner's report that Right only scrubbed was a pill that never held focus, so the pill is the
+    /// controller's answer while the bar is closed. Once the bar has been opened it belongs to the system UI,
+    /// and an answer that keeps pointing at the pill makes the bar's own controls unreachable; from that moment
+    /// the controller hands focus back to AVKit. A new episode clears the flag, so its opening offers the pill
+    /// again.
+    override var preferredFocusEnvironments: [UIFocusEnvironment] {
+        if overlayIsVisible, !transportBarWasRevealed, let overlayView {
+            return [overlayView]
         }
-        super.pressesBegan(presses, with: event)
+        return super.preferredFocusEnvironments
     }
 
-    override func didUpdateFocus(
-        in context: UIFocusUpdateContext,
-        with coordinator: UIFocusAnimationCoordinator
-    ) {
-        super.didUpdateFocus(in: context, with: coordinator)
-        Self.focusLogger
-            .info(
-                "Player didUpdateFocus next=\(String(describing: context.nextFocusedView), privacy: .public) previous=\(String(describing: context.previouslyFocusedView), privacy: .public)"
-            )
+    /// Routes a focus request to the hint.
+    ///
+    /// This happens once per appearance of the hint. The controller does **not** keep the overlay as its
+    /// preferred focus environment: doing that traps focus inside the hint, the transport bar never opens and
+    /// the focus engine has nothing to report.
+    func requestOverlayFocus() {
+        setNeedsFocusUpdate()
+        updateFocusIfNeeded()
     }
 
     private var appliedSignature: String?
@@ -140,6 +148,9 @@ final class QualityPlayerViewController: AVPlayerViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         displayMode.setMatchesFrameRate(matchesDisplayFrameRate)
+        // The episode opens on the picture alone. This is the last moment before the controller is on screen,
+        // which is the state Apple's documentation asks for; `pressesBegan` turns it back on at the first press.
+        showsPlaybackControls = false
         // Read once, at the start: AVKit's automatic matching is switched off by the wrapper before the
         // player is shown, and if anything ever turns it back on the log says so before the criteria fight.
         Self.displayLogger.info(
@@ -320,6 +331,28 @@ final class QualityPlayerViewController: AVPlayerViewController {
         displayMode.clear(reason: "player taken off the screen")
     }
 
+    /// Shows the hint when the model wants it, and hides it otherwise.
+    ///
+    /// A display mode switch blacks the picture out for a moment, and a hint hanging on a black frame is
+    /// exactly what the viewer should not see: the hint goes away for the switch and comes back — with its
+    /// focus — once the picture does.
+    func syncOverlayVisibility() {
+        guard let overlay = overlayView else { return }
+        let visible = hintIsWanted && !isDisplayModeSwitching
+        overlay.isHidden = !visible
+        guard visible != overlayIsVisible else { return }
+        overlayIsVisible = visible
+        Self.logger
+            .info(
+                "Skip pills visible=\(visible, privacy: .public) wanted=\(self.hintIsWanted, privacy: .public) modeSwitch=\(self.isDisplayModeSwitching, privacy: .public)"
+            )
+        // Ask for focus once, then leave the focus engine alone: keeping the overlay as the preferred
+        // environment would trap focus inside it and the transport bar could never open.
+        if visible {
+            requestOverlayFocus()
+        }
+    }
+
     /// Listens for the television actually changing mode.
     ///
     /// These notifications come from `AVDisplayManager` and describe the screen, not this app: they fire for a
@@ -346,6 +379,7 @@ final class QualityPlayerViewController: AVPlayerViewController {
         guard began != isDisplayModeSwitching else { return }
         Self.logger.info("Display mode switch began=\(began, privacy: .public)")
         isDisplayModeSwitching = began
+        syncOverlayVisibility()
         if began {
             // The hint may have been the focused item: hiding it has to hand focus on rather than leave it
             // sitting on an invisible view.

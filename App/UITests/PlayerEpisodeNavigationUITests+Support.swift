@@ -93,13 +93,21 @@ extension PlayerEpisodeNavigationUITests {
 
     /// Opens the transport bar when it is hidden.
     ///
-    /// A direction, not Select: while a skip pill holds focus Select presses the pill (the episode that starts
-    /// inside its ending offers one straight away), and the bar would stay closed. A direction the pill row
-    /// cannot use falls through to the player, which opens the bar on the first press of the remote.
+    /// A direction first: while a skip pill holds focus Select presses the pill (the episode that starts inside
+    /// its ending offers one straight away), and a direction the pill row cannot use falls through to the
+    /// player. With nothing of ours focused AVKit answers direction presses itself without passing them up
+    /// (measured on the simulator 2026-12-06), so Select follows as the fallback — it is only pressed when the
+    /// offer is over, which is the one case where it cannot skip anything.
     func revealTransportBar(in app: XCUIApplication) {
         guard !transportBarIsUp(in: app) else { return }
-        XCUIRemote.shared.press(.down)
-        _ = UITestWait.until(8) { transportBarIsUp(in: app) }
+        let offerIsUp = element(identifier: "player.skipButton", in: app).exists
+        let sequence: [XCUIRemote.Button] = offerIsUp ? [.down, .up] : [.down, .up, .select]
+        for button in sequence {
+            XCUIRemote.shared.press(button)
+            if UITestWait.until(4) { transportBarIsUp(in: app) } {
+                return
+            }
+        }
     }
 
     /// Walks the transport bar until `element` holds focus.

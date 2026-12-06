@@ -2,20 +2,20 @@ import AniLibertyKit
 import os
 import UIKit
 
-/// The skip pills: always the same row of two system glass buttons, in the order the offer asks for.
+/// The skip pill: one system `prominentGlass` button whose leading image is the countdown ring.
 ///
-/// Deliberately not SwiftUI: a `UIHostingController` never gave the focus engine a real focus item, so a
-/// control in it could not be reached with the remote. `UIButton`s are ordinary focus items: Left/Right walks
-/// between the two pills and Select presses the focused one.
+/// Deliberately not SwiftUI: a `UIHostingController` inside the content overlay never gave the focus engine a
+/// real focus item, so a control in it could not be reached with the remote. A `UIButton` is an ordinary focus
+/// item: it takes focus when the offer appears and Select presses it.
 ///
-/// The primary pill is one system `prominentGlass` button whose leading image is the countdown ring, so the
-/// ring is laid out and tinted by the system exactly like the title — including the label colour it resolves
-/// for the backdrop and the focus platter. The second pill is a plain `glass` button. Neither carries a colour
-/// or a gradient of its own.
+/// There is one control only (the owner's decision of 2026-12-06): «Пропустить опенинг/эндинг» with its ring, or
+/// «Следующая серия» when the credits ran out. The pill is the whole offer — no second «Смотреть» button and no
+/// separate cancel action. The ring is laid out and tinted by the system exactly like the title, including the
+/// label colour it resolves for the backdrop and the focus platter; the pill carries no colour of its own.
 ///
-/// The view is built **complete** — order, both titles, the ring — before it is put on screen: a button that
+/// The view is built **complete** — title, ring, insets and glass — before it is put on screen: a button that
 /// appears before its configuration has a 60×24 pt body, and a 24 pt tall glass rectangle is a small rounded
-/// rectangle, not a capsule. The owner saw exactly that for the first second of every offer.
+/// rectangle, not a capsule.
 final class SkipHintOverlayView: UIView {
     /// Numbers of the pill, matching the rest of the player hint: 21 pt semibold, 10 pt vertical insets.
     private enum Metrics {
@@ -23,26 +23,17 @@ final class SkipHintOverlayView: UIView {
         static let verticalInset: CGFloat = 10
         static let leadingInset: CGFloat = 8
         static let trailingInset: CGFloat = 8
-        /// Diameter of the countdown ring inside the primary pill.
+        /// Diameter of the countdown ring inside the pill.
         static let ringSize: CGFloat = 32
         static let ringStroke: CGFloat = 3
         static let digitSize: CGFloat = 14
         /// Air between the ring and the title.
         static let ringGap: CGFloat = 8
-        /// Space between the two pills.
-        static let spacing: CGFloat = 16
     }
 
-    private let stack = UIStackView()
     let skipButton = SkipPillButton(name: "skip")
-    let watchButton = SkipPillButton(name: "watch")
 
     var onSkip: (() -> Void)?
-    var onWatch: (() -> Void)?
-
-    /// The pill on the left. It is where focus lands when the offer appears, and it is the only pill there is
-    /// when the offer has no «Смотреть».
-    private(set) var leadingButton: SkipPillButton?
 
     /// Whole second last drawn inside the ring; the image is redrawn only when it changes.
     private var drawnSecond: Int?
@@ -57,43 +48,28 @@ final class SkipHintOverlayView: UIView {
         fatalError("init(coder:) is not used")
     }
 
-    /// Focus starts on the leading pill and stays inside the row: the offer is the only thing the viewer is
-    /// being asked about, and a directional press that cannot move within it belongs to the player.
+    /// The offer is the only thing the viewer is being asked about, so focus stays on the pill.
     override var preferredFocusEnvironments: [UIFocusEnvironment] {
-        leadingButton.map { [$0] } ?? []
+        [skipButton]
     }
 
-    /// Applies the whole offer in one step.
+    /// Applies the whole offer in one step: title, ring and insets in one configuration assignment, so the
+    /// button never draws a body without them.
     ///
     /// - Parameters:
-    ///   - title: Text of the skip pill («Пропустить опенинг», «Следующая серия»).
-    ///   - watchTitle: Text of the second pill.
-    ///   - offersWatch: Whether «Смотреть» is part of the offer.
-    ///   - watchLeads: Whether «Смотреть» is the pill on the left, which is also the one that takes focus.
+    ///   - title: Text of the pill («Пропустить опенинг», «Следующая серия»).
     ///   - countdown: Seconds left and total, `nil` when the offer does not count down.
-    func configure(
-        title: String,
-        watchTitle: String,
-        offersWatch: Bool,
-        watchLeads: Bool,
-        countdown: (remaining: TimeInterval, total: TimeInterval)?
-    ) {
-        let order: [SkipPillButton] = offersWatch && watchLeads
-            ? [watchButton, skipButton]
-            : [skipButton, watchButton]
-        arrange(order: order, offersWatch: offersWatch)
-        leadingButton = order[0]
-
+    func configure(title: String, countdown: (remaining: TimeInterval, total: TimeInterval)?) {
         let second = countdown.map { max(0, Int($0.remaining.rounded(.up))) }
         drawnSecond = second
-        var ring: UIImage?
-        if let countdown, let second {
-            ring = Self.ringImage(remaining: countdown.remaining, of: countdown.total, second: second)
+        let ring = countdown.map { value in
+            let second = max(0, Int(value.remaining.rounded(.up)))
+            return Self.ringImage(remaining: value.remaining, of: value.total, second: second)
         }
-        skipButton.configuration = pill(style: .prominent, title: title, ring: ring)
-        watchButton.configuration = pill(style: .plain, title: watchTitle, ring: nil)
+        skipButton.configuration = Self.pill(title: title, ring: ring)
         skipButton.accessibilityLabel = title
-        watchButton.accessibilityLabel = watchTitle
+        // The number inside the ring is the one fact a UI test (and VoiceOver) can read from the pill without
+        // guessing at pixels.
         skipButton.accessibilityValue = second.map(String.init)
     }
 
@@ -103,22 +79,12 @@ final class SkipHintOverlayView: UIView {
         guard second != drawnSecond else { return }
         drawnSecond = second
         skipButton.configuration?.image = Self.ringImage(remaining: remaining, of: total, second: second)
-        // The number inside the ring is the one fact a UI test (and VoiceOver) can read from the pill without
-        // guessing at pixels.
         skipButton.accessibilityValue = "\(second)"
     }
 
-    /// One pill, configured from scratch: style, title, insets and the ring all in the same assignment, so the
-    /// button never draws a body without them.
-    private func pill(
-        style: PillStyle,
-        title: String,
-        ring: UIImage?
-    ) -> UIButton.Configuration {
-        var configuration: UIButton.Configuration = switch style {
-        case .prominent: .prominentGlass()
-        case .plain: .glass()
-        }
+    /// One pill, configured from scratch: style, title, insets and the ring in the same assignment.
+    private static func pill(title: String, ring: UIImage?) -> UIButton.Configuration {
+        var configuration: UIButton.Configuration = .prominentGlass()
         var attributes = AttributeContainer()
         attributes.font = UIFont.systemFont(ofSize: Metrics.titleSize, weight: .semibold)
         configuration.attributedTitle = AttributedString(title, attributes: attributes)
@@ -132,22 +98,6 @@ final class SkipHintOverlayView: UIView {
         configuration.imagePadding = ring == nil ? 0 : Metrics.ringGap
         configuration.image = ring
         return configuration
-    }
-
-    private enum PillStyle {
-        case prominent
-        case plain
-    }
-
-    /// Puts the pills in reading order, which is also the order the focus engine walks.
-    private func arrange(order: [SkipPillButton], offersWatch: Bool) {
-        for (index, button) in order.enumerated() {
-            if button.superview !== stack {
-                stack.addArrangedSubview(button)
-            }
-            stack.insertArrangedSubview(button, at: index)
-        }
-        watchButton.isHidden = !offersWatch
     }
 
     /// Redraws the ring as a template image: one shape, one colour source, whatever the backdrop.
@@ -192,44 +142,30 @@ final class SkipHintOverlayView: UIView {
     }
 
     private func setUp() {
-        stack.axis = .horizontal
-        stack.alignment = .center
-        stack.spacing = Metrics.spacing
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-
+        skipButton.translatesAutoresizingMaskIntoConstraints = false
+        skipButton.configuration = .prominentGlass()
         skipButton.accessibilityIdentifier = "player.skipButton"
-        watchButton.accessibilityIdentifier = "player.watchButton"
         skipButton.addTarget(self, action: #selector(skipTapped), for: .primaryActionTriggered)
-        watchButton.addTarget(self, action: #selector(watchTapped), for: .primaryActionTriggered)
-
-        stack.addArrangedSubview(skipButton)
-        stack.addArrangedSubview(watchButton)
-        leadingButton = skipButton
+        addSubview(skipButton)
 
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: topAnchor),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            skipButton.topAnchor.constraint(equalTo: topAnchor),
+            skipButton.bottomAnchor.constraint(equalTo: bottomAnchor),
+            skipButton.leadingAnchor.constraint(equalTo: leadingAnchor),
+            skipButton.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
     }
 
     @objc private func skipTapped() {
         onSkip?()
     }
-
-    @objc private func watchTapped() {
-        onWatch?()
-    }
 }
 
 /// A pill that says, in the log, what the remote and the focus engine did to it.
 ///
-/// The owner reported that focus enters the overlay and Select works, but Right never reaches the second pill
-/// on the television. That is a routing question, not a layout one, and only the log can answer it: the press
-/// either reaches this button (the focus engine kept it), or it is answered by the player. Two lines in
-/// Console, filtered by category `PlayerFocus`, say which.
+/// Only the log can answer whether a press reaches the pill or is answered by the player: two lines in Console,
+/// filtered by category `PlayerFocus`, say which. Kept after the single-pill change because the collapsed
+/// transport bar depends on the same chain.
 final class SkipPillButton: UIButton {
     private static let logger = Logger(subsystem: "tv.anitv.client", category: "PlayerFocus")
 
