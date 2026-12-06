@@ -65,23 +65,40 @@ extension PlayerModel {
             let seconds = time.seconds
             guard seconds.isFinite else { return }
             Task { @MainActor in
+                self?.notePlayhead(seconds)
                 self?.updateSkip(for: seconds)
                 self?.saveProgressIfDue(at: seconds)
             }
         }
     }
 
+    /// Says in the log when the playhead is somewhere the ordinary polling cannot have put it.
+    ///
+    /// One poll covers half a second, so a bigger step is a seek — the remote's ±10 s, a pressed pill, or the
+    /// resume seek. Logged because "the press scrubbed instead of moving focus" is a seek, and only the log can
+    /// tell it from the playhead simply running on.
+    private func notePlayhead(_ seconds: Double) {
+        defer { lastObservedPlayhead = seconds }
+        guard let previous = lastObservedPlayhead, abs(seconds - previous) > 2.5 else { return }
+        Self.logger
+            .info(
+                "Playhead jumped from \(previous, privacy: .public)s to \(seconds, privacy: .public)s"
+            )
+    }
+
     /// Applies the behaviour table to whatever segment the playhead is inside.
     ///
     /// The table lives here, once:
     ///
-    /// | segment | setting | pill(s)                  | countdown | at zero              |
-    /// | ------- | ------- | ------------------------ | --------- | -------------------- |
-    /// | opening | on      | «Пропустить»             | 5 s       | skip                 |
-    /// | opening | off     | «Пропустить» + «Смотреть» | 10 s      | both go, no skip     |
-    /// | ending  | on      | «Пропустить»             | 5 s       | skip, then autoplay or the next-episode offer |
-    /// | ending  | off     | «Пропустить» + «Смотреть» | 10 s      | both go, no skip     |
+    /// | segment | setting | left, focused     | right             | countdown | at zero        |
+    /// | ------- | ------- | ----------------- | ----------------- | --------- | -------------- |
+    /// | opening | on      | «Смотреть»        | «Пропустить»+ring | 5 s       | skip           |
+    /// | opening | off     | «Пропустить»+ring | «Смотреть»        | 10 s      | both go        |
+    /// | ending  | on      | «Смотреть»        | «Пропустить»+ring | 5 s       | skip, then on  |
+    /// | ending  | off     | «Пропустить»+ring | «Смотреть»        | 10 s      | both go        |
     ///
+    /// "Skip, then on": after the ending is skipped, autoplay starts the next episode, or — with autoplay off —
+    /// the single «Следующая серия» pill is offered.
     /// A pill belongs to the segment that raised it: leaving the segment — by a seek or by playing out of it —
     /// takes the pill and its countdown away, and coming back offers the segment again from the start. A
     /// segment that was already handled (pressed, watched, or counted out) is never offered again.
@@ -104,7 +121,14 @@ extension PlayerModel {
         }
         let length = skipsByItself ? autoSkipCountdownLength : manualSkipCountdownLength
         show(
-            SkipHint(action: .skip(skip), offersWatch: !skipsByItself, total: length, remaining: length),
+            SkipHint(
+                action: .skip(skip),
+                offersWatch: true,
+                watchLeads: skipsByItself,
+                skipsAtZero: skipsByItself,
+                total: length,
+                remaining: length
+            ),
             for: skip
         )
         Self.logger
@@ -156,7 +180,7 @@ extension PlayerModel {
         handledSegmentKey = hintSegment.map(Self.key(for:))
         // With the setting off the countdown is an offer, not a decision: it runs out, both pills go, and the
         // picture stays exactly where it is.
-        guard !hint.offersWatch else {
+        guard hint.skipsAtZero else {
             hideHint()
             Self.logger.info("Countdown finished; the offer went away without skipping")
             return
@@ -170,7 +194,17 @@ extension PlayerModel {
             // by that end event, so an offer would only compete with it; with autoplay off the credits stop
             // the picture, and what the viewer wants next is the following episode.
             if case .ending = skip.kind, request.nextEpisode != nil, !settings.autoplaysNextEpisode {
-                show(SkipHint(action: .nextEpisode, offersWatch: false, total: nil, remaining: nil), for: nil)
+                show(
+                    SkipHint(
+                        action: .nextEpisode,
+                        offersWatch: false,
+                        watchLeads: false,
+                        skipsAtZero: false,
+                        total: nil,
+                        remaining: nil
+                    ),
+                    for: nil
+                )
                 Self.logger.info("Countdown finished; skipped the ending and offered the next episode")
             } else {
                 Self.logger

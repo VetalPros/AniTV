@@ -1,10 +1,12 @@
 import AniLibertyKit
-import AVKit
+import AVFoundation
 import SwiftUI
 import UIKit
 
-/// Thin SwiftUI wrapper around the system `AVPlayerViewController`.
+/// Thin SwiftUI wrapper around the app's player layer.
 ///
+/// The player itself is the system `AVPlayerViewController` (`QualityPlayerViewController`), and it sits inside
+/// `PlayerHostViewController`, which draws the skip pills above it and owns the transport bar's first appearance.
 /// The transport UI, scrubbing, info panel and remote handling stay first-party; the app only supplies the
 /// player and its own entries — the quality menu and the previous/next episode controls — through the
 /// sanctioned `transportBarCustomMenuItems` hook.
@@ -25,6 +27,8 @@ struct PlayerViewController: UIViewControllerRepresentable {
     /// Switches to the neighbouring episode without leaving the player.
     let onPlayPrevious: () -> Void
     let onPlayNext: () -> Void
+    /// Position of the episode in the release, so the host knows when the player has moved on to another one.
+    let episodeOrdinal: Int
     /// Hint to show, `nil` when it has to stay out of the way.
     let hint: PlayerModel.SkipHint?
     /// Acts on the primary pill: seek past the segment, or hand over to the next episode.
@@ -36,31 +40,37 @@ struct PlayerViewController: UIViewControllerRepresentable {
         Coordinator()
     }
 
-    func makeUIViewController(context: Context) -> QualityPlayerViewController {
-        let controller = QualityPlayerViewController()
+    func makeUIViewController(context: Context) -> PlayerHostViewController {
+        let controller = PlayerHostViewController()
+        let player = controller.player
         // The display criteria must have exactly one owner, and it is `DisplayMode`, not AVKit: AVKit
         // publishes the criteria of the asset it plays, but an AniLiberty playlist carries no FRAME-RATE, so
         // AVKit derives nothing and has never asked the television for anything. Our layer reads the video
         // track instead. Leaving AVKit's own matching on would mean two writers taking turns, and the screen
         // would switch twice — or flip back to its default mode the moment AVKit's empty answer landed.
-        controller.appliesPreferredDisplayCriteriaAutomatically = false
-        controller.matchesDisplayFrameRate = matchesDisplayFrameRate
-        controller.player = player
-        controller.showsPlaybackControls = true
-        controller.view.backgroundColor = .black
-        context.coordinator.installOverlay(on: controller, from: self)
+        player.appliesPreferredDisplayCriteriaAutomatically = false
+        player.matchesDisplayFrameRate = matchesDisplayFrameRate
+        player.player = self.player
+        player.view.backgroundColor = .black
+        controller.episodeOrdinal = episodeOrdinal
+        context.coordinator.updateOverlay(on: controller, from: self)
         context.coordinator.updateMenu(on: controller, from: self)
         context.coordinator.updateInfoTabs(on: controller, from: self)
         return controller
     }
 
-    func updateUIViewController(_ controller: QualityPlayerViewController, context: Context) {
-        if controller.player !== player {
-            controller.player = player
+    func updateUIViewController(_ controller: PlayerHostViewController, context: Context) {
+        if controller.player.player !== player {
+            controller.player.player = player
         }
         // The setting is read once per playback session; handing it over on every update keeps the controller
         // — which owns the live criteria — in step when the representable is rebuilt around it.
-        controller.matchesDisplayFrameRate = matchesDisplayFrameRate
+        controller.player.matchesDisplayFrameRate = matchesDisplayFrameRate
+        // A new episode starts the way the first one did: no transport bar until the viewer asks for it.
+        if controller.episodeOrdinal != episodeOrdinal {
+            controller.episodeOrdinal = episodeOrdinal
+            controller.hidePlaybackControlsForNewEpisode()
+        }
         context.coordinator.updateOverlay(on: controller, from: self)
         context.coordinator.updateMenu(on: controller, from: self)
         context.coordinator.updateInfoTabs(on: controller, from: self)
@@ -69,75 +79,33 @@ struct PlayerViewController: UIViewControllerRepresentable {
     /// Takes the display request back as the controller goes away, so the screen it returns to — «Главная» —
     /// is drawn in the mode the television's owner chose, not in the film's.
     static func dismantleUIViewController(
-        _ controller: QualityPlayerViewController,
+        _ controller: PlayerHostViewController,
         coordinator _: Coordinator
     ) {
-        controller.clearDisplayMode()
+        controller.player.clearDisplayMode()
     }
 
     @MainActor
     final class Coordinator {
-        /// The skip hint, built in UIKit inside the player's content overlay.
-        private var overlay: SkipHintOverlayView?
-        /// Trailing inset of the hint.
-        private static let overlayInset: CGFloat = 120
         /// Credits the info tab was last built from, so the strip is left alone while an episode changes.
         private var appliedStaffSignature: String?
 
         /// The staff tab, kept alive between rebuilds of the bar.
         private var staffTab: UIViewController?
-        /// How far the hint sits above the bottom edge.
-        ///
-        /// The transport bar is drawn over the bottom ~200 pt of the screen (scrubber, elapsed time, the
-        /// quality and audio chips), so the hint lives above that band instead of hiding whenever the bar is
-        /// open: there is no public callback for the bar, and hiding on focus made the control disappear while
-        /// the viewer was moving to it.
-        private static let overlayBottomInset: CGFloat = 300
 
-        func installOverlay(on controller: QualityPlayerViewController, from representable: PlayerViewController) {
-            guard let contentOverlay = controller.contentOverlayView else { return }
-            let overlay = SkipHintOverlayView()
-            overlay.translatesAutoresizingMaskIntoConstraints = false
-            overlay.onSkip = representable.onHintSkip
-            overlay.onWatch = representable.onHintWatch
-            contentOverlay.addSubview(overlay)
-            NSLayoutConstraint.activate([
-                overlay.trailingAnchor.constraint(
-                    equalTo: contentOverlay.trailingAnchor,
-                    constant: -Self.overlayInset
-                ),
-                overlay.bottomAnchor.constraint(
-                    equalTo: contentOverlay.bottomAnchor,
-                    constant: -Self.overlayBottomInset
-                ),
-                overlay.leadingAnchor.constraint(
-                    greaterThanOrEqualTo: contentOverlay.leadingAnchor,
-                    constant: Self.overlayInset
-                ),
-            ])
-            controller.overlayView = overlay
-            self.overlay = overlay
-            updateOverlay(on: controller, from: representable)
-        }
-
-        func updateOverlay(on controller: QualityPlayerViewController, from representable: PlayerViewController) {
-            guard let overlay else { return }
-            overlay.onSkip = representable.onHintSkip
-            overlay.onWatch = representable.onHintWatch
-            controller.hintIsWanted = representable.hint != nil
-            if let hint = representable.hint {
-                overlay.configure(
+        /// Hands the host the offer the model wants, in the terms the pills are drawn from.
+        func updateOverlay(on controller: PlayerHostViewController, from representable: PlayerViewController) {
+            let offer = representable.hint.map { hint in
+                PlayerHostViewController.SkipOffer(
                     title: Self.title(for: hint.action),
-                    offersWatch: hint.offersWatch,
                     watchTitle: String(localized: "player.skip.watch"),
-                    countdown: hint.remaining.flatMap { remaining in
-                        hint.total.map { (remaining: remaining, total: $0) }
-                    }
+                    offersWatch: hint.offersWatch,
+                    watchLeads: hint.watchLeads,
+                    remaining: hint.remaining,
+                    total: hint.total
                 )
             }
-            // The controller decides whether the hint may be on screen: it also has to hide it while the
-            // television switches its display mode, when the picture is black (see `syncOverlayVisibility`).
-            controller.syncOverlayVisibility()
+            controller.apply(offer: offer, onSkip: representable.onHintSkip, onWatch: representable.onHintWatch)
         }
 
         private static func title(for action: PlayerModel.SkipAction) -> String {
@@ -155,18 +123,18 @@ struct PlayerViewController: UIViewControllerRepresentable {
         /// The tab strip is built by the system from `customInfoViewControllers`; AVKit takes the tab's title
         /// from the controller and aligns every tab by the tallest one. The controller is rebuilt only when the
         /// credits change, so walking through episodes does not disturb the strip under the viewer.
-        func updateInfoTabs(on controller: QualityPlayerViewController, from representable: PlayerViewController) {
+        func updateInfoTabs(on controller: PlayerHostViewController, from representable: PlayerViewController) {
             let signature = representable.staff.map(\.id).joined(separator: ",")
             guard signature != appliedStaffSignature else { return }
             appliedStaffSignature = signature
             staffTab = PlayerStaffInfo.controller(for: representable.staff)
-            controller.customInfoViewControllers = staffTab.map { [$0] } ?? []
+            controller.player.customInfoViewControllers = staffTab.map { [$0] } ?? []
         }
 
-        func updateMenu(on controller: QualityPlayerViewController, from representable: PlayerViewController) {
-            controller.menuProvider = { Self.payload(from: representable) }
-            controller.infoTabsProvider = { [weak self] in self?.staffTab.map { [$0] } ?? [] }
-            controller.applyMenuItems()
+        func updateMenu(on controller: PlayerHostViewController, from representable: PlayerViewController) {
+            controller.player.menuProvider = { Self.payload(from: representable) }
+            controller.player.infoTabsProvider = { [weak self] in self?.staffTab.map { [$0] } ?? [] }
+            controller.player.applyMenuItems()
         }
 
         /// One `UIMenu` with an action per stream, flanked by one `UIAction` per neighbouring episode.

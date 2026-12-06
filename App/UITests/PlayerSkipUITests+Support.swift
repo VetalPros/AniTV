@@ -222,16 +222,20 @@ extension PlayerSkipUITests {
         )
     }
 
-    /// Waits until `element` exists and its label contains `text`.
-    func waitForLabel(containing text: String, of element: XCUIElement, timeout: TimeInterval) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if element.exists, element.label.localizedCaseInsensitiveContains(text) {
-                return true
-            }
-            Thread.sleep(forTimeInterval: 0.5)
-        }
-        return element.exists && element.label.localizedCaseInsensitiveContains(text)
+    /// Waits until an element carrying `identifier` exists with `text` in its label.
+    ///
+    /// A predicate over the app's tree rather than `exists` followed by `label`: the pills are rebuilt between
+    /// two offers, and reading a label off an element that vanished in between throws instead of returning false.
+    func waitForLabel(
+        containing text: String,
+        of identifier: String,
+        in app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> Bool {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", identifier, text))
+            .firstMatch
+            .waitForExistence(timeout: timeout)
     }
 
     /// Whole seconds the primary pill's ring shows, read from the button's accessibility value.

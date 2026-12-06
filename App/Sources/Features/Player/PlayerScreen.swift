@@ -59,6 +59,7 @@ struct PlayerScreen: View {
             canPlayNext: model.canPlayNext,
             onPlayPrevious: model.playPrevious,
             onPlayNext: model.playNext,
+            episodeOrdinal: model.request.episode.ordinal,
             hint: model.hint,
             onHintSkip: model.performHintAction,
             onHintWatch: model.dismissHint

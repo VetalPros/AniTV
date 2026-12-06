@@ -87,6 +87,40 @@ final class PlayerEpisodeNavigationUITests: XCTestCase {
         attach(app, named: "player-transport-first-episode")
     }
 
+    /// The next episode starts the way the first one did: the picture, and no transport bar over it.
+    ///
+    /// The owner asked for both starts to be clean, and this is the check that they are: the bar is opened by a
+    /// press, the viewer takes the transport-bar control to the next episode, and the bar is gone again.
+    @MainActor
+    func testNextEpisodeStartsWithoutTheTransportBar() throws {
+        continueAfterFailure = false
+        let app = launch([UITestLaunchArguments.resetSettings, UITestLaunchArguments.pickEpisodeWithNeighbors]
+            + [UITestLaunchArguments.playerProbe])
+        try openFeedAndPlay(in: app, needing: .neighbours)
+
+        let start = try requireProbe(in: app)
+        XCTAssertFalse(transportBarIsUp(in: app), "The player opened with its transport bar on screen")
+        revealTransportBar(in: app)
+        XCTAssertTrue(transportBarIsUp(in: app), "The first press did not open the transport bar")
+        attach(app, named: "player-transport-before-next")
+
+        let next = transportItem(nextLabels, in: app)
+        XCTAssertTrue(next.waitForExistence(timeout: screenTimeout), "The bar has no next-episode control")
+        XCTAssertTrue(focus(next, in: app), "The remote never reached the next-episode control")
+        XCUIRemote.shared.press(.select)
+        XCTAssertEqual(
+            try waitForEpisode(start.episode + 1, in: app, timeout: screenTimeout),
+            start.episode + 1,
+            "Pressing next did not start the following episode"
+        )
+
+        XCTAssertTrue(
+            UITestWait.until(6) { !self.transportBarIsUp(in: app) },
+            "The next episode started with the transport bar of the previous one still on screen"
+        )
+        attach(app, named: "player-transport-next-episode-clean")
+    }
+
     // MARK: Autoplay
 
     @MainActor

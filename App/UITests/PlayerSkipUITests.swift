@@ -1,11 +1,15 @@
 import XCTest
 
-/// The player's skip pills: one pill with a countdown when the setting skips by itself, two pills when it does
-/// not, and the remote reaching every one of them.
+/// The player's skip pills: always two, in the order the setting asks for, with focus on the left one.
 ///
-/// The pills live inside `AVPlayerViewController.contentOverlayView` as `UIButton`s, because that is the only
-/// shape that takes focus with the remote. The countdown runs in `PlayerModel` and freezes with a paused
-/// picture; every timing-sensitive test shortens it through `-uiTestingSkipCountdown`.
+/// The owner's rule (2026-12-06): auto-skip on — «Смотреть» on the left, focused, with «Пропустить» and its ring
+/// on the right; auto-skip off — «Пропустить» and its ring on the left, focused, with «Смотреть» on the right.
+/// Every test here therefore also checks *which* pill holds focus, not just that one exists: the remote reaching
+/// the second pill is the whole point of the layout.
+///
+/// The pills are `UIButton`s in the app's own layer above the player (`PlayerHostViewController`), not in
+/// `contentOverlayView` — see that type for the measured reason. The countdown runs in `PlayerModel` and freezes
+/// with a paused picture; every timing-sensitive test shortens it through `-uiTestingSkipCountdown`.
 final class PlayerSkipUITests: XCTestCase {
     let feedTimeout: TimeInterval = 60
     let screenTimeout: TimeInterval = 30
@@ -15,88 +19,7 @@ final class PlayerSkipUITests: XCTestCase {
     /// How long a pill is given to claim focus once it is on screen.
     let focusWindow: TimeInterval = 8
 
-    // MARK: Auto-skip on: one pill, five seconds
-
-    @MainActor
-    func testAutoSkipPillCountsDownAndSkipsAtZero() throws {
-        continueAfterFailure = false
-        let app = launch(
-            [
-                UITestLaunchArguments.resetSettings,
-                UITestLaunchArguments.startAtOpening,
-                UITestLaunchArguments.pickEpisodeWithOpening,
-            ]
-                + UITestLaunchArguments.skipCountdown(5)
-        )
-        XCTAssertTrue(
-            setSwitch(identifier: "settings.openings", on: true, in: app),
-            "Could not turn on opening auto-skip"
-        )
-        openFeedAndPlay(in: app)
-
-        let skip = element(identifier: "player.skipButton", in: app)
-        try requirePill(skip, kind: .opening)
-        XCTAssertFalse(
-            element(identifier: "player.watchButton", in: app).exists,
-            "«Смотреть» was offered although the opening skips by itself"
-        )
-        let first = countdown(in: app)
-        XCTAssertNotNil(first, "The ring inside the pill exposes no seconds left")
-        attach(app, named: "player-auto-skip-countdown")
-        if let first {
-            XCTAssertTrue(
-                UITestWait.until(4) { (countdown(in: app) ?? first) < first },
-                "The countdown did not move: the ring stood at \(first)s"
-            )
-        }
-        XCTAssertTrue(
-            waitForDisappearance(of: skip, timeout: hintTimeout),
-            "The pill did not skip the opening when its countdown ran out"
-        )
-        let after = playhead(in: app)
-        XCTAssertNotNil(after, "The player does not expose its playhead after the skip")
-        if let after {
-            XCTAssertGreaterThanOrEqual(after, 20, "The countdown did not move the playhead (\(after)s)")
-        }
-        attach(app, named: "player-auto-skip-after")
-    }
-
-    @MainActor
-    func testPressingThePillSkipsImmediately() throws {
-        continueAfterFailure = false
-        let app = launch(
-            [
-                UITestLaunchArguments.resetSettings,
-                UITestLaunchArguments.startAtOpening,
-                UITestLaunchArguments.pickEpisodeWithOpening,
-                UITestLaunchArguments.playerProbe,
-            ]
-                + UITestLaunchArguments.skipCountdown(30)
-        )
-        XCTAssertTrue(setSwitch(identifier: "settings.openings", on: true, in: app), "Could not turn on auto-skip")
-        openFeedAndPlay(in: app)
-
-        let skip = element(identifier: "player.skipButton", in: app)
-        try requirePill(skip, kind: .opening)
-        let end = try segmentEnd(in: app)
-        XCTAssertTrue(waitForFocus(skip, in: app), "The pill never held focus, so Select could not act on it")
-
-        // The press happens straight from the focused pill: reading the playhead first would open the
-        // transport bar and take focus away, which is the exact bug this test exists to catch.
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(
-            waitForDisappearance(of: skip, timeout: hintTimeout),
-            "Select on the focused pill did not skip the opening"
-        )
-        attach(app, named: "player-pill-after-press")
-        let after = playhead(in: app)
-        XCTAssertNotNil(after, "The player does not expose its playhead after the skip")
-        if let after {
-            XCTAssertGreaterThanOrEqual(after, Int(end) - 2, "The press did not move the playhead past \(end)s")
-        }
-    }
-
-    // MARK: Auto-skip off: two pills, ten seconds
+    // MARK: Auto-skip off: «Пропустить» on the left, focused; ten seconds
 
     @MainActor
     func testBothPillsTakeFocusAndSelectActsOnWatch() throws {
@@ -121,7 +44,11 @@ final class PlayerSkipUITests: XCTestCase {
             "The second pill is worded «\(watch.label)», expected «Смотреть»"
         )
         let end = try segmentEnd(in: app)
-        XCTAssertTrue(waitForFocus(skip, in: app), "The skip pill never held focus")
+        XCTAssertTrue(
+            waitForFocus(skip, in: app),
+            "With auto-skip off «Пропустить» is the leading pill, so focus has to start there"
+        )
+        XCTAssertFalse(watch.hasFocus, "Focus started on the trailing «Смотреть» instead of the leading pill")
         attach(app, named: "player-pills-focus-skip")
 
         XCUIRemote.shared.press(.right)
@@ -168,6 +95,7 @@ final class PlayerSkipUITests: XCTestCase {
         let watch = element(identifier: "player.watchButton", in: app)
         try requirePill(skip, kind: .opening)
         XCTAssertTrue(watch.exists, "The second pill «Смотреть» was not drawn")
+        XCTAssertTrue(waitForFocus(skip, in: app), "The leading skip pill never held focus")
         let end = try segmentEnd(in: app)
         attach(app, named: "player-pills-before-expiry")
 
@@ -296,7 +224,7 @@ final class PlayerSkipUITests: XCTestCase {
         // next-episode offer, so the label is what is waited for, not the element.
         let skip = element(identifier: "player.skipButton", in: app)
         XCTAssertTrue(skip.waitForExistence(timeout: hintTimeout), "The ending offered no skip pill at all")
-        let offered = waitForLabel(containing: "Следующая", of: skip, timeout: 30)
+        let offered = waitForLabel(containing: "Следующая", of: "player.skipButton", in: app, timeout: 30)
         if !offered, !skip.exists {
             throw XCTSkip(
                 "The episode played here has no next playable episode, so nothing is offered after the credits"
@@ -304,7 +232,7 @@ final class PlayerSkipUITests: XCTestCase {
         }
         XCTAssertTrue(
             offered,
-            "After the ending was skipped the player offers «\(skip.label)», expected «Следующая серия»"
+            "After the ending was skipped the player offered no «Следующая серия»"
         )
         attach(app, named: "player-ending-offer-next")
 
@@ -345,7 +273,7 @@ final class PlayerSkipUITests: XCTestCase {
         XCTAssertTrue(watch.waitForExistence(timeout: hintTimeout), "The ending offered no «Смотреть»")
         attach(app, named: "player-ending-two-pills")
 
-        XCTAssertTrue(waitForFocus(skip, in: app), "The ending's skip pill never held focus")
+        XCTAssertTrue(waitForFocus(skip, in: app), "The ending's leading skip pill never held focus")
         XCUIRemote.shared.press(.right)
         XCTAssertTrue(waitForFocus(watch, in: app), "Right did not reach the ending's «Смотреть»")
         XCUIRemote.shared.press(.select)

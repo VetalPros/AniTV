@@ -3068,3 +3068,42 @@ and Select presses the focused one — recorded in `PlayerSkipUITests.testBothPi
   episode with both neighbours. They now walk up to eight cards, check the panel and fail with a readable message.
 - The ring's diameter is 32 pt with the number inside; at two digits (10) it is tight, measured only in frames.
   Not verified: the television, Reduce Motion, and the English locale.
+
+
+---
+
+## 0082 — The skip pills live above the player, and the bar starts closed (2026-12-06)
+
+**Context.** Build `202612060956` on the owner's Apple TV showed the left pill taking focus and Select pressing it, while Right
+never reached the second pill: the press scrubbed instead. Measured in the simulator with the `PlayerFocus` log: the pill takes
+focus, 80 ms later AVKit's own `_AVFocusContainerView` (1920×1080) takes it back, and the pill only wins on a second
+`setNeedsFocusUpdate`. The same log explains the owner's «rectangle for a second»: the first focus update arrives at the pill with
+its default 60×24 pt body, the configured 263×52 body comes later. Revealing the transport bar on the same press pulled focus from
+the second pill back to the first one 100 ms in, because the bar is a focus environment of its own. Two more facts the owner
+asked for: the bar should not cover the opening seconds of an episode or of the next one.
+
+**Decision.** `PlayerHostViewController` owns `QualityPlayerViewController` as a child and draws the pills as a sibling *above*
+the whole player, outside AVKit's view tree. Focus is explicit: the host offers the row while an offer is on screen and the player
+otherwise, the row offers its leading pill. The owner's row: with autoskip on «Смотреть» leads and is focused and «Пропустить»
+with the 5 s ring follows; with it off «Пропустить» with 10 s leads and is focused. Pills are configured (order, both titles, ring)
+and laid out before they are added, in one pass without animation, so the first frame is the capsule. `showsPlaybackControls` is set
+to `false` before the player is on screen and turned on by the first press — `Up`/`Down` while the pills are up, since they cannot
+move inside a row of two; the first press of anything else deliberately goes to the pills. An episode switch (`episodeOrdinal`)
+closes the bar again.
+
+**Consequences.**
+
+- Play/pause is handled by the host: a focused pill's responder chain no longer passes through AVKit. Forwarding the press to the
+  player instead recursed until the app crashed (`AniTV-2026-12-06-144342`, `EXC_BAD_ACCESS` in `os_log` from `pressesBegan`).
+- While an offer is on screen, `Menu` still leaves the player, and `Up`/`Down` open the transport bar; `Left`/`Right`/`Select` stay
+  with the pills.
+- The pills sit at the same place as before (120 pt from the trailing edge, 300 pt above the bottom): the change is which layer
+  they are in, not where they are drawn.
+- `PlayerFocus`, `PlayerTransportBar` and playhead notes stay on `info`: they are the only way to see this on a television without a
+  debugger.
+- Verified: 237 Kit tests, the build, `swiftformat` 0/267, `swiftlint --strict` clean; `PlayerSkipUITests` 9 passed + 1 known skip,
+  `PlayerTransportBarUITests` 2, `PlayerSkipPillAppearanceUITests` 1, `PlayerEpisodeNavigationUITests` 5, all green in the lead's
+  own run. Frames in `.build/skip-pills/`.
+- **Not verified:** the television — whether Right now moves between the pills there is the owner's to confirm; also Reduce Motion,
+  the English locale and the glass look on the device. The «rectangle» did not reproduce in the simulator at all; the 60×24 → 263×52
+  log is the only trace of it here.

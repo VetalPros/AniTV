@@ -16,7 +16,7 @@
 | Target platform | tvOS 27.0 (single target for now; raised on 2026-11-27, ADR 0029) |
 | Distribution | **TestFlight** (ADR 0033). App Store listing out of scope. `scripts/release-testflight.sh` + `docs/RELEASE.md`; the first upload is blocked on the paid team and an App Store Connect account (see Environment facts) |
 | Progress sync (app) | **Since 2026-12-02 (ADR 0077):** a **«Синхронизация прогресса»** switch in «Настройки», **on by default**, stored in `tv.anitv.progressSync.enabled`; off pauses the queue and skips the history read while local history keeps working. The player feeds the queue on every save and marks the episode watched at the end; history is read once per launch and on returning to the foreground, and `403` shows one line under the switch |
-| Skip pills | **Reworked 2026-12-06 (ADR 0081):** «Пропустить опенинг/эндинг» is a `prominentGlass` pill whose leading image is a drawn countdown ring with the seconds inside, and «Смотреть» is a second `glass` pill; both are plain `UIButton`s in `contentOverlayView` (proved focusable, Left/Right walk between them). Setting on = one pill, 5 s, then skip; off = two pills, 10 s, then both go without skipping. The ring freezes while the picture is paused, leaves the screen when the playhead exits the segment, and a handled segment is never offered again |
+| Skip pills | **Reworked 2026-12-06 (ADR 0081, ADR 0082):** «Пропустить опенинг/эндинг» is a `prominentGlass` pill whose leading image is a drawn countdown ring with the seconds inside, «Смотреть» is a `glass` pill. They live in the app's own layer above the player (`PlayerHostViewController`, a sibling of AVKit), not in `contentOverlayView`: on the television the second pill could not take focus inside AVKit's focus container. Setting on = «Смотреть» leads and is focused, «Пропустить» with 5 s; off = «Пропустить» with 10 s leads and is focused, «Смотреть» second. The ring freezes while paused, leaves the screen when the playhead exits the segment, and a handled segment is never offered again. The transport bar stays closed at the start of every episode and opens on the first press
 | Episode marking | **Since 2026-12-06 (ADR 0080):** ▶❚❚ on the focused card in the episode panel marks the episode watched and a second press takes it off; the confirmation («Просмотрено» / «Не просмотрено») fades on the card itself, no long press anywhere. The switch `settings.episodeMarking` («Отметка серий кнопкой ▶❚❚», key `tv.anitv.episodeMarking.enabled`, on by default) disables it, and its caption is where the gesture is explained. Marks go to the store and to the queue (`is_watched` on, `DELETE` when taken off) |
 | Watch history | **Fixed 2026-12-05/06 (ADR 0079):** the resume point is the newest **resumable** record of a release, not the newest record tested afterwards; the rail picks the best record per release; a history entry without `updated_at` is stored with `.distantPast` and never outranks a local pause; an episode finished after the pause moves «Смотреть» to the next one instead of resurrecting the pause |
 | Progress sync (queue) | **Since 2026-12-02 (ADR 0076):** `ProgressSyncQueue` actor + `ProgressHistorySync` in the Kit — latest value per episode wins, a 10 s window per episode, batches of 50, 40 writes/min, one request in flight, unsent items survive a relaunch, `403` stops the queue, `422` drops the item, `429` honours `Retry-After`, 20 s timeout, and history is merged with a 30 s tolerance that never lowers a local resume point |
@@ -844,6 +844,19 @@ the simulator — so both reported defects are closed against a real account, no
       write, a return to the tab or to the foreground revalidate in place — the old content stays until the new
       arrives — and a `RefreshLoop` with `AutoRefreshPolicy.Kind.library` covers time passing (180 s). Two
       appearances in a row cost no request at all (measured with the hidden `LibraryProbe`).
+- [x] **The skip pills left the player's focus and the bar starts closed, 2026-12-06 (ADR 0082).** Build `202612060956` on the
+      television showed the left pill taking focus and Select pressing it, while Right never reached the second pill — the press
+      scrubbed instead. Measured in the simulator: the pill takes focus, 80 ms later AVKit's `_AVFocusContainerView` (1920×1080) takes
+      it back, and the first focus arrives at the pill with its default 60×24 pt body — the «rectangle for a second» the owner saw.
+      The pills moved out of `contentOverlayView` into `PlayerHostViewController`, a sibling of the whole player, which hands focus to
+      the row explicitly. The owner's row: with autoskip on «Смотреть» leads and is focused, «Пропустить» with the ring is second;
+      with it off «Пропустить» leads and is focused. Pills are configured and laid out before they are added, so the first frame is
+      the capsule. The transport bar is closed at the start of an episode and after every episode switch and opens on the first press
+      (`Up`/`Down` while the pills are up). Play/pause is handled by the host: the responder chain no longer passes through AVKit, and
+      forwarding the press there recursed until it crashed. `PlayerSkipUITests` 9 passed + 1 known skip, `PlayerTransportBarUITests` 2,
+      `PlayerSkipPillAppearanceUITests` 1, `PlayerEpisodeNavigationUITests` 5, 237 Kit tests, build, `swiftformat` 0/267, `swiftlint`
+      clean. Frames in `.build/skip-pills/`. **Not verified:** the television (the owner must check that Right now moves between the
+      pills), Reduce Motion, the English locale.
 - [x] **The skip pills count down, 2026-12-06 (ADR 0081).** The owner asked for the classic Liquid Glass look and a
       timer on the pill itself: with autoskip on, one pill offers the skip with a 5 s ring and takes it at zero;
       with autoskip off, two pills («Пропустить» with 10 s and «Смотреть») appear, and at zero — or on «Смотреть» —
@@ -851,6 +864,7 @@ the simulator — so both reported defects are closed against a real account, no
       without marking it handled, so a seek back offers it again. The second control could come back because the
       focus question was settled first: two `UIButton`s in `contentOverlayView` do take focus, Left/Right walk
       between them and Select presses the focused one (`PlayerSkipUITests.testBothPillsTakeFocusAndSelectActsOnWatch`).
+      That was true in the simulator only — on the television the second pill could not be reached, see ADR 0082.
       The 30 s lifetime is gone; the countdowns are 5 and 10 s, shortened under test by one argument whose
       setting-off value is twice it.
       **Also fixed:** three `PlayerEpisodeNavigationUITests` cases depended on the day's feed (the first poster

@@ -64,14 +64,19 @@ final class PlayerModel {
     /// The pill (or pair of pills) on screen right now, or `nil` when none should exist.
     ///
     /// One hint at a time: it appears when the playhead enters a segment, counts down for the whole of that
-    /// segment and then either acts by itself or disappears. With the setting off it carries the second pill
-    /// «Смотреть», which dismisses the offer without skipping. Nothing brings a hint back for the same segment
+    /// segment and then either acts by itself or disappears. Nothing brings a hint back for the same segment
     /// once it was pressed, watched or expired — not a seek, not a re-poll.
     struct SkipHint: Equatable {
-        /// What the primary control does.
+        /// What the skip pill does.
         var action: SkipAction
-        /// Whether «Смотреть» is offered; true exactly when the setting does not skip the segment by itself.
+        /// Whether «Смотреть» is part of the offer.
         var offersWatch: Bool
+        /// Whether «Смотреть» sits on the left. That pill also holds focus when the offer appears — the owner's
+        /// rule: with auto-skip on it is «Смотреть», so the viewer can still choose to watch; with it off it is
+        /// «Пропустить», so the offer is one press away.
+        var watchLeads: Bool
+        /// Whether the countdown acts at zero. On the segment copes with itself; off it was only an offer.
+        var skipsAtZero: Bool
         /// Length of the countdown in seconds, `nil` for an offer that does not expire.
         var total: TimeInterval?
         /// Seconds left on the countdown, `nil` for an offer that does not expire.
@@ -114,6 +119,9 @@ final class PlayerModel {
 
     /// Set once the session has been torn down, so a second ``stop()`` cannot write again.
     @ObservationIgnored private var hasStopped = false
+
+    /// Last playhead the periodic observer saw, so a seek can be told from ordinary playback in the log.
+    @ObservationIgnored var lastObservedPlayhead: Double?
 
     @ObservationIgnored var timeObserver: Any?
     @ObservationIgnored var statusObservation: NSKeyValueObservation?
